@@ -1,0 +1,37 @@
+{
+  "name": "RW-Draft",
+  "short_name": "RW-Draft",
+  "description": "RW-Draft: RossDraft in Ross Writer's look — Ross Writer projects and Word documents on the tablet.",
+  "id": "./?edition=rwdraft",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FBF8F1",
+  "theme_color": "#24507E",
+  "lang": "en-GB",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
