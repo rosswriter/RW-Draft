@@ -10,3 +10,17 @@ look from the start, with its own settings, storage and offline copy, so it can 
 mixing. View ▸ Look ▸ Ross Writer Look (Ctrl+Alt+W) switches between the two looks.
 
 To use it on the tablet: open the site in Chrome, then ⋮ ▸ Add to home screen (or Install app).
+
+## On the desktop (Debian)
+
+`rw-draft_X_all.deb` is RW-Draft as a desktop program: its own window, menu entry and icon, working with no internet
+connection, for Debian 12 and 13 and Ubuntu 22.04 on (AMD64 and ARM64 alike). Install with
+`sudo apt install ./rw-draft_1.16.0-1_all.deb`, then Applications ▸ RW-Draft, or `rw-draft`.
+
+It shows the same app with Debian's web engine (WebKitGTK). Chrome's way of opening folders and files, which that engine
+hasn't got, is given by the program itself (`desktop/bridge.js` and `desktop/rw-draft.py`), with Debian's own file
+dialogs; only folders and files you choose there can be reached. Its storage is its own (not Chrome's or Firefox's).
+
+Every upload to this repository builds the package again (`.github/workflows/build-deb.yml`); it's kept in the
+`packages` branch. To build it by hand: `sh desktop/build-deb.sh OUT-DIR`. The test: `xvfb-run -a python3
+desktop/test_desktop.py /usr/share/rw-draft OUT-DIR`.

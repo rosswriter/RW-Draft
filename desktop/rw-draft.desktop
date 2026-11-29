@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RW-Draft
+GenericName=Writing Projects
+Comment=RossDraft in Ross Writer's look: Ross Writer and Scrivener projects, notes and Word documents
+Exec=rw-draft
+Icon=rw-draft
+Terminal=false
+Categories=Office;WordProcessor;
+StartupWMClass=rw-draft
+Keywords=writing;novel;project;scrivener;notes;

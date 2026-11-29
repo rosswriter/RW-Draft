@@ -1,0 +1,46 @@
+# RW-Draft as a Debian package, made on every upload: desktop/build-deb.sh, run in Debian 13 (trixie).
+# The package (Architecture: all) does for AMD64 and ARM64 alike. It's kept in the "packages" branch, and under
+# "Artifacts" on the run's page.
+name: Build the Debian package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends dpkg-dev git ca-certificates
+      - uses: actions/checkout@v4
+      - name: Build
+        run: sh desktop/build-deb.sh output
+      - name: Check
+        run: |
+          for f in output/*.deb; do dpkg-deb --info "$f" | sed -n '/Package:/,/Description:/p'; dpkg-deb -c "$f" | wc -l; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rw-draft-deb
+          path: output/*.deb
+          if-no-files-found: error
+      - name: Keep it in the packages branch
+        run: |
+          set -e
+          git config --global --add safe.directory '*'
+          mkdir pkgs && cd pkgs && git init -q
+          git config user.name "Jacob Ross"
+          git config user.email "noreply@github.com"
+          git checkout -q -b packages
+          cp ../output/*.deb .
+          sha256sum *.deb > SHA256SUMS
+          git add -A
+          git commit -q -m "RW-Draft Debian package from ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" packages
