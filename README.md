@@ -5,7 +5,7 @@ menus (File, Project, Edit, View, Insert, Table, Format, Review, Tools, Help), i
 bar, the project list on the left, Comments and notes docked on the right, and a start page with what you had open
 lately.
 
-It is RossDraft 1.20.4 (the same code as the RossDraft edition in the Ross-Note repository), set to the Ross Writer
+It is RossDraft 1.20.5 (the same code as the RossDraft edition in the Ross-Note repository), set to the Ross Writer
 look from the start, with its own settings, storage and offline copy, so it can sit beside RossDraft without the two
 mixing. View ▸ Look ▸ Ross Writer Look (Ctrl+Alt+W) switches between the two looks.
 
