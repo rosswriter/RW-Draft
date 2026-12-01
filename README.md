@@ -5,12 +5,13 @@ menus (File, Project, Edit, View, Insert, Table, Format, Review, Tools, Help), i
 bar, the project list on the left, Comments and notes docked on the right, and a start page with what you had open
 lately.
 
-It is RossDraft 1.19.0 (the same code as the RossDraft edition in the Ross-Note repository), set to the Ross Writer
+It is RossDraft 1.19.1 (the same code as the RossDraft edition in the Ross-Note repository), set to the Ross Writer
 look from the start, with its own settings, storage and offline copy, so it can sit beside RossDraft without the two
 mixing. View ▸ Look ▸ Ross Writer Look (Ctrl+Alt+W) switches between the two looks.
 
 PDFs to read: File ▸ Open a PDF to Read… (or drop one on the page): Find, words to copy, Page n of N, zoom, and
-pictures out of it (right-click or press and hold a picture: Save Picture As…; Pictures… for pages as pictures).
+pictures out of it (right-click or press and hold a picture: Save Picture As…; Pictures… for pages as pictures);
+highlights, comments and notes, saved into the PDF as standard PDF annotations (read by Ross Writer, Acrobat, Okular).
 
 To use it on the tablet: open the site in Chrome, then ⋮ ▸ Add to home screen (or Install app).
 
