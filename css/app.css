@@ -881,7 +881,27 @@ body.notree #outline { flex: 1 1 auto; height: auto !important; }
 #bmpane .bmpname { font-weight: 600; font-size: 13px; }
 #bmpane .bmpwhere { font-size: 12px; opacity: .75; }
 #bmpane .olempty { padding: 4px 14px 12px; font-size: 13px; color: var(--ui-muted); white-space: pre-line; }
-#sidetabs button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px !important; padding-right: 4px !important; }
+#sidetabs button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 3px !important; padding-right: 3px !important; font-size: 12px !important; }
+/* (1.25.0) the Search tab: its box, then List All's results as in the floating panel */
+#srpane { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 90px; overflow: hidden; }
+#srpane[hidden] { display: none; }
+#srpane .olhead { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px 12px;
+  font: 600 11px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); }
+#srpane .olx { border: 0; background: none; color: inherit; font-size: 13px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+#srpane .srbox { padding: 0 8px 6px; }
+#srpane .srbox input { width: 100%; box-sizing: border-box; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line);
+  font: 13px system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+body:not(.classic) #srpane .srbox input { background: var(--side-field); color: var(--side-ink); border-color: var(--side-line); }
+#srpane .srtitle { padding: 2px 12px 6px; font: 600 12px system-ui, sans-serif; }
+#srpane .srtitle:empty { display: none; }
+#srpane .srlist { flex: 1; overflow: auto; padding: 0 4px 10px; }
+#srpane .rnote { padding: 6px 8px 2px; font: 600 12px system-ui, sans-serif; opacity: .8; }
+#srpane .ritem { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; cursor: pointer;
+  padding: 4px 8px; border-radius: 4px; font: 13px/1.35 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#srpane .ritem:hover { background: var(--side-hover, var(--ui2)); }
+#srpane .ritem.cur { background: var(--sel); color: #fff; }
+#srpane .ritem mark { background: #F3D46B; color: #24211C; border-radius: 2px; padding: 0 1px; }
+
 #outline .olhead > span:last-child { display: flex; gap: 2px; }
 #outline .oltree.on { font-weight: 600; }
 #outline .olhead { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px 12px;

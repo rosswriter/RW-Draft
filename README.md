@@ -15,7 +15,8 @@ highlights, comments and notes, saved into the PDF as standard PDF annotations (
 
 Left panel, as in Ross Writer: tabs for Project (the list), Outline (Ctrl+Alt+O: your H1, H2 and H3 headings, Show
 Levels, branches that open and close, drag to move) and Bookmarks (Ctrl+Alt+B: every bookmark with where it is and the
-words beside it; click to go there; Add, Rename, Delete). The panel is resizable; when narrow, the tab names shorten
+words beside it; click to go there; Add, Rename, Delete) and Search (type and press Enter, or List All with
+Ctrl+Shift+F: every match in the project with the words around it; click one to go there). The panel is resizable; when narrow, the tab names shorten
 and the buttons become symbols.
 
 E-books to read: File ▸ Open a Document… and an .epub: highlights, comments, bookmarks and where you stopped, kept
