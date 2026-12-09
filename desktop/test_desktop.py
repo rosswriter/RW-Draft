@@ -149,7 +149,7 @@ for (let i = 0; i < 40 && !Array.from(document.querySelectorAll("button")).some(
   await new Promise(r => setTimeout(r, 250));
 const txt = document.body.innerText;
 const btns = Array.from(document.querySelectorAll("button")).map(b => b.innerText.trim()).filter(Boolean);
-return {picker: typeof window.showDirectoryPicker, start: txt.slice(0, 600), buttons: btns.filter(b => /Folder|Open|Back|Blank/.test(b)),
+return {picker: typeof window.showDirectoryPicker, start: txt.slice(0, 600), buttons: btns.filter(b => /folder|open|back|blank/i.test(b)),
         unsupported: /can't open folders|isn't supported|not supported/i.test(txt)};
 """
 
@@ -162,7 +162,7 @@ def start_page(r):
 
 
 CHOOSE = r"""
-const b = Array.from(document.querySelectorAll("button")).find(b => /RossNotes Folder/.test(b.innerText));
+const b = Array.from(document.querySelectorAll("button")).find(b => /RossNotes Folder/i.test(b.innerText));
 if (!b) return {error: "no button"};
 b.click();
 await new Promise(r => setTimeout(r, 4000));

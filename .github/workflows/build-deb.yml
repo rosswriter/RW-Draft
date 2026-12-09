@@ -1,4 +1,4 @@
-# RW-Draft as a Debian package, made on every upload: desktop/build-deb.sh, run in Debian 13 (trixie).
+# RW-Draft and Ross Note V9 (tools/build_v9.py) as Debian packages, made on every upload: desktop/build-deb.sh, run in Debian 13 (trixie).
 # The package (Architecture: all) does for AMD64 and ARM64 alike. It's kept in the "packages" branch, and under
 # "Artifacts" on the run's page.
 name: Build the Debian package
@@ -22,7 +22,12 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends dpkg-dev git ca-certificates
       - uses: actions/checkout@v4
       - name: Build
-        run: sh desktop/build-deb.sh output
+        run: |
+          apt-get install -y --no-install-recommends python3
+          git config --global --add safe.directory '*'
+          sh desktop/build-deb.sh output
+          python3 tools/build_v9.py v9app
+          sh desktop/build-deb.sh output v9app v9
       - name: Check
         run: |
           for f in output/*.deb; do dpkg-deb --info "$f" | sed -n '/Package:/,/Description:/p'; dpkg-deb -c "$f" | wc -l; done
@@ -42,5 +47,5 @@ jobs:
           cp ../output/*.deb .
           sha256sum *.deb > SHA256SUMS
           git add -A
-          git commit -q -m "RW-Draft Debian package from ${GITHUB_SHA}"
+          git commit -q -m "RW-Draft and Ross Note V9 Debian packages from ${GITHUB_SHA}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" packages

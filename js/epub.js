@@ -8,9 +8,9 @@
 // chapter divided by second-level headings has them as its scenes. Notes linked from the text (epub:type
 // noteref/footnote/endnote, or the common "#fn1" patterns) become the page's footnote and endnote marks.
 
-import { ProjectStore, PNote } from "./project.js?v=1.9.22-d1.27.0";
-import * as md from "./md.js?v=1.9.22-d1.27.0";
-import * as wordio from "./wordio.js?v=1.9.22-d1.27.0";
+import { ProjectStore, PNote } from "./project.js?v=1.9.22-d1.27.1";
+import * as md from "./md.js?v=1.9.22-d1.27.1";
+import * as wordio from "./wordio.js?v=1.9.22-d1.27.1";
 
 const dec = new TextDecoder();
 const BLOCK = new Set(["p", "div", "section", "article", "header", "footer", "main", "figure", "figcaption", "aside", "nav",
@@ -362,7 +362,7 @@ function patchLines(doc, file, old, neu, refs) {
   for (let again = true; again;) {
     again = false;
     const els = new Set(ops.filter((op, k) => dirty[k] && op[0] >= 0).map(([o]) => old[o].el));
-    if (els.has(null) || els.has(undefined)) throw new CantSave("part of this chapter is laid out in a way RW-Draft can't change: change it in Ross Writer");
+    if (els.has(null) || els.has(undefined)) throw new CantSave("part of this chapter is laid out in a way this app can't change: change it in Ross Writer");
     ops.forEach(([o], k) => { if (!dirty[k] && o >= 0 && els.has(old[o].el)) { dirty[k] = true; again = true; } });
   }
   const out = neu.map((ln) => Object.assign({}, ln));
@@ -575,7 +575,7 @@ export class EpubStore extends ProjectStore {
       const base = bodyLines(n.text), own = t.lines.filter((ln) => !isEmptyLine(ln));
       if (base.length === own.length) { base.forEach((ln, i) => { ln.el = own[i].el; }); t.base = base; }
     }
-    if (why || !t.base) n.readOnly = [why || "a chapter laid out in a way RW-Draft can't save back: read-only here (Ross Writer can edit it)"];
+    if (why || !t.base) n.readOnly = [why || "a chapter laid out in a way that can't be saved back here: read-only here (Ross Writer can edit it)"];
     return n.text;
   }
   async peek(n) { return { modified: n.modified, text: n.text }; }

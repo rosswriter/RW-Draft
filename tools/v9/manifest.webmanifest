@@ -1,0 +1,19 @@
+{
+  "name": "Ross Note V9",
+  "short_name": "Ross Note V9",
+  "description": "Ross Note with Ross Writer projects, Word documents and comments edited in place.",
+  "id": "./?edition=v7full",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FBF8F1",
+  "theme_color": "#3B78B4",
+  "lang": "en-GB",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

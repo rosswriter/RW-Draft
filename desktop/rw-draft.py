@@ -27,14 +27,16 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gio, GLib, Gtk, WebKit2  # noqa: E402
 
-NAME = "RW-Draft"
-APP_ID = "io.github.rosswriter.RWDraft"
+# One program for each edition the package carries (desktop/build-deb.sh): RW-Draft, or Ross Note V9
+NAME = os.environ.get("RW_DESKTOP_NAME") or "RW-Draft"
+SLUG = os.environ.get("RW_DESKTOP_SLUG") or "rw-draft"
+APP_ID = os.environ.get("RW_DESKTOP_ID") or "io.github.rosswriter.RWDraft"
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.environ.get("RW_DRAFT_APP") or os.path.join(HERE, "app")
 BRIDGE = os.path.join(HERE, "bridge.js")
-CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "rw-draft")
-DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "rw-draft")
-CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "rw-draft")
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), SLUG)
+DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), SLUG)
+CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), SLUG)
 CONFIG = os.path.join(CONFIG_DIR, "settings.json")
 TOKEN = secrets.token_hex(24)
 for t, e in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("application/manifest+json", ".webmanifest"),
@@ -182,7 +184,7 @@ def pick(mode, pid, multiple, name, types, accept_all):
 
 # ------------------------------------------------------------------ the server: the app's files, and the file bridge
 class Handler(BaseHTTPRequestHandler):
-    server_version = "RW-Draft"
+    server_version = NAME
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a):
@@ -363,7 +365,7 @@ def start_server():
             save()
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         return port
-    raise SystemExit("RW-Draft couldn't start: no free port on this computer.")
+    raise SystemExit(NAME + " couldn't start: no free port on this computer.")
 
 
 # ------------------------------------------------------------------ the window
@@ -401,7 +403,7 @@ class App(Gtk.Application):
         view.connect("close", lambda v: self.win.destroy())
         self.view = view
         win = Gtk.ApplicationWindow(application=self, title=NAME)
-        win.set_icon_name("rw-draft")
+        win.set_icon_name(SLUG)
         w, h = SETTINGS.get("size") or (1280, 860)
         win.set_default_size(w, h)
         if SETTINGS.get("maximized"):
@@ -491,7 +493,7 @@ def main():
         except OSError:
             print(NAME)
         return 0
-    GLib.set_prgname("rw-draft")
+    GLib.set_prgname(SLUG)
     GLib.set_application_name(NAME)
     app = App()
     r = app.run([sys.argv[0]])
