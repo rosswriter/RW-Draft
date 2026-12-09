@@ -13,6 +13,10 @@ PDFs to read: File ▸ Open a PDF to Read… (or drop one on the page): Find, wo
 pictures out of it (right-click or press and hold a picture: Save Picture As…; Pictures… for pages as pictures);
 highlights, comments and notes, saved into the PDF as standard PDF annotations (read by Ross Writer, Acrobat, Okular).
 
+E-books to read: File ▸ Open a Document… and an .epub: highlights, comments, bookmarks and where you stopped, kept
+beside the book in “<book>.epub.notes”. Ross Writer (8.27.0 on) reads and writes the same file, so marks made in one
+are there in the other; marks Ross Writer adds are placed here by their words the next time the book is opened.
+
 To use it on the tablet: open the site in Chrome, then ⋮ ▸ Add to home screen (or Install app).
 
 ## On the desktop (Debian)
