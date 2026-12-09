@@ -9,7 +9,7 @@ README (tools/v9/: its icons, manifest.webmanifest and README.md; V9-SHELL to ta
 """
 import os, re, shutil, subprocess, sys
 
-V9_VERSION = "1.10.0"
+V9_VERSION = "1.10.1"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = os.path.abspath(sys.argv[1])
 shell = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(HERE, "tools", "v9")
