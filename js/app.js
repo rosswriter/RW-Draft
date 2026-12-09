@@ -1,16 +1,16 @@
 // Ross Note for the tablet: the RossNotes folder (kept in step with the laptop
 // by a sync app such as Drivesync), read and written in place.
-import * as md from "./md.js?v=1.9.22-d1.25.1";
-import * as ed from "./editor.js?v=1.9.22-d1.25.1";
-import { Store, PICTURES } from "./store.js?v=1.9.22-d1.25.1";
-import * as spell from "./spell.js?v=1.9.22-d1.25.1";
-import * as TY from "./typing.js?v=1.9.22-d1.25.1";
-import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.25.1";
+import * as md from "./md.js?v=1.9.22-d1.26.0";
+import * as ed from "./editor.js?v=1.9.22-d1.26.0";
+import { Store, PICTURES } from "./store.js?v=1.9.22-d1.26.0";
+import * as spell from "./spell.js?v=1.9.22-d1.26.0";
+import * as TY from "./typing.js?v=1.9.22-d1.26.0";
+import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.26.0";
 
 if (ED.project) alsoScrivener();
 md.setTables(!!ED.project);       // RossDraft 1.8.0: tables shown and edited as Ross Writer's
 export const VERSION = "1.10.0";      // (1.10.0: e-books to read and mark up, Save As, as RossDraft and RW-Draft)
-import { ED } from "./edition.js?v=1.9.22-d1.25.1";
+import { ED } from "./edition.js?v=1.9.22-d1.26.0";
 // The version shown: RossDraft has its own number (built on V9 VERSION).
 const SHOWN = ED.version ? ED.version + " · V9 " + VERSION : VERSION;
 export const EDITION = ED.short;   // V9 or RossDraft (js/edition.js); V9 was V7-full until 1.9.2
@@ -704,7 +704,7 @@ function renderDraftHead() {
 // Its settings are the project's (the .rwproj's "compile", shared with Ross Writer); the book is saved into
 // the project's folder as "<title> (compiled).<ext>" (PDF: the print view's "Save as PDF").
 let CM = null;
-async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.25.1")); }
+async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.26.0")); }
 function projectTitle() { return draftOn() ? (S.store.data.title || String(S.store.fileName || "Book").replace(/\.rwproj$/i, "")) : ""; }
 const WORD_FONT = { literata: "Literata", classic: "Cambria", garamond: "EB Garamond", lora: "Lora", sourceserif: "Source Serif 4",
   inter: "Inter", courier: "Courier Prime" };
@@ -831,18 +831,18 @@ async function compileBook(kind, chosen, o) {
       for (const e of chosen) { const sc = S.store.scenes && S.store.scenes.get(e.raw.id); if (sc && sc.files && !sc.readOnly) { tpl = sc; break; } }
       if (!tpl) tpl = await S.store.findTemplate();
       if (tpl && tpl.files) {
-        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.25.1");
+        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.26.0");
         return patchDocx(tpl.files, tpl.lines, tpl.sigs, lines, bytes, notes, true);
       }
       return W.writeDocx(lines, bytes, title, "Cambria", { notes, footer: "page", titlePage: !!o.title_page });
     }, { after: 0 });
     if (o.comments && entries.some((e) => e.comments.length)) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.25.1");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.26.0");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         entries.map((e) => ({ title: e.title, comments: e.comments }))), { after: 0 });
     }
   } else if (kind === "rtf") {
-    const R = await import("./rtf.js?v=1.9.22-d1.25.1");
+    const R = await import("./rtf.js?v=1.9.22-d1.26.0");
     ext = "rtf";
     const out = await busy("Making the RTF document…", () => {
       if (o.layout === "manuscript") return R.writeRtf(lines, { notes, title, pictureBytes: bytes, indent: 720, headingsPlain: true,
@@ -1657,7 +1657,7 @@ async function openProject(handle, file, made = null, fileHandle = null) {
   else if (/\.scrivx$/i.test(file)) {
     // RossDraft 1.3: a Scrivener project, opened and saved in place (scriv.js)
     if (!ED.project) { dialog("Open a Project", "Scrivener projects open in RossDraft."); return; }
-    const SV = await import("./scriv.js?v=1.9.22-d1.25.1");
+    const SV = await import("./scriv.js?v=1.9.22-d1.26.0");
     st = new SV.ScrivStore(handle, file);
     const locks = await st.findLocks();
     if (locks.length) {
@@ -1745,6 +1745,38 @@ async function chooseWordDoc() {
   await openDocFile(fh, true);
 }
 
+// (1.26.0) Ctrl+N, as a word processor's: a new, empty Word document, saved where you choose, then open to write in
+async function newWordDoc() {
+  if (!window.showSaveFilePicker) {
+    dialog("New Word Document", "This browser can't make files on this device. Use File ▸ New Note, or the RW-Draft desktop app.");
+    return;
+  }
+  let h;
+  pickStart("doc");
+  try {
+    h = await window.showSaveFilePicker({ suggestedName: "Untitled.docx", id: "worddoc",
+      types: [{ description: "Word document", accept: { "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"] } }] });
+  } catch (e) {
+    if (!(e && e.name === "AbortError")) dialog("New Word Document", `The save dialog didn't open.\n\n${(e && e.name) || "Error"}: ${(e && e.message) || e}`);
+    return;
+  } finally { pickEnd(); }
+  if (!/\.docx$/i.test(h.name)) toast("It's a Word document whatever its name: “" + h.name + "”.", 4000);
+  const W = await wordModule();
+  const blob = await W.writeDocx(md.parse(""), async () => null, "", "Cambria", {});
+  const w = await h.createWritable();
+  await w.write(blob);
+  await w.close();
+  await openDocFile(h);
+  toast(`New Word document: “${h.name}”.`, 3000);
+}
+
+// (1.26.0) Ctrl+S: saved now (RW-Draft saves as you write anyway; this stops the browser's "Save Page As")
+async function saveKey() {
+  if (!S.note) return;
+  await flushSave();
+  toast("Saved.", 1200);
+}
+
 async function chooseDocInFolder() {
   if (!window.showDirectoryPicker) {
     dialog("Open a Word Document or Note", "This browser can't open files on this device for saving back into them. " +
@@ -1792,7 +1824,7 @@ async function openDocFile(fh, ask = false) {
   // RossDraft 1.5: an e-book, opened to read (epub.js)
   if (/\.epub$/i.test(fh.name)) {
     if (ask) { try { if (fh.requestPermission) await fh.requestPermission({ mode: "read" }); } catch (e) { /* read as it may */ } }
-    const EP = await import("./epub.js?v=1.9.22-d1.25.1");
+    const EP = await import("./epub.js?v=1.9.22-d1.26.0");
     const st = new EP.EpubStore(fh);
     const r = await openProject(null, fh.name, st, fh);
     if (S.store === st) await bookOpened(st, fh);      // (1.10.0) its highlights, comments, bookmarks, your place
@@ -1816,7 +1848,7 @@ async function openDocFile(fh, ask = false) {
 async function openRtfFile(fh, ro) {
   let got = null;
   try {
-    const R = await import("./rtf.js?v=1.9.22-d1.25.1");
+    const R = await import("./rtf.js?v=1.9.22-d1.26.0");
     got = R.readRtf(new Uint8Array(await (await fh.getFile()).arrayBuffer()));
   } catch (e) { got = null; }
   if (!got || !got.comments || !got.comments.length) return openMdFile(fh, ro, "rtf");
@@ -1857,7 +1889,7 @@ async function rtfToWord(got, base, dir) {
   let blob = await W.writeDocx(lines, async () => null, base, (got.look && got.look.font) || "Cambria", {});
   const first = lines.find((ln) => ln.runs.some((r) => (r.t || "").trim()));
   const title = first ? first.runs.map((r) => r.t || "").join("") : "";
-  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.25.1");
+  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.26.0");
   blob = await exportComments(await blob.arrayBuffer(), [{ title, comments: got.comments }]);
   const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   let h = null;
@@ -2772,7 +2804,7 @@ async function showPdfIn(pane) {
   pane.pdfbox.hidden = false;
   pane.page.hidden = true;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.25.1"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.26.0"), { after: 400 });
     const v = await R.showPdf(pane.pdfbox, f, { share: sharePdf, save: saveFile, ask, toast, author: pdfAuthor, wordDoc: pdfWordDoc,
       saveBack: S.store.writePdf ? async (bytes) => { await S.store.writePdf(n, bytes); return n.title(); } : null });
     if (pane.note !== n) { v.destroy(); return; }
@@ -2813,7 +2845,7 @@ async function openSlides(file) {
   let bytes;
   try {
     bytes = await busy(`Reading the slides of “${file.name}”…`, async (say) => {
-      const P = await import("./pptx.js?v=1.9.22-d1.25.1");
+      const P = await import("./pptx.js?v=1.9.22-d1.26.0");
       return P.pptxToPdf(await file.arrayBuffer(), { onProgress: (k, n) => say(`Reading the slides of “${file.name}”… ${k} of ${n}`) });
     }, { after: 0 });
   } catch (e) {
@@ -2851,7 +2883,7 @@ async function openPdfReader(file, handle = null) {
   document.body.classList.add("reading");
   $("reader").hidden = false;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.25.1"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.26.0"), { after: 400 });
     reader = await R.showPdf(box, file, { share: sharePdf, save: saveFile, ask, toast, close: closeReader,
       author: pdfAuthor, saveBack: handle ? (bytes) => writeBack(handle, bytes) : null, wordDoc: pdfWordDoc });
     reader.file = file;
@@ -2965,7 +2997,7 @@ async function exportProject() {
   if (!draftOn() && !bookOn()) { toast("Export Project is for a Ross Writer or Scrivener project, or an e-book: open one first."); return; }
   if (!window.showDirectoryPicker) { dialog("Export Project", "This browser can't make folders on this device."); return; }
   await flushSave();
-  const X = await import("./export.js?v=1.9.22-d1.25.1");
+  const X = await import("./export.js?v=1.9.22-d1.26.0");
   const scr = !!(S.store.isScriv || S.store.isEpub);
   const box = document.createElement("div");
   box.className = "choose";
@@ -2993,7 +3025,7 @@ async function exportProject() {
   return exportProjectTo(kind, where);
 }
 async function exportProjectTo(kind, where) {
-  const X = await import("./export.js?v=1.9.22-d1.25.1");
+  const X = await import("./export.js?v=1.9.22-d1.26.0");
   let got;
   try {
     got = await busy("Exporting…", (say) => queue(async () => {
@@ -4752,7 +4784,17 @@ document.addEventListener("keydown", (e) => {
     if (!inBox && page.isContentEditable) COMMANDS[ak]();
     return;
   }
-  if (c && e.altKey && !e.shiftKey && (k === "m" || k === "M" || e.code === "KeyM")) fn = addComment;
+  // (1.26.0) a word processor's own: Ctrl+O open, Ctrl+N a new Word document, Ctrl+W close the document,
+  // Ctrl+] / Ctrl+[ the chosen words' size up or down a point (Word's)
+  if (c && !e.shiftKey && !e.altKey && (e.code === "KeyO" || k === "o" || k === "O")) fn = chooseWordDoc;
+  else if (c && !e.shiftKey && !e.altKey && (e.code === "KeyN" || k === "n" || k === "N")) fn = newWordDoc;
+  else if (c && !e.shiftKey && !e.altKey && (e.code === "KeyW" || k === "w" || k === "W") && S.store && (S.store.isDoc || S.store.isProject)) fn = backToNotes;
+  else if (c && !e.shiftKey && !e.altKey && (e.code === "KeyS" || k === "s" || k === "S")) fn = saveKey;
+  else if (c && !e.shiftKey && !e.altKey && (e.code === "BracketRight" || e.code === "BracketLeft")) {
+    const up = e.code === "BracketRight";
+    fn = ED.project && hasWordsChosen() ? () => growFont(up ? 1 : -1) : COMMANDS[up ? "bigger" : "smaller"];
+  }
+  else if (c && e.altKey && !e.shiftKey && (k === "m" || k === "M" || e.code === "KeyM")) fn = addComment;
   else if (c && !e.altKey && !e.shiftKey && (e.code === "KeyK" || k === "k" || k === "K")) fn = commandPalette;
   else if (c && e.shiftKey && !e.altKey && k === "Enter") fn = toggleFocus;
   else if (c && e.shiftKey && !e.altKey && (e.code === "KeyA" || k === "a" || k === "A")) fn = selectAllShown;
@@ -5202,6 +5244,7 @@ function menuItemsAll(name) {
   const spacing = (v) => () => { s.spacing = v; saveSettings(); applyLook(); };
   switch (name) {
     case "file": return [
+      { label: "New Word Document…", fn: newWordDoc, keys: "Ctrl+N", off: !window.showSaveFilePicker },
       { label: "New Note", fn: () => newNote(false), keys: "Ctrl+Alt+N" },
       { label: "New Note Under This One", fn: () => newNote(true), off: !n || !!(S.store && S.store.isDoc) },
       "-",
@@ -5212,16 +5255,17 @@ function menuItemsAll(name) {
       { label: "Choose Another Folder…", fn: chooseAnotherFolder, off: !window.showDirectoryPicker },
       ...(s.lastProject && !(S.store && S.store.isProject && !S.store.isDoc && S.store.fileName === s.lastProject.file)
         ? [{ label: `Reopen “${s.lastProject.name}”`, fn: reopenProject }] : []),
-      { label: ED.project ? "Open a Document (Word, RTF, E-book, Markdown)…" : "Open a Word Document, E-book or Note…", fn: chooseWordDoc, off: !window.showOpenFilePicker && !window.showDirectoryPicker },
+      { label: ED.project ? "Open a Document (Word, RTF, E-book, Markdown)…" : "Open a Word Document, E-book or Note…", fn: chooseWordDoc, keys: "Ctrl+O", off: !window.showOpenFilePicker && !window.showDirectoryPicker },
       { label: "Open a PDF or PowerPoint to Read…", fn: choosePdf, reader: true },
       ...(reader ? [{ label: "Close the PDF", fn: closeReader, reader: true }] : []),
       ...(s.lastDoc && !(S.store && S.store.isDoc) ? [{ label: `Reopen “${s.lastDoc.name}”`, fn: reopenDoc }] : []),
-      ...(S.store && (S.store.isProject || S.store.isDoc) ? [{ label: "Back to My Notes (RossNotes)", fn: backToNotes }] : []),
+      ...(S.store && (S.store.isProject || S.store.isDoc) ? [{ label: "Close the Document (Back to My Notes)", fn: backToNotes, keys: "Ctrl+W" }] : []),
       "-",
       { label: "Import a Word Document…", fn: () => $("file-docx").click(), off: !!(S.store && S.store.isDoc) },
       { label: "Import a Notebook (NoteCase Pro, FeatherNotes)…", fn: () => $("file-book").click(), off: !!(S.store && (S.store.isDoc || S.store.isProject)) },
       { label: "Import a NobleNote Folder…", fn: () => importNoble(), off: !!(S.store && (S.store.isDoc || S.store.isProject)) },
       { label: "Import a Ross Writer Project as Notes…", fn: () => importProject(), off: !!(S.store && (S.store.isDoc || S.store.isProject)) },
+      { label: "Save", fn: saveKey, keys: "Ctrl+S", off: !n },
       { label: "Save As…", fn: saveAs, keys: "Ctrl+Shift+S", off: !n },
       { label: "Export as Word…", fn: () => exportNotes("word"), off: !n },
       { label: "Export as PDF…", fn: () => exportNotes("pdf"), off: !n },
@@ -5636,7 +5680,8 @@ function showKeys() {
   dialog("Keyboard Shortcuts (as in Ross Writer)", [
     "New note: Ctrl+Alt+N    Go to a note or heading: Ctrl+G or F5    Recent: Ctrl+Shift+O",
     "Bold / Italic / Underline: Ctrl+B / I / U    Highlight: Ctrl+Shift+H    Strikethrough: Ctrl+Shift+X",
-    "Headings: Ctrl+1 / 2 / 3    Normal text: Ctrl+Shift+N    Clear formatting: Ctrl+Space",
+    "Open a document: Ctrl+O    New Word document: Ctrl+N    Save: Ctrl+S    Save As: Ctrl+Shift+S    Close the document: Ctrl+W    Print: Ctrl+P",
+    "Headings: Ctrl+1 / 2 / 3    Normal text: Ctrl+Shift+N    Clear formatting: Ctrl+Space    Text size: Ctrl+] / Ctrl+[",
     "Indent (as a quote): Ctrl+M    Back out: Ctrl+Shift+M    Bullets: Ctrl+Shift+8    Numbers: Ctrl+Shift+7",
     "Insert date: Ctrl+;    Date and time: Ctrl+Shift+;",
     ED.project ? "Find: Ctrl+F    Find and Replace: Ctrl+H    Next: F3    Previous: Ctrl+Shift+G    Change Case: Shift+F3    Bookmark: Ctrl+Shift+F5"
@@ -5757,7 +5802,7 @@ function hideToast() { $("toast").hidden = true; }
 
 // ------------------------------------------------------------------ Word in; Word, PDF and Markdown out
 let wordio = null;
-async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.25.1")); }
+async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.26.0")); }
 
 $("file-docx").addEventListener("change", async (e) => {
   if (S.newProjectWord && e.target.files[0] && S.store && S.store.isProject) {
@@ -5905,7 +5950,7 @@ async function importNoble(dir = null) {
 }
 
 async function importNobleNow(dir, say) {
-  const NB = await import("./notebooks.js?v=1.9.22-d1.25.1");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.26.0");
   let got;
   try { got = await NB.readNobleFolder(dir, (k) => say(`Reading “${dir.name}”: ${k} notes…`)); } catch (e) {
     dialog("Import a NobleNote Folder", "Couldn't read that folder: " + (e.message || e));
@@ -5977,7 +6022,7 @@ async function importNotebook(file) {
 
 async function importNotebookNow(file, say) {
   await flushSave();
-  const NB = await import("./notebooks.js?v=1.9.22-d1.25.1");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.26.0");
   const W = await wordModule();
   say("Reading " + file.name + "…");
   await breathe();
@@ -6181,7 +6226,7 @@ async function newProject(opts = null) {
 }
 
 async function newScrivener(where, title, start, opts) {
-  const SV = await import("./scriv.js?v=1.9.22-d1.25.1");
+  const SV = await import("./scriv.js?v=1.9.22-d1.26.0");
   let made;
   try { made = await busy(`Making “${title}”…`, () => SV.makeScrivener(where, title), { after: 0 }); } catch (e) {
     dialog("New Scrivener Project", `Couldn't make the project in “${where.name}”.\n\n${(e && e.message) || e}`);
@@ -6218,7 +6263,7 @@ async function newScrivener(where, title, start, opts) {
 
 // RossDraft keeps a zip of a Scrivener project before its first save each visit (the last 10): one saved out
 async function scrivBackups() {
-  const SV = await import("./scriv.js?v=1.9.22-d1.25.1");
+  const SV = await import("./scriv.js?v=1.9.22-d1.26.0");
   const list = await SV.listBackups();
   if (!list.length) { dialog("Scrivener Backups", "None yet. Before RossDraft first saves into a Scrivener project each time you open it, it keeps a zip of the whole project here (the last 10)."); return; }
   const box = document.createElement("div");
@@ -6257,7 +6302,7 @@ async function importProject(dir = null, opts = null) {
   await flushSave();
   dir = dir || await chooseProjectFolder();
   if (!dir) return null;
-  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.25.1"), { after: 0 });
+  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.26.0"), { after: 0 });
   let names;
   try { names = await busy("Looking in “" + dir.name + "”…", () => RW.projectFiles(dir), { after: 0 }); } catch (e) {
     dialog("Import a Ross Writer Project", "Couldn't look in that folder: " + (e.message || e));
@@ -6572,7 +6617,7 @@ async function wordBlob(notes, pages, name, parts = null) {
 // old ones included. An RTF document that's open keeps its own font, size and page.
 async function rtfBlob(notes, pages, name, parts = null) {
   parts = parts || await joinedParts(notes, []);
-  const R = await import("./rtf.js?v=1.9.22-d1.25.1");
+  const R = await import("./rtf.js?v=1.9.22-d1.26.0");
   const { lines, notes: fnotes } = await exportLines(notes, pages, parts);
   const bytes = async (img) => {
     try { return new Uint8Array(await (await S.store.pictureFile(img.target)).arrayBuffer()); } catch (e) {
@@ -6664,7 +6709,7 @@ async function exportNotes(kind) {
     let blob = await busy("Making the Word document…", () => wordBlob(notes, pages, name, parts), { after: 0 });
     if (withComments) {
       // the comments into it, each on its words in its note's part (wordpatch.exportComments)
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.25.1");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.26.0");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         notes.map((x) => ({ title: x.title(), comments: x.comments || [] }))), { after: 0 });
     }
@@ -9314,7 +9359,7 @@ async function saveAsBlob(st, n, name, ext) {
     }
     let blob = await wordBlob([n], false, name, parts);
     if (n.comments && n.comments.length) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.25.1");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.26.0");
       blob = await exportComments(await blob.arrayBuffer(), [{ title: n.title(), comments: n.comments }]);
     }
     return blob;
@@ -9880,7 +9925,7 @@ let casingMod = null;
 async function changeCase(mode) {
   const p = A, pg = p.page;
   if (!p.note || pg.contentEditable === "false") return;
-  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.25.1"));
+  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.26.0"));
   const sel = getSelection();
   if (!sel.rangeCount || !pg.contains(sel.anchorNode)) return;
   let r = sel.getRangeAt(0).cloneRange();
