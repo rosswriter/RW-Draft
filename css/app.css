@@ -860,6 +860,28 @@ body.dark.caret-red [contenteditable] { caret-color: #ff5a6a !important; }
 /* RossDraft 1.7.1: the scene list off: the Outline has the whole panel */
 body.notree #side-top, body.notree #tree, body.notree #olsplit { display: none !important; }
 body.notree #outline { flex: 1 1 auto; height: auto !important; }
+/* (1.24.0) the Bookmarks pane, under its tab as the Outline */
+#bmpane { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 90px; overflow: hidden; }
+#bmpane[hidden] { display: none; }
+#bmpane .olhead { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 6px 8px 4px 12px;
+  font: 600 11px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); }
+#bmpane .olhead > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#bmpane .olhead .olx { text-transform: none; letter-spacing: 0; font: 12px system-ui, sans-serif; color: inherit; }
+#bmpane .olhead > span:last-child { color: var(--side-ink, inherit); }
+#bmpane .olhead > span:last-child { display: flex; gap: 2px; flex: none; }
+#bmpane .olx { border: 0; background: none; color: inherit; font-size: 13px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+#bmpane .olx:hover:not(:disabled) { background: var(--ui2); }
+#bmpane .olx:disabled { opacity: .4; cursor: default; }
+#bmpane .bmplist { flex: 1; overflow: auto; padding: 0 4px 10px; -webkit-user-select: none; user-select: none; }
+#bmpane .bmplist:focus { outline: none; }
+#bmpane .bmprow { padding: 5px 8px; border-radius: 4px; cursor: pointer; }
+#bmpane .bmprow:hover { background: var(--ui2); }
+#bmpane .bmprow.cur { background: var(--sel); color: #fff; }
+#bmpane .bmpname, #bmpane .bmpwhere { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bmpane .bmpname { font-weight: 600; font-size: 13px; }
+#bmpane .bmpwhere { font-size: 12px; opacity: .75; }
+#bmpane .olempty { padding: 4px 14px 12px; font-size: 13px; color: var(--ui-muted); white-space: pre-line; }
+#sidetabs button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px !important; padding-right: 4px !important; }
 #outline .olhead > span:last-child { display: flex; gap: 2px; }
 #outline .oltree.on { font-weight: 600; }
 #outline .olhead { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px 12px;

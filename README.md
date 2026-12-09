@@ -13,6 +13,11 @@ PDFs to read: File ▸ Open a PDF to Read… (or drop one on the page): Find, wo
 pictures out of it (right-click or press and hold a picture: Save Picture As…; Pictures… for pages as pictures);
 highlights, comments and notes, saved into the PDF as standard PDF annotations (read by Ross Writer, Acrobat, Okular).
 
+Left panel, as in Ross Writer: tabs for Project (the list), Outline (Ctrl+Alt+O: your H1, H2 and H3 headings, Show
+Levels, branches that open and close, drag to move) and Bookmarks (Ctrl+Alt+B: every bookmark with where it is and the
+words beside it; click to go there; Add, Rename, Delete). The panel is resizable; when narrow, the tab names shorten
+and the buttons become symbols.
+
 E-books to read: File ▸ Open a Document… and an .epub: highlights, comments, bookmarks and where you stopped, kept
 beside the book in “<book>.epub.notes”. Ross Writer (8.27.0 on) reads and writes the same file, so marks made in one
 are there in the other; marks Ross Writer adds are placed here by their words the next time the book is opened.

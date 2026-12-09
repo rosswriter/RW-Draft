@@ -13,7 +13,7 @@
 //
 // Scenes with things this can't keep (footnotes, tracked changes, tables...) aren't written
 // at all: blockers() says which, and the tablet shows them read-only.
-import { unzip, zip, imageSize, extOf, noteToken, splitNotes, noteParasXml, emptyNotesXml, NOTE_A, NOTE_STYLES, usualLook } from "./wordio.js?v=1.9.22-d1.23.1";
+import { unzip, zip, imageSize, extOf, noteToken, splitNotes, noteParasXml, emptyNotesXml, NOTE_A, NOTE_STYLES, usualLook } from "./wordio.js?v=1.9.22-d1.24.0";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -760,7 +760,7 @@ export async function patchDocx(files, old, oldSigs, lines, pictureBytes, notes 
 
   const buildP = async (ln, j, tmpl, oneToOne) => {
     if (ln.table) {
-      const { tableXml } = await import("./wordio.js?v=1.9.22-d1.23.1");
+      const { tableXml } = await import("./wordio.js?v=1.9.22-d1.24.0");
       const pgSz = sectPr && wkid(sectPr, "pgSz"), pgMar = sectPr && wkid(sectPr, "pgMar");
       const num = (el, a, d) => { const v = el && (el.getAttributeNS(W, a) || el.getAttribute("w:" + a)); return v ? parseInt(v, 10) : d; };
       const width = num(pgSz, "w", 11906) - num(pgMar, "left", 1417) - num(pgMar, "right", 1417);
@@ -1005,7 +1005,7 @@ export async function patchDocx(files, old, oldSigs, lines, pictureBytes, notes 
     const n = Math.max(1, ...rows.map((r) => r.length));
     const oldT = oi != null ? srcEl(oi) : null;
     if (!oldT) {
-      const { cellsTableXml } = await import("./wordio.js?v=1.9.22-d1.23.1");
+      const { cellsTableXml } = await import("./wordio.js?v=1.9.22-d1.24.0");
       const t = parse(`<w:x xmlns:w="${W}">${cellsTableXml(ln, textW)}</w:x>`).documentElement.firstElementChild;
       return doc.importNode(t, true);
     }
@@ -1740,7 +1740,8 @@ export async function readBookmarks(files) {
 }
 
 // bookmarkEdit(files, { kind: "add", name, sp, so }) — a bookmark at that place (a point, as Ross Writer's);
-// { kind: "delete", name } — taken out. A name already there is moved to the new place.
+// { kind: "delete", name } — taken out; { kind: "rename", name, to } — the same place, a new name. A name already
+// there is moved to the new place.
 export async function bookmarkEdit(files, op) {
   const pkg = await openPackage(files);
   const byName = (nm) => [...pkg.body.getElementsByTagNameNS(W, "bookmarkStart")].filter((e) => (e.getAttributeNS(W, "name") || "") === nm);
@@ -1752,7 +1753,11 @@ export async function bookmarkEdit(files, op) {
     }
   };
   if (op.kind === "delete") drop(op.name);
-  else if (op.kind === "add") {
+  else if (op.kind === "rename") {
+    // (RW-Draft 1.24.0) the same place, a new name (one already called that goes)
+    drop(op.to);
+    for (const st of byName(op.name)) st.setAttributeNS(W, "w:name", op.to);
+  } else if (op.kind === "add") {
     drop(op.name);
     const kids = [...pkg.body.children];
     const P = kids[op.sp];
