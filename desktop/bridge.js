@@ -146,18 +146,28 @@
   const pickArgs = (mode, o) => ({ mode, id: (o && o.id) || "", multiple: o && o.multiple ? "1" : "",
     name: (o && o.suggestedName) || "", types: JSON.stringify((o && o.types) || []),
     all: o && o.excludeAcceptAllOption ? "" : "1" });
+  // (1.25.1) the dialog opens at once; its answer is asked for every quarter second until it's given. (One request
+  // held open while you chose was given up by the web engine, and the file chosen never arrived.)
+  async function choose(mode, o) {
+    const { ticket } = await json("pick", pickArgs(mode, o));
+    for (;;) {
+      await new Promise((res) => setTimeout(res, 250));
+      const r = await json("picked", { ticket });
+      if (!r.wait) return r;
+    }
+  }
   window.showDirectoryPicker = async function (o) {
-    const r = await json("pick", pickArgs("directory", o));
+    const r = await choose("directory", o);
     if (!r.paths || !r.paths.length) throw abort();
     return new FileSystemDirectoryHandle(r.paths[0]);
   };
   window.showOpenFilePicker = async function (o) {
-    const r = await json("pick", pickArgs("open", o));
+    const r = await choose("open", o);
     if (!r.paths || !r.paths.length) throw abort();
     return r.paths.map((p) => new FileSystemFileHandle(p));
   };
   window.showSaveFilePicker = async function (o) {
-    const r = await json("pick", pickArgs("save", o));
+    const r = await choose("save", o);
     if (!r.paths || !r.paths.length) throw abort();
     return new FileSystemFileHandle(r.paths[0]);
   };

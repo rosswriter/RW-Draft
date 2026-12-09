@@ -91,6 +91,9 @@ def allowed(path):
 WINDOW = [None]
 
 
+PICKS = {}          # (1.25.1) the file dialogs open or answered: ticket -> None (open) or {"paths": [...]}
+
+
 def on_main(fn):
     """Run fn on GTK's thread and wait for what it gives."""
     box, done = {}, threading.Event()
@@ -133,6 +136,11 @@ def add_filters(dlg, types, accept_all):
 def pick(mode, pid, multiple, name, types, accept_all):
     test = os.environ.get("RW_DRAFT_TEST_PICK")        # (the tests: the place to "choose")
     if test:
+        wait = float(os.environ.get("RW_DRAFT_TEST_PICK_WAIT") or 0)   # (the tests: as long as a person choosing)
+        if wait:
+            loop = GLib.MainLoop()          # the app keeps running meanwhile, as under a real dialog
+            GLib.timeout_add(int(wait * 1000), lambda: (loop.quit(), False)[1])
+            loop.run()
         grant(test)
         if mode == "save" and not os.path.exists(test):
             open(test, "wb").close()
@@ -227,12 +235,34 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query, keep_blank_values=True).items()}
         try:
             if op == "pick":
+                # (1.25.1) the dialog opens and this answers at once with a ticket; the app asks "picked" for the
+                # result every moment. Holding this request open while you choose failed: the web engine gave up
+                # on it ("Connection reset", "Broken pipe") and the file you'd chosen never reached the app.
                 try:
                     types = json.loads(q.get("types") or "[]")
                 except ValueError:
                     types = []
-                return self.ok({"paths": on_main(lambda: pick(q.get("mode"), q.get("id"), q.get("multiple"),
-                                                                  q.get("name"), types, q.get("all")))})
+                ticket = os.urandom(8).hex()
+                PICKS[ticket] = None
+                args = (q.get("mode"), q.get("id"), q.get("multiple"), q.get("name"), types, q.get("all"))
+
+                def run():
+                    try:
+                        PICKS[ticket] = {"paths": pick(*args)}
+                    except Exception as e:      # noqa: BLE001
+                        PICKS[ticket] = {"paths": [], "error": str(e)}
+                    return False
+                GLib.idle_add(run)
+                return self.ok({"ticket": ticket})
+            if op == "picked":
+                ticket = q.get("ticket") or ""
+                if ticket not in PICKS:
+                    return self.fail("NotFoundError", "No such choice.", 404)
+                got = PICKS[ticket]
+                if got is None:
+                    return self.ok({"wait": True})
+                del PICKS[ticket]
+                return self.ok(got)
             path = q.get("path") or ""
             if op == "move":
                 a, b = os.path.normpath(q.get("from") or ""), os.path.normpath(q.get("to") or "")
