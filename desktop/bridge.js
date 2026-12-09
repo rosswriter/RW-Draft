@@ -94,6 +94,8 @@
 
   class FileSystemFileHandle extends FileSystemHandle {
     constructor(path, name) { super("file", path, name); }
+    // (1.27.0) the file kept beside this one (a book's <book>.notes): the desktop app lets it in with the book
+    companion(suffix) { return new FileSystemFileHandle(this._p + suffix, this.name + suffix); }
     async getFile() {
       const r = await call("read", { path: this._p });
       const b = await r.blob();

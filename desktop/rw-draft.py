@@ -84,6 +84,10 @@ def allowed(path):
     for root in granted():
         if p == root or p.startswith(root.rstrip("/") + "/"):
             return True
+        # (1.27.0) a book chosen brings its notes file with it (<book>.notes beside it: highlights, comments and
+        # bookmarks, as Ross Writer keeps them), as opening it in Ross Writer does
+        if p == root + ".notes" and os.path.isfile(root):
+            return True
     return False
 
 
