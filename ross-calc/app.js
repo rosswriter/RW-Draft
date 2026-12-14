@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.4.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.4.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
-  Sheet, shiftFormula, canPoint, FUNCTION_LIST } from "./engine.js?v=1.4.0";
+  Sheet, shiftFormula, canPoint, FUNCTION_LIST } from "./engine.js?v=1.4.1";
 
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const STORE = "ross-calc";
-const STD_W = 100;
+const STD_W = 84;               // 1.4.1: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -20,7 +20,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 const S = {
   sheet: new Sheet(), fmt: new Map(), widths: new Array(COLS).fill(STD_W), heights: new Map(),
-  dark: false, pt: 15, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null,
+  dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null,
 };
 const key = (r, c) => r * 100 + c;
 const cells = [];                   // cells[r][c]: the <td>
@@ -213,7 +213,8 @@ function updateBar() {
     const sum = vals.reduce((a, b) => a + b, 0);
     status.textContent = `Sum: ${showNumber(round(sum, 10))}     Average: ${showNumber(round(sum / vals.length, 4))}     Count: ${vals.length}`;
   } else if (vals.length === 1) status.textContent = "Value: " + showNumber(vals[0]);
-  else status.textContent = "Type a sum (40+50) or a formula:  A1+B1-C1    SUM(A1:A10)    SUM(B:B)";
+  else status.textContent = app.clientWidth < 480 ? "Type 40+50, or A1+B1, SUM(B:B)"
+    : "Type a sum (40+50) or a formula:  A1+B1-C1    SUM(A1:A10)    SUM(B:B)";
   status.style.whiteSpace = "pre";
 }
 const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
@@ -1092,13 +1093,40 @@ function load() {
   }
   S.dark = !!data.dark;
   if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
+  if (data.app === "Ross Calc 1.4.1" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
   const cur = parseRef(data.current || "A1");
   if (cur) { S.cur = cur; S.anchor = cur; }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
 window.addEventListener("pagehide", save);
 
+// ------------------------------------------------------------------ the window: calculator-sized
+// Opened from its own icon on a computer (Chrome or Edge), Ross Calc asks for a calculator-sized window at the right
+// of the screen, or the size and place you last gave it. (On Android the tablet decides the window's size; this
+// does nothing there, and the layout fits whatever size it is given.)
+const WIN = "ross-calc-window";
+const standalone = matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay)").matches;
+function fitWindow() {
+  if (!standalone || /Android/.test(navigator.userAgent)) return;
+  let want = null;
+  try { want = JSON.parse(localStorage.getItem(WIN) || "null"); } catch (e) { want = null; }
+  const sw = screen.availWidth, sh = screen.availHeight;
+  const w = want ? want.w : 380, h = want ? want.h : Math.min(660, sh - 80);
+  const x = want ? want.x : sw - w - 24, y = want ? want.y : 40;
+  try {
+    window.resizeTo(Math.min(w, sw), Math.min(h, sh));
+    window.moveTo(Math.max(0, Math.min(x, sw - 120)), Math.max(0, Math.min(y, sh - 120)));
+  } catch (e) { /* not allowed here */ }
+  let t = 0;
+  const keep = () => { clearTimeout(t); t = setTimeout(() => {
+    try { localStorage.setItem(WIN, JSON.stringify({ w: outerWidth, h: outerHeight, x: screenX, y: screenY })); } catch (e) { /* fine */ }
+  }, 500); };
+  window.addEventListener("resize", keep);
+  setInterval(() => { if (want && (screenX !== want.x || screenY !== want.y)) { want = { x: screenX, y: screenY }; keep(); } }, 2000);
+}
+
 // ------------------------------------------------------------------ start
+fitWindow();
 build();
 load();
 applyLook();
