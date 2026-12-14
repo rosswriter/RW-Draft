@@ -101,10 +101,18 @@ body.dark { background: #26272B; }
   border: 2px solid var(--bluedark); padding: 0 3px; outline: none; margin: 0; border-radius: 0; }
 #celledit.b { font-weight: 700; }
 /* 1.5.0: = under a column of numbers offers their SUM */
-#suggest { position: absolute; z-index: 7; font: inherit; color: #fff; background: var(--blue); border: 0;
-  border-radius: 6px; padding: 6px 12px; box-shadow: 0 4px 14px rgba(0,0,0,.28); cursor: pointer; white-space: nowrap;
-  touch-action: manipulation; }
-#suggest .k { opacity: .8; margin-left: 10px; font-size: .85em; }
+#suggest { position: absolute; z-index: 7; display: flex; flex-direction: column; min-width: 150px; max-width: 92%;
+  background: var(--ui); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.28);
+  padding: 3px; gap: 2px; }
+#suggest .sg { position: relative; font: inherit; text-align: left; color: var(--ink); background: none; border: 0;
+  border-radius: 6px; padding: 5px 30px 5px 10px; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+#suggest .sg:hover { background: var(--hover); }
+#suggest .sg.on { background: var(--blue); color: #fff; }
+#suggest .sg-top { display: flex; gap: 8px; align-items: baseline; }
+#suggest .sg-desc { font-size: .82em; opacity: .7; overflow: hidden; text-overflow: ellipsis; }
+#suggest .sg-f { font-size: .9em; opacity: .9; }
+#suggest .sg-top + .sg-f { opacity: .75; }
+#suggest .k { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); opacity: .85; }
 #suggest[hidden] { display: none; }
 
 #status { flex: none; padding: 4px 8px; color: var(--muted); background: var(--ui); border-top: 1px solid var(--line);

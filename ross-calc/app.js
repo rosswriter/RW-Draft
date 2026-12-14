@@ -1,13 +1,14 @@
-// Ross Calc (web) 1.5.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.6.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
-  Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion } from "./engine.js?v=1.5.0";
+  Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
+  preview } from "./engine.js?v=1.6.0";
 
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.5.0: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.6.0: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -225,7 +226,7 @@ const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
 function commit(r, c, text) {
   S.point = null;
   hideSuggest();
-  text = completeBrackets(text);           // 1.5.0: =SUM(B2:B5  ->  =SUM(B2:B5)
+  text = commandFormula(S.sheet, r, c, text) || completeBrackets(text);   // addcol -> =SUM(B2:B5); =SUM(B2:B5 -> =SUM(B2:B5)
   const old = S.sheet.get(r, c);
   if (text === old) { updateBar(); return; }
   S.undo.push([{ k: "raw", r, c, v: old }]);
@@ -315,43 +316,86 @@ function startEdit(text = null, mode = "edit") {
   maybeSuggest(editor);
 }
 
-// ------------------------------------------------------------------ = under a column of numbers: offer their SUM (1.5.0)
+// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.6.0)
+// = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max…): the
+// formulas it can stand for here, each with what it comes to. Tap one; Enter takes the first only for = or a whole
+// word (so a label such as "Maximum" or "Address" is never turned into a sum); ↓ ↑ choose; Esc puts them away.
 function maybeSuggest(ed) {
   const [r, c] = ed === editor && S.editing ? [S.editing.r, S.editing.c] : S.cur;
-  const sug = ed.value.trim() === "=" && !S.sheet.get(r, c) ? sumSuggestion(S.sheet, r, c) : null;
-  if (!sug) { hideSuggest(); return; }
-  S.suggest = { ed, text: sug, r, c };
+  const v = ed.value;
+  let items = [], enter = -1;
+  if (v.trim() === "=" && !S.sheet.get(r, c)) {
+    const f = sumSuggestion(S.sheet, r, c);
+    if (f) { items = [{ formula: f }]; enter = 0; }
+  } else {
+    items = commandSuggestions(S.sheet, r, c, v);
+    if (items.length && items[0].exact) enter = 0;
+  }
+  if (!items.length) { hideSuggest(); return; }
+  S.suggest = { ed, items, r, c, sel: enter };
+  renderSuggest();
+}
+
+function renderSuggest() {
+  const sg = S.suggest;
   suggestEl.innerHTML = "";
-  suggestEl.append(document.createTextNode(sug));
-  const k = document.createElement("span");
-  k.className = "k";
-  k.textContent = "\u21B5";
-  suggestEl.append(k);
+  sg.items.forEach((it, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sg" + (i === sg.sel ? " on" : "");
+    if (it.name) {
+      const top = document.createElement("div");
+      top.className = "sg-top";
+      const n = document.createElement("b");
+      n.textContent = it.name;
+      const d = document.createElement("span");
+      d.className = "sg-desc";
+      d.textContent = it.desc;
+      top.append(n, d);
+      b.append(top);
+    }
+    const bottom = document.createElement("div");
+    bottom.className = "sg-f";
+    const value = preview(S.sheet, it.formula);
+    bottom.textContent = it.formula + (value !== "" ? "  =  " + value : "");
+    b.append(bottom);
+    if (i === sg.sel) { const k = document.createElement("span"); k.className = "k"; k.textContent = "\u21B5"; b.append(k); }
+    b.addEventListener("mousedown", (e) => e.preventDefault());       // the typing keeps its place
+    b.addEventListener("click", () => { S.suggest.sel = i; acceptSuggest(false); });
+    suggestEl.append(b);
+  });
   suggestEl.hidden = false;
-  const td = cells[r][c];
+  const td = cells[sg.r][sg.c];
   let top = td.offsetTop + td.offsetHeight + 3;
   if (top + suggestEl.offsetHeight > gridwrap.scrollTop + gridwrap.clientHeight) top = td.offsetTop - suggestEl.offsetHeight - 3;
   const left = Math.max(gridwrap.scrollLeft + 2, Math.min(td.offsetLeft, gridwrap.scrollLeft + gridwrap.clientWidth - suggestEl.offsetWidth - 4));
   suggestEl.style.left = left + "px";
-  suggestEl.style.top = top + "px";
+  suggestEl.style.top = Math.max(gridwrap.scrollTop + 2, top) + "px";
 }
 function hideSuggest() { S.suggest = null; suggestEl.hidden = true; }
-function acceptSuggest(move) {
+function moveSuggest(d) {
   const sg = S.suggest;
   if (!sg) return false;
+  const n = sg.items.length;
+  sg.sel = sg.sel < 0 ? (d > 0 ? 0 : n - 1) : (sg.sel + d + n) % n;
+  renderSuggest();
+  return true;
+}
+function acceptSuggest(move) {
+  const sg = S.suggest;
+  if (!sg || sg.sel < 0) return false;
+  const text = sg.items[sg.sel].formula;
   hideSuggest();
-  if (sg.ed === editor && S.editing) { editor.value = sg.text; endEdit(true, move ? 1 : 0, 0); }
+  if (sg.ed === editor && S.editing) { editor.value = text; endEdit(true, move ? 1 : 0, 0); }
   else {
-    commit(sg.r, sg.c, sg.text);
+    commit(sg.r, sg.c, text);
     formula.blur();
     gridwrap.focus({ preventScroll: true });
     select(sg.r + (move ? 1 : 0), sg.c);
   }
   return true;
 }
-suggestEl.addEventListener("mousedown", (e) => e.preventDefault());       // the typing keeps its place
 suggestEl.addEventListener("pointerdown", (e) => e.stopPropagation());
-suggestEl.addEventListener("click", () => acceptSuggest(false));
 
 function endEdit(save, dr = 0, dc = 0) {
   if (!S.editing) return;
@@ -371,7 +415,8 @@ function endEdit(save, dr = 0, dc = 0) {
 editor.addEventListener("input", () => { S.point = null; clearPointed(); formula.value = editor.value; maybeSuggest(editor); });
 editor.addEventListener("keydown", (e) => {
   const k = e.key;
-  if (k === "Enter" && S.suggest && editor.value.trim() === "=") { e.preventDefault(); acceptSuggest(true); }
+  if (k === "Enter" && S.suggest && S.suggest.sel >= 0) { e.preventDefault(); acceptSuggest(true); }
+  else if ((k === "ArrowDown" || k === "ArrowUp") && S.suggest) { e.preventDefault(); moveSuggest(k === "ArrowDown" ? 1 : -1); }
   else if (k === "Escape" && S.suggest) { e.preventDefault(); hideSuggest(); }
   else if (k === "Enter") { e.preventDefault(); endEdit(true, e.shiftKey ? -1 : 1, 0); }
   else if (k === "Tab") { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1); }
@@ -391,7 +436,8 @@ editor.addEventListener("blur", () => {
 // ------------------------------------------------------------------ the formula line
 formula.addEventListener("input", () => { S.point = null; clearPointed(); maybeSuggest(formula); });
 formula.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && S.suggest && formula.value.trim() === "=") { e.preventDefault(); acceptSuggest(true); }
+  if (e.key === "Enter" && S.suggest && S.suggest.sel >= 0) { e.preventDefault(); acceptSuggest(true); }
+  else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && S.suggest) { e.preventDefault(); moveSuggest(e.key === "ArrowDown" ? 1 : -1); }
   else if (e.key === "Escape" && S.suggest) { e.preventDefault(); hideSuggest(); }
   else if (e.key === "Enter") {
     e.preventDefault();
@@ -1049,6 +1095,9 @@ function help() {
       "   AVERAGE  MIN  MAX  COUNT  ROUND(A1; 2)  ABS\n" +
       "While typing a formula, tap or click a cell (or drag across cells) to put its name in.\n" +
       "= in an empty cell under a column of numbers offers =SUM(…) of them: tap it, or press Enter.\n" +
+      "Words that become formulas (kept up to date): addcol, addrow (add up the column above, the row to the left),\n" +
+      "   avgcol, avgrow, maxcol, maxrow, mincol, minrow, countcol, countrow. \"add col\", \"average row\" work too;\n" +
+      "   from three letters a list shows what each comes to: tap one.\n" +
       "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n" +
       "Σ (Alt+=): add up the numbers above (or to the left); with several cells chosen, totals go below them.\n" +
       "Choose several cells: drag across them (Shift+click), or on a tablet tap the first and press and hold the last.\n" +
@@ -1149,7 +1198,7 @@ function load() {
   }
   S.dark = !!data.dark;
   if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
-  if (data.app === "Ross Calc 1.5.0" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
+  if (data.app === "Ross Calc 1.6.0" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
   const cur = parseRef(data.current || "A1");
   if (cur) { S.cur = cur; S.anchor = cur; }
 }

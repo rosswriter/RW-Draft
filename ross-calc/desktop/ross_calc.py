@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -507,6 +507,93 @@ def sum_suggestion(sheet, r, c):
     return None
 
 
+# ------------------------------------------------------------------ words that become formulas (1.6.0)
+# addcol, addrow, avgcol, maxrow... (also "add col", "add column", "sum row", "average column"): typed in a cell,
+# they become the formula, kept up to date:  addcol under B2:B5  ->  =SUM(B2:B5)
+COMMANDS = [
+    dict(name="addcol", fn="SUM", dir="col", desc="add up the column above", words=["addcol", "sumcol", "add col", "add column", "sum col", "sum column", "addcolumn", "sumcolumn"]),
+    dict(name="addrow", fn="SUM", dir="row", desc="add up the row to the left", words=["addrow", "sumrow", "add row", "sum row"]),
+    dict(name="avgcol", fn="AVERAGE", dir="col", desc="average of the column above", words=["avgcol", "avg col", "average col", "average column", "averagecol", "avg column", "meancol", "mean col"]),
+    dict(name="avgrow", fn="AVERAGE", dir="row", desc="average of the row to the left", words=["avgrow", "avg row", "average row", "averagerow", "meanrow", "mean row"]),
+    dict(name="maxcol", fn="MAX", dir="col", desc="largest in the column above", words=["maxcol", "max col", "max column"]),
+    dict(name="maxrow", fn="MAX", dir="row", desc="largest in the row to the left", words=["maxrow", "max row"]),
+    dict(name="mincol", fn="MIN", dir="col", desc="smallest in the column above", words=["mincol", "min col", "min column"]),
+    dict(name="minrow", fn="MIN", dir="row", desc="smallest in the row to the left", words=["minrow", "min row"]),
+    dict(name="countcol", fn="COUNT", dir="col", desc="how many numbers in the column above", words=["countcol", "count col", "count column"]),
+    dict(name="countrow", fn="COUNT", dir="row", desc="how many numbers in the row to the left", words=["countrow", "count row"]),
+]
+
+
+def _cmd_text(text):
+    t = re.sub(r"^=\s*", "", text.strip()).lower()
+    return re.sub(r"\s+", " ", t)
+
+
+def _is_number_at(sheet, r, c):
+    if (r, c) not in sheet.raw:
+        return False
+    try:
+        return isinstance(sheet.value(r, c), (int, float))
+    except CalcError:
+        return False
+
+
+def command_range(sheet, r, c, direction):
+    """The numbers right above ("col") or right to the left ("row"): the range's name, or None."""
+    if direction == "col":
+        top = r
+        while top - 1 >= 0 and _is_number_at(sheet, top - 1, c):
+            top -= 1
+        return "%s:%s" % (ref_name(top, c), ref_name(r - 1, c)) if top < r else None
+    left = c
+    while left - 1 >= 0 and _is_number_at(sheet, r, left - 1):
+        left -= 1
+    return "%s:%s" % (ref_name(r, left), ref_name(r, c - 1)) if left < c else None
+
+
+def command_formula(sheet, r, c, text):
+    """The formula a typed word stands for here, or None (an exact word only: "Maximum" stays a word)."""
+    t = _cmd_text(text)
+    for k in COMMANDS:
+        if t in k["words"]:
+            rng = command_range(sheet, r, c, k["dir"])
+            return "=%s(%s)" % (k["fn"], rng) if rng else None
+    return None
+
+
+def command_suggestions(sheet, r, c, text):
+    """Words that start with what is typed (three letters on), each with its formula here."""
+    t = _cmd_text(text)
+    if len(t) < 3 or not re.fullmatch(r"[a-z ]+", t):
+        return []
+    out = []
+    for k in COMMANDS:
+        if not any(w.startswith(t) or w.replace(" ", "").startswith(t.replace(" ", "")) for w in k["words"]):
+            continue
+        rng = command_range(sheet, r, c, k["dir"])
+        if not rng:
+            continue
+        out.append(dict(name=k["name"], desc=k["desc"], formula="=%s(%s)" % (k["fn"], rng), exact=t in k["words"]))
+    out.sort(key=lambda x: not x["exact"])
+    return out[:6]
+
+
+def preview(sheet, formula):
+    """What a formula would come to here (shown beside a suggestion)."""
+    body = formula_body(formula)
+    if body is None:
+        return ""
+    try:
+        v = Parser(sheet, tokenize(body)).run()
+    except CalcError as e:
+        return e.code
+    except RecursionError:
+        return "#CYCLE!"
+    if isinstance(v, (int, float)):
+        return show_number(v)
+    return "" if v is None else str(v)
+
+
 # ------------------------------------------------------------------ the grid
 POINT_AFTER = set("=+-*/^(,;:")
 
@@ -549,10 +636,16 @@ class CellDelegate(QStyledItemDelegate):
         # a click on a cell while a formula wants a cell name: keep the editor open
         if e.type() == QEvent.Type.FocusOut and isinstance(ed, QLineEdit) and self.win.pointing_from(ed):
             return True
+        if e.type() == QEvent.Type.FocusOut and isinstance(ed, QLineEdit) and self.win.suggest \
+                and self.win.suggest["ed"] is ed:
+            return True                         # a click on a suggestion: keep the typing until it is taken
         if e.type() == QEvent.Type.KeyPress and isinstance(ed, QLineEdit):
             k = e.key()
-            if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.win.suggest and ed.text().strip() == "=":
+            if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.win.suggest and self.win.suggest["sel"] >= 0:
                 self.win.accept_suggest(True)
+                return True
+            if k in (Qt.Key.Key_Down, Qt.Key.Key_Up) and self.win.suggest:
+                self.win.move_suggest(1 if k == Qt.Key.Key_Down else -1)
                 return True
             if k == Qt.Key.Key_Escape and self.win.suggest:
                 self.win.hide_suggest()
@@ -789,13 +882,13 @@ class Window(QMainWindow):
         self.table.itemSelectionChanged.connect(self.selection_moved)
         # 1.5.0: = under a column of numbers offers their SUM, as a button under the cell
         self.suggest = None
-        self.suggest_btn = QPushButton(self.table.viewport())
-        self.suggest_btn.setObjectName("suggest")
-        self.suggest_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.suggest_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.suggest_btn.setToolTip("Click (or press Enter) to add these up")
-        self.suggest_btn.clicked.connect(lambda: self.accept_suggest(False))
-        self.suggest_btn.hide()
+        self.suggest_box = QWidget(self.table.viewport())
+        self.suggest_box.setObjectName("suggestbox")
+        self.suggest_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        sl = QVBoxLayout(self.suggest_box)
+        sl.setContentsMargins(3, 3, 3, 3)
+        sl.setSpacing(2)
+        self.suggest_box.hide()
         self.table.currentCellChanged.connect(lambda *_: self.selection_moved())
         self.table.horizontalHeader().sectionResized.connect(lambda *_: self.save_soon())
         lay.addWidget(self.table, 1)
@@ -876,9 +969,11 @@ QTableCornerButton::section { background: %(head)s; border: none; border-right: 
 QLabel#status { background: %(ui)s; color: %(muted)s; border-top: 1px solid %(line)s; padding: 3px 8px;
   font-size: %(small)gpt; }
 QMenu { background: %(ui)s; color: %(ink)s; border: 1px solid %(line)s; }
-QPushButton#suggest { background: %(blue)s; color: #fff; border: none; border-radius: 6px; padding: 5px 12px;
-  font-size: %(pt)gpt; }
-QPushButton#suggest:hover { background: %(bluedark)s; }
+#suggestbox { background: %(ui)s; border: 1px solid %(line)s; border-radius: 8px; }
+#suggestbox QPushButton { text-align: left; color: %(ink)s; background: transparent; border: none; border-radius: 6px;
+  padding: 4px 10px; font-size: %(pt)gpt; }
+#suggestbox QPushButton:hover { background: %(hover)s; }
+#suggestbox QPushButton#sg_on { background: %(blue)s; color: #fff; }
 QMenu::item:selected { background: %(blue)s; color: #fff; }
 QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
 """ % c)
@@ -995,7 +1090,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
     def commit(self, r, c, text, record=True):
         self.point = None
         self.hide_suggest()
-        text = complete_brackets(text)          # 1.5.0: =SUM(B2:B5  ->  =SUM(B2:B5)
+        text = command_formula(self.sheet, r, c, text) or complete_brackets(text)   # addcol -> =SUM(...); ( closed
         old = self.sheet.raw.get((r, c), "")
         if text == old:
             return
@@ -1144,45 +1239,93 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         if self.delegate.editor is not None:
             self.maybe_suggest(self.delegate.editor)
 
-    # ---------------------------------------------------------------- = under a column of numbers: their SUM (1.5.0)
+    # ---------------------------------------------------------------- suggestions under the cell (1.5.0, 1.6.0)
+    # = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max...):
+    # the formulas it can stand for here, each with what it comes to. Click one; Enter takes the first only for = or
+    # a whole word (so a label like "Maximum" is never turned into a sum); Down/Up choose; Esc puts them away.
     def maybe_suggest(self, ed):
         r, c = self.table.currentRow(), self.table.currentColumn()
-        sug = None
-        if r >= 0 and ed.text().strip() == "=" and not self.sheet.raw.get((r, c)):
-            sug = sum_suggestion(self.sheet, r, c)
-        if not sug:
+        if r < 0:
             self.hide_suggest()
             return
-        self.suggest = (ed, sug, r, c)
-        b = self.suggest_btn
-        b.setText(sug + "   \u21b5")
-        b.adjustSize()
-        rect = self.table.visualRect(self.table.model().index(r, c))
+        items, sel = [], -1
+        if ed.text().strip() == "=" and not self.sheet.raw.get((r, c)):
+            f = sum_suggestion(self.sheet, r, c)
+            if f:
+                items, sel = [dict(formula=f)], 0
+        else:
+            items = command_suggestions(self.sheet, r, c, ed.text())
+            if items and items[0]["exact"]:
+                sel = 0
+        if not items:
+            self.hide_suggest()
+            return
+        self.suggest = dict(ed=ed, items=items, r=r, c=c, sel=sel)
+        self.render_suggest()
+
+    def render_suggest(self):
+        sg = self.suggest
+        box, lay = self.suggest_box, self.suggest_box.layout()
+        while lay.count():
+            w = lay.takeAt(0).widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        for i, it in enumerate(sg["items"]):
+            value = preview(self.sheet, it["formula"])
+            line = it["formula"] + ("  =  " + value if value != "" else "")
+            text = ("%s   %s\n%s" % (it["name"], it["desc"], line)) if it.get("name") else line
+            if i == sg["sel"]:
+                text += "   \u21b5"
+            b = QPushButton(text)
+            b.setObjectName("sg_on" if i == sg["sel"] else "sg")
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, i=i: self.pick_suggest(i))
+            lay.addWidget(b)
+        box.adjustSize()
+        rect = self.table.visualRect(self.table.model().index(sg["r"], sg["c"]))
         vp = self.table.viewport()
         y = rect.bottom() + 3
-        if y + b.height() > vp.height():
-            y = rect.top() - b.height() - 3
-        x = max(2, min(rect.left(), vp.width() - b.width() - 4))
-        b.move(x, y)
-        b.show()
-        b.raise_()
+        if y + box.height() > vp.height():
+            y = max(2, rect.top() - box.height() - 3)
+        x = max(2, min(rect.left(), vp.width() - box.width() - 4))
+        box.move(x, y)
+        box.show()
+        box.raise_()
+
+    def pick_suggest(self, i):
+        if self.suggest:
+            self.suggest["sel"] = i
+            self.accept_suggest(False)
+
+    def move_suggest(self, d):
+        sg = self.suggest
+        if not sg:
+            return False
+        n = len(sg["items"])
+        sg["sel"] = (0 if d > 0 else n - 1) if sg["sel"] < 0 else (sg["sel"] + d) % n
+        self.render_suggest()
+        return True
 
     def hide_suggest(self):
         self.suggest = None
-        if hasattr(self, "suggest_btn"):
-            self.suggest_btn.hide()
+        if hasattr(self, "suggest_box"):
+            self.suggest_box.hide()
 
     def accept_suggest(self, move=False):
-        if not self.suggest:
+        sg = self.suggest
+        if not sg or sg["sel"] < 0:
             return False
-        ed, sug, r, c = self.suggest
+        text, ed, r, c = sg["items"][sg["sel"]]["formula"], sg["ed"], sg["r"], sg["c"]
         self.hide_suggest()
         if ed is self.delegate.editor and self.table.state() == QAbstractItemView.State.EditingState:
-            ed.setText(sug)
+            ed.setText(text)
             self.delegate.commitData.emit(ed)
             self.delegate.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.NoHint)
         else:
-            self.commit(r, c, sug)
+            self.commit(r, c, text)
         self.table.setFocus()
         if move:
             self.move_by(1, 0)
@@ -1194,7 +1337,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         r, c = self.table.currentRow(), self.table.currentColumn()
         if r < 0:
             return
-        if self.suggest and self.formula.text().strip() == "=":
+        if self.suggest and self.suggest["sel"] >= 0:
             self.accept_suggest(True)
             return
         self.commit(r, c, self.formula.text())
@@ -1244,6 +1387,10 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
     def eventFilter(self, obj, e):
         if obj is self.formula and e.type() == QEvent.Type.KeyPress and e.key() == Qt.Key.Key_Escape and self.suggest:
             self.hide_suggest()
+            return True
+        if obj is self.formula and e.type() == QEvent.Type.KeyPress and e.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up) \
+                and self.suggest:
+            self.move_suggest(1 if e.key() == Qt.Key.Key_Down else -1)
             return True
         if obj is self.formula and e.type() == QEvent.Type.KeyPress and e.key() == Qt.Key.Key_Escape:
             self.point = None
@@ -1519,6 +1666,9 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "   =AVERAGE(...)  =MIN(...)  =MAX(...)  =COUNT(...)  =ROUND(A1; 2)\n"
             "While typing a formula, click a cell (or drag across cells) to put its name in.\n"
             "= in an empty cell under a column of numbers offers =SUM(…) of them: click it, or press Enter.\n"
+            "Words that become formulas (kept up to date): addcol, addrow (add up the column above, the row\n"
+            "   to the left), avgcol, avgrow, maxcol, maxrow, mincol, minrow, countcol, countrow.\n"
+            "   \"add col\", \"average row\" work too; from three letters a list shows what each comes to.\n"
             "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n"
             "Σ (Alt+=): add up the numbers above (or to the left). With several cells chosen,\n"
             "   their totals go just below them.\n"

@@ -357,3 +357,73 @@ export function sumSuggestion(sheet, r, c) {
   if (left < c - 1) return `=SUM(${refName(r, left)}:${refName(r, c - 1)})`;
   return null;
 }
+
+// ------------------------------------------------------------------ words that become formulas (1.6.0)
+// addcol, addrow, avgcol, maxrow… (also "add col", "add column", "sum row", "average column"): typed in a cell, they
+// become the formula, kept up to date:  addcol under B2:B5  ->  =SUM(B2:B5)
+export const COMMANDS = [
+  { name: "addcol", fn: "SUM", dir: "col", desc: "add up the column above", words: ["addcol", "sumcol", "add col", "add column", "sum col", "sum column", "addcolumn", "sumcolumn"] },
+  { name: "addrow", fn: "SUM", dir: "row", desc: "add up the row to the left", words: ["addrow", "sumrow", "add row", "sum row"] },
+  { name: "avgcol", fn: "AVERAGE", dir: "col", desc: "average of the column above", words: ["avgcol", "avg col", "average col", "average column", "averagecol", "avg column", "meancol", "mean col"] },
+  { name: "avgrow", fn: "AVERAGE", dir: "row", desc: "average of the row to the left", words: ["avgrow", "avg row", "average row", "averagerow", "meanrow", "mean row"] },
+  { name: "maxcol", fn: "MAX", dir: "col", desc: "largest in the column above", words: ["maxcol", "max col", "max column"] },
+  { name: "maxrow", fn: "MAX", dir: "row", desc: "largest in the row to the left", words: ["maxrow", "max row"] },
+  { name: "mincol", fn: "MIN", dir: "col", desc: "smallest in the column above", words: ["mincol", "min col", "min column"] },
+  { name: "minrow", fn: "MIN", dir: "row", desc: "smallest in the row to the left", words: ["minrow", "min row"] },
+  { name: "countcol", fn: "COUNT", dir: "col", desc: "how many numbers in the column above", words: ["countcol", "count col", "count column"] },
+  { name: "countrow", fn: "COUNT", dir: "row", desc: "how many numbers in the row to the left", words: ["countrow", "count row"] },
+];
+
+const cmdText = (text) => String(text).trim().replace(/^=\s*/, "").toLowerCase().replace(/\s+/g, " ");
+
+function isNumberAt(sheet, r, c) {
+  if (!sheet.get(r, c)) return false;
+  try { return typeof sheet.value(r, c) === "number"; } catch (e) { return false; }
+}
+
+// the numbers right above (dir "col") or right to the left ("row"): the range's name, or null
+export function commandRange(sheet, r, c, dir) {
+  if (dir === "col") {
+    let top = r;
+    while (top - 1 >= 0 && isNumberAt(sheet, top - 1, c)) top--;
+    return top < r ? `${refName(top, c)}:${refName(r - 1, c)}` : null;
+  }
+  let left = c;
+  while (left - 1 >= 0 && isNumberAt(sheet, r, left - 1)) left--;
+  return left < c ? `${refName(r, left)}:${refName(r, c - 1)}` : null;
+}
+
+// the formula a typed word stands for here, or null (an exact word only: "Maximum" stays a word)
+export function commandFormula(sheet, r, c, text) {
+  const t = cmdText(text);
+  const cmd = COMMANDS.find((k) => k.words.includes(t));
+  if (!cmd) return null;
+  const range = commandRange(sheet, r, c, cmd.dir);
+  return range ? `=${cmd.fn}(${range})` : null;
+}
+
+// words that start with what is typed (three letters on), each with its formula here: [{name, desc, formula, exact}]
+export function commandSuggestions(sheet, r, c, text) {
+  const t = cmdText(text);
+  if (t.length < 3 || !/^[a-z ]+$/.test(t)) return [];
+  const out = [];
+  for (const k of COMMANDS) {
+    const hit = k.words.find((w) => w.startsWith(t) || w.replace(/ /g, "").startsWith(t.replace(/ /g, "")));
+    if (!hit) continue;
+    const range = commandRange(sheet, r, c, k.dir);
+    if (!range) continue;
+    out.push({ name: k.name, desc: k.desc, formula: `=${k.fn}(${range})`, exact: k.words.includes(t) });
+  }
+  out.sort((a, b) => (b.exact - a.exact));
+  return out.slice(0, 6);
+}
+
+// what a formula would come to here (for showing beside a suggestion): the text to show
+export function preview(sheet, formula) {
+  const body = formulaBody(formula);
+  if (body === null) return "";
+  try {
+    const v = new Parser(sheet, tokenize(body)).run();
+    return typeof v === "number" ? showNumber(v) : String(v ?? "");
+  } catch (e) { return e.code || "#ERR"; }
+}
