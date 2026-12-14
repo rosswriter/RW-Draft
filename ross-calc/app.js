@@ -1,14 +1,14 @@
-// Ross Calc (web) 1.6.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.6.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview } from "./engine.js?v=1.6.0";
+  preview } from "./engine.js?v=1.6.1";
 
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.6.0: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.6.1: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -316,7 +316,7 @@ function startEdit(text = null, mode = "edit") {
   maybeSuggest(editor);
 }
 
-// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.6.0)
+// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.6.1)
 // = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max…): the
 // formulas it can stand for here, each with what it comes to. Tap one; Enter takes the first only for = or a whole
 // word (so a label such as "Maximum" or "Address" is never turned into a sum); ↓ ↑ choose; Esc puts them away.
@@ -357,7 +357,8 @@ function renderSuggest() {
     const bottom = document.createElement("div");
     bottom.className = "sg-f";
     const value = preview(S.sheet, it.formula);
-    bottom.textContent = it.formula + (value !== "" ? "  =  " + value : "");
+    bottom.textContent = it.formula + (value !== "" ? "  =  " + value : "") +
+      (it.count ? `   \u00b7 ${it.count} number${it.count === 1 ? "" : "s"}` : "");
     b.append(bottom);
     if (i === sg.sel) { const k = document.createElement("span"); k.className = "k"; k.textContent = "\u21B5"; b.append(k); }
     b.addEventListener("mousedown", (e) => e.preventDefault());       // the typing keeps its place
@@ -1095,7 +1096,7 @@ function help() {
       "   AVERAGE  MIN  MAX  COUNT  ROUND(A1; 2)  ABS\n" +
       "While typing a formula, tap or click a cell (or drag across cells) to put its name in.\n" +
       "= in an empty cell under a column of numbers offers =SUM(…) of them: tap it, or press Enter.\n" +
-      "Words that become formulas (kept up to date): addcol, addrow (add up the column above, the row to the left),\n" +
+      "Words that become formulas (kept up to date): addcol, addrow (add up every number in the column above, the row to the left),\n" +
       "   avgcol, avgrow, maxcol, maxrow, mincol, minrow, countcol, countrow. \"add col\", \"average row\" work too;\n" +
       "   from three letters a list shows what each comes to: tap one.\n" +
       "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n" +
@@ -1198,7 +1199,7 @@ function load() {
   }
   S.dark = !!data.dark;
   if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
-  if (data.app === "Ross Calc 1.6.0" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
+  if (data.app === "Ross Calc 1.6.1" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
   const cur = parseRef(data.current || "A1");
   if (cur) { S.cur = cur; S.anchor = cur; }
 }

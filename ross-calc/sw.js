@@ -2,8 +2,8 @@
 // (for at most 2.5 s) so a new version arrives; the rest carries ?v=<version> and comes from the kept copy.
 // Its own cache names ("rosscalc-"), so RW-Draft's offline copy on the same site never clears it, nor it RW-Draft's.
 const PREFIX = "rosscalc-";
-const CACHE = PREFIX + "1.6.0";
-const V = "?v=1.6.0";
+const CACHE = PREFIX + "1.6.1";
+const V = "?v=1.6.1";
 const FILES = ["./", "index.html", "manifest.webmanifest", "calc.css" + V, "app.js" + V, "engine.js" + V,
   "icons/ross-calc.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",
   "../fonts/inter-latin-400-normal.woff2", "../fonts/inter-latin-600-normal.woff2"];

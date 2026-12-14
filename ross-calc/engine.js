@@ -345,33 +345,32 @@ export function completeBrackets(text) {
 
 // 1.5.0: = in an empty cell under a column of numbers (two or more): =SUM of them (or of those to the left)
 export function sumSuggestion(sheet, r, c) {
-  const isNum = (rr, cc) => {
-    if (!sheet.get(rr, cc)) return false;
-    try { return typeof sheet.value(rr, cc) === "number"; } catch (e) { return false; }
-  };
-  let top = r;
-  while (top - 1 >= 0 && isNum(top - 1, c)) top--;
-  if (top < r - 1) return `=SUM(${refName(top, c)}:${refName(r - 1, c)})`;
-  let left = c;
-  while (left - 1 >= 0 && isNum(r, left - 1)) left--;
-  if (left < c - 1) return `=SUM(${refName(r, left)}:${refName(r, c - 1)})`;
+  // 1.6.1: the whole column above (gaps and headings are no matter: only numbers count), two numbers or more
+  const col = scan(sheet, r, c, "col");
+  if (col && col.count >= 2) return `=SUM(${col.range})`;
+  const row = scan(sheet, r, c, "row");
+  if (row && row.count >= 2) return `=SUM(${row.range})`;
   return null;
 }
 
 // ------------------------------------------------------------------ words that become formulas (1.6.0)
 // addcol, addrow, avgcol, maxrow… (also "add col", "add column", "sum row", "average column"): typed in a cell, they
 // become the formula, kept up to date:  addcol under B2:B5  ->  =SUM(B2:B5)
+// 1.6.1: every way of saying it, with or without a space: add/sum/total, avg/average/mean, max, min, count;
+// col/cols/column/columns, row/rows
+const COLS_W = ["col", "cols", "column", "columns"], ROWS_W = ["row", "rows"];
+const say = (verbs, nouns) => verbs.flatMap((v) => nouns.flatMap((n) => [v + n, v + " " + n]));
 export const COMMANDS = [
-  { name: "addcol", fn: "SUM", dir: "col", desc: "add up the column above", words: ["addcol", "sumcol", "add col", "add column", "sum col", "sum column", "addcolumn", "sumcolumn"] },
-  { name: "addrow", fn: "SUM", dir: "row", desc: "add up the row to the left", words: ["addrow", "sumrow", "add row", "sum row"] },
-  { name: "avgcol", fn: "AVERAGE", dir: "col", desc: "average of the column above", words: ["avgcol", "avg col", "average col", "average column", "averagecol", "avg column", "meancol", "mean col"] },
-  { name: "avgrow", fn: "AVERAGE", dir: "row", desc: "average of the row to the left", words: ["avgrow", "avg row", "average row", "averagerow", "meanrow", "mean row"] },
-  { name: "maxcol", fn: "MAX", dir: "col", desc: "largest in the column above", words: ["maxcol", "max col", "max column"] },
-  { name: "maxrow", fn: "MAX", dir: "row", desc: "largest in the row to the left", words: ["maxrow", "max row"] },
-  { name: "mincol", fn: "MIN", dir: "col", desc: "smallest in the column above", words: ["mincol", "min col", "min column"] },
-  { name: "minrow", fn: "MIN", dir: "row", desc: "smallest in the row to the left", words: ["minrow", "min row"] },
-  { name: "countcol", fn: "COUNT", dir: "col", desc: "how many numbers in the column above", words: ["countcol", "count col", "count column"] },
-  { name: "countrow", fn: "COUNT", dir: "row", desc: "how many numbers in the row to the left", words: ["countrow", "count row"] },
+  { name: "addcol", fn: "SUM", dir: "col", desc: "add up the column above", words: say(["add", "sum", "total"], COLS_W) },
+  { name: "addrow", fn: "SUM", dir: "row", desc: "add up the row to the left", words: say(["add", "sum", "total"], ROWS_W) },
+  { name: "avgcol", fn: "AVERAGE", dir: "col", desc: "average of the column above", words: say(["avg", "average", "mean"], COLS_W) },
+  { name: "avgrow", fn: "AVERAGE", dir: "row", desc: "average of the row to the left", words: say(["avg", "average", "mean"], ROWS_W) },
+  { name: "maxcol", fn: "MAX", dir: "col", desc: "largest in the column above", words: say(["max"], COLS_W) },
+  { name: "maxrow", fn: "MAX", dir: "row", desc: "largest in the row to the left", words: say(["max"], ROWS_W) },
+  { name: "mincol", fn: "MIN", dir: "col", desc: "smallest in the column above", words: say(["min"], COLS_W) },
+  { name: "minrow", fn: "MIN", dir: "row", desc: "smallest in the row to the left", words: say(["min"], ROWS_W) },
+  { name: "countcol", fn: "COUNT", dir: "col", desc: "how many numbers in the column above", words: say(["count"], COLS_W) },
+  { name: "countrow", fn: "COUNT", dir: "row", desc: "how many numbers in the row to the left", words: say(["count"], ROWS_W) },
 ];
 
 const cmdText = (text) => String(text).trim().replace(/^=\s*/, "").toLowerCase().replace(/\s+/g, " ");
@@ -381,16 +380,38 @@ function isNumberAt(sheet, r, c) {
   try { return typeof sheet.value(r, c) === "number"; } catch (e) { return false; }
 }
 
-// the numbers right above (dir "col") or right to the left ("row"): the range's name, or null
-export function commandRange(sheet, r, c, dir) {
-  if (dir === "col") {
-    let top = r;
-    while (top - 1 >= 0 && isNumberAt(sheet, top - 1, c)) top--;
-    return top < r ? `${refName(top, c)}:${refName(r - 1, c)}` : null;
+// 1.6.1: every number above in the column (dir "col"), or to the left in the row ("row"), however many empty cells or
+// headings lie between: {range, count} from the first number to the cell before this one, or null if there are none
+// A total already there (a formula over a range of this same column, or row) starts the count again after it, so
+// a second total adds up what came after the first, not the first total over again.
+function isTotal(sheet, r, c, dir) {
+  const raw = sheet.get(r, c);
+  const body = raw ? formulaBody(raw) : null;
+  if (body === null) return false;
+  let toks;
+  try { toks = tokenize(body); } catch (e) { return false; }
+  return toks.some(([k, v]) => {
+    if (k !== "area") return false;
+    const a = parseArea(v);
+    return a && (dir === "col" ? a[1] === c && a[3] === c : a[0] === r && a[2] === r);
+  });
+}
+export function scan(sheet, r, c, dir) {
+  let first = -1, count = 0, end = dir === "col" ? r : c, before = null;
+  const n = end;
+  for (let i = 0; i < n; i++) {
+    const [rr, cc] = dir === "col" ? [i, c] : [r, i];
+    if (isTotal(sheet, rr, cc, dir)) { if (count) before = { first, count, end: i }; first = -1; count = 0; continue; }
+    if (isNumberAt(sheet, rr, cc)) { if (first < 0) first = i; count++; }
   }
-  let left = c;
-  while (left - 1 >= 0 && isNumberAt(sheet, r, left - 1)) left--;
-  return left < c ? `${refName(r, left)}:${refName(r, c - 1)}` : null;
+  // nothing new since the last total: the numbers before it (countcol under a total counts them)
+  if (first < 0 && before) ({ first, count, end } = before);
+  if (first < 0) return null;
+  return { range: dir === "col" ? `${refName(first, c)}:${refName(end - 1, c)}` : `${refName(r, first)}:${refName(r, end - 1)}`, count };
+}
+export function commandRange(sheet, r, c, dir) {
+  const s = scan(sheet, r, c, dir);
+  return s ? s.range : null;
 }
 
 // the formula a typed word stands for here, or null (an exact word only: "Maximum" stays a word)
@@ -410,9 +431,9 @@ export function commandSuggestions(sheet, r, c, text) {
   for (const k of COMMANDS) {
     const hit = k.words.find((w) => w.startsWith(t) || w.replace(/ /g, "").startsWith(t.replace(/ /g, "")));
     if (!hit) continue;
-    const range = commandRange(sheet, r, c, k.dir);
-    if (!range) continue;
-    out.push({ name: k.name, desc: k.desc, formula: `=${k.fn}(${range})`, exact: k.words.includes(t) });
+    const found = scan(sheet, r, c, k.dir);
+    if (!found) continue;
+    out.push({ name: k.name, desc: k.desc, formula: `=${k.fn}(${found.range})`, count: found.count, exact: k.words.includes(t) });
   }
   out.sort((a, b) => (b.exact - a.exact));
   return out.slice(0, 6);

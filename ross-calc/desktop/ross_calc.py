@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -486,41 +486,40 @@ def complete_brackets(text):
 
 
 def sum_suggestion(sheet, r, c):
-    """1.5.0: = in an empty cell under a column of numbers (two or more): =SUM of them (or of those to the left)."""
-    def is_num(rr, cc):
-        if (rr, cc) not in sheet.raw:
-            return False
-        try:
-            return isinstance(sheet.value(rr, cc), (int, float))
-        except CalcError:
-            return False
-    top = r
-    while top - 1 >= 0 and is_num(top - 1, c):
-        top -= 1
-    if top < r - 1:
-        return "=SUM(%s:%s)" % (ref_name(top, c), ref_name(r - 1, c))
-    left = c
-    while left - 1 >= 0 and is_num(r, left - 1):
-        left -= 1
-    if left < c - 1:
-        return "=SUM(%s:%s)" % (ref_name(r, left), ref_name(r, c - 1))
+    """1.5.0: = in an empty cell under a column of numbers: =SUM of them (or of those to the left).
+    1.6.1: the whole column above (gaps and headings are no matter: only numbers count), two numbers or more."""
+    col = scan(sheet, r, c, "col")
+    if col and col[1] >= 2:
+        return "=SUM(%s)" % col[0]
+    row = scan(sheet, r, c, "row")
+    if row and row[1] >= 2:
+        return "=SUM(%s)" % row[0]
     return None
 
 
 # ------------------------------------------------------------------ words that become formulas (1.6.0)
 # addcol, addrow, avgcol, maxrow... (also "add col", "add column", "sum row", "average column"): typed in a cell,
 # they become the formula, kept up to date:  addcol under B2:B5  ->  =SUM(B2:B5)
+# 1.6.1: every way of saying it, with or without a space: add/sum/total, avg/average/mean, max, min, count;
+# col/cols/column/columns, row/rows
+COLS_W, ROWS_W = ["col", "cols", "column", "columns"], ["row", "rows"]
+
+
+def _say(verbs, nouns):
+    return [w for v in verbs for n in nouns for w in (v + n, v + " " + n)]
+
+
 COMMANDS = [
-    dict(name="addcol", fn="SUM", dir="col", desc="add up the column above", words=["addcol", "sumcol", "add col", "add column", "sum col", "sum column", "addcolumn", "sumcolumn"]),
-    dict(name="addrow", fn="SUM", dir="row", desc="add up the row to the left", words=["addrow", "sumrow", "add row", "sum row"]),
-    dict(name="avgcol", fn="AVERAGE", dir="col", desc="average of the column above", words=["avgcol", "avg col", "average col", "average column", "averagecol", "avg column", "meancol", "mean col"]),
-    dict(name="avgrow", fn="AVERAGE", dir="row", desc="average of the row to the left", words=["avgrow", "avg row", "average row", "averagerow", "meanrow", "mean row"]),
-    dict(name="maxcol", fn="MAX", dir="col", desc="largest in the column above", words=["maxcol", "max col", "max column"]),
-    dict(name="maxrow", fn="MAX", dir="row", desc="largest in the row to the left", words=["maxrow", "max row"]),
-    dict(name="mincol", fn="MIN", dir="col", desc="smallest in the column above", words=["mincol", "min col", "min column"]),
-    dict(name="minrow", fn="MIN", dir="row", desc="smallest in the row to the left", words=["minrow", "min row"]),
-    dict(name="countcol", fn="COUNT", dir="col", desc="how many numbers in the column above", words=["countcol", "count col", "count column"]),
-    dict(name="countrow", fn="COUNT", dir="row", desc="how many numbers in the row to the left", words=["countrow", "count row"]),
+    dict(name="addcol", fn="SUM", dir="col", desc="add up the column above", words=_say(["add", "sum", "total"], COLS_W)),
+    dict(name="addrow", fn="SUM", dir="row", desc="add up the row to the left", words=_say(["add", "sum", "total"], ROWS_W)),
+    dict(name="avgcol", fn="AVERAGE", dir="col", desc="average of the column above", words=_say(["avg", "average", "mean"], COLS_W)),
+    dict(name="avgrow", fn="AVERAGE", dir="row", desc="average of the row to the left", words=_say(["avg", "average", "mean"], ROWS_W)),
+    dict(name="maxcol", fn="MAX", dir="col", desc="largest in the column above", words=_say(["max"], COLS_W)),
+    dict(name="maxrow", fn="MAX", dir="row", desc="largest in the row to the left", words=_say(["max"], ROWS_W)),
+    dict(name="mincol", fn="MIN", dir="col", desc="smallest in the column above", words=_say(["min"], COLS_W)),
+    dict(name="minrow", fn="MIN", dir="row", desc="smallest in the row to the left", words=_say(["min"], ROWS_W)),
+    dict(name="countcol", fn="COUNT", dir="col", desc="how many numbers in the column above", words=_say(["count"], COLS_W)),
+    dict(name="countrow", fn="COUNT", dir="row", desc="how many numbers in the row to the left", words=_say(["count"], ROWS_W)),
 ]
 
 
@@ -538,17 +537,55 @@ def _is_number_at(sheet, r, c):
         return False
 
 
-def command_range(sheet, r, c, direction):
-    """The numbers right above ("col") or right to the left ("row"): the range's name, or None."""
+def _is_total(sheet, r, c, direction):
+    """A total already there (a formula over a range of this same column, or row) starts the count again after it,
+    so a second total adds up what came after the first, not the first total over again."""
+    raw = sheet.raw.get((r, c), "")
+    body = formula_body(raw) if raw else None
+    if body is None:
+        return False
+    try:
+        toks = tokenize(body)
+    except CalcError:
+        return False
+    for kind, v in toks:
+        if kind != "area":
+            continue
+        a = parse_area(v)
+        if a and ((direction == "col" and a[1] == c and a[3] == c) or (direction == "row" and a[0] == r and a[2] == r)):
+            return True
+    return False
+
+
+def scan(sheet, r, c, direction):
+    """1.6.1: every number above in the column ("col"), or to the left in the row ("row"), however many empty cells
+    or headings lie between: (range, count) from the first number to the cell before this one, or None."""
+    first, count = -1, 0
+    end = r if direction == "col" else c
+    before = None
+    for i in range(end):
+        rr, cc = (i, c) if direction == "col" else (r, i)
+        if _is_total(sheet, rr, cc, direction):
+            if count:
+                before = (first, count, i)
+            first, count = -1, 0
+            continue
+        if _is_number_at(sheet, rr, cc):
+            if first < 0:
+                first = i
+            count += 1
+    if first < 0 and before:        # nothing new since the last total: the numbers before it
+        first, count, end = before
+    if first < 0:
+        return None
     if direction == "col":
-        top = r
-        while top - 1 >= 0 and _is_number_at(sheet, top - 1, c):
-            top -= 1
-        return "%s:%s" % (ref_name(top, c), ref_name(r - 1, c)) if top < r else None
-    left = c
-    while left - 1 >= 0 and _is_number_at(sheet, r, left - 1):
-        left -= 1
-    return "%s:%s" % (ref_name(r, left), ref_name(r, c - 1)) if left < c else None
+        return "%s:%s" % (ref_name(first, c), ref_name(end - 1, c)), count
+    return "%s:%s" % (ref_name(r, first), ref_name(r, end - 1)), count
+
+
+def command_range(sheet, r, c, direction):
+    found = scan(sheet, r, c, direction)
+    return found[0] if found else None
 
 
 def command_formula(sheet, r, c, text):
@@ -570,10 +607,11 @@ def command_suggestions(sheet, r, c, text):
     for k in COMMANDS:
         if not any(w.startswith(t) or w.replace(" ", "").startswith(t.replace(" ", "")) for w in k["words"]):
             continue
-        rng = command_range(sheet, r, c, k["dir"])
-        if not rng:
+        found = scan(sheet, r, c, k["dir"])
+        if not found:
             continue
-        out.append(dict(name=k["name"], desc=k["desc"], formula="=%s(%s)" % (k["fn"], rng), exact=t in k["words"]))
+        out.append(dict(name=k["name"], desc=k["desc"], formula="=%s(%s)" % (k["fn"], found[0]), count=found[1],
+                        exact=t in k["words"]))
     out.sort(key=lambda x: not x["exact"])
     return out[:6]
 
@@ -1275,6 +1313,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         for i, it in enumerate(sg["items"]):
             value = preview(self.sheet, it["formula"])
             line = it["formula"] + ("  =  " + value if value != "" else "")
+            if it.get("count"):
+                line += "   \u00b7 %d number%s" % (it["count"], "" if it["count"] == 1 else "s")
             text = ("%s   %s\n%s" % (it["name"], it["desc"], line)) if it.get("name") else line
             if i == sg["sel"]:
                 text += "   \u21b5"
@@ -1666,8 +1706,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "   =AVERAGE(...)  =MIN(...)  =MAX(...)  =COUNT(...)  =ROUND(A1; 2)\n"
             "While typing a formula, click a cell (or drag across cells) to put its name in.\n"
             "= in an empty cell under a column of numbers offers =SUM(…) of them: click it, or press Enter.\n"
-            "Words that become formulas (kept up to date): addcol, addrow (add up the column above, the row\n"
-            "   to the left), avgcol, avgrow, maxcol, maxrow, mincol, minrow, countcol, countrow.\n"
+            "Words that become formulas (kept up to date): addcol, addrow (add up every number in the column\n"
+            "   above, the row to the left), avgcol, avgrow, maxcol, maxrow, mincol, minrow, countcol, countrow.\n"
             "   \"add col\", \"average row\" work too; from three letters a list shows what each comes to.\n"
             "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n"
             "Σ (Alt+=): add up the numbers above (or to the left). With several cells chosen,\n"
