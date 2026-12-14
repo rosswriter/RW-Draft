@@ -28,3 +28,8 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
     sudo apt install ./OUT-DIR/ross-calc_1.4.1_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
+
+## The Android app
+
+An APK of Ross Calc (calculator-sized and resizable on the tablet) is built separately, around this same web app.
+Inside it, the page saves CSV files through the app and leaves out the web-only parts (offline copy, Float).

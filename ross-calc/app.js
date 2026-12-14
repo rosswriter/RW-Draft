@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.4.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.4.2: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
-  Sheet, shiftFormula, canPoint, FUNCTION_LIST } from "./engine.js?v=1.4.1";
+  Sheet, shiftFormula, canPoint, FUNCTION_LIST } from "./engine.js?v=1.4.2";
 
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.4.1: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.4.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -884,7 +884,9 @@ function saveCSV() {
     for (let c = 0; c <= maxC; c++) row.push(q(S.sheet.shown(r, c)[0]));
     lines.push(row.join(","));
   }
-  const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" });
+  const csv = lines.join("\r\n") + "\r\n";
+  if (window.RossCalcAndroid) { window.RossCalcAndroid.saveFile("Ross Calc.csv", "text/csv", csv); return; }   // the APK
+  const blob = new Blob([csv], { type: "text/csv" });
   const a = doc().createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "Ross Calc.csv";
@@ -1003,7 +1005,8 @@ function help() {
       "⋮ ▸ Dark Mode (Ctrl+Shift+D); Ctrl+= / Ctrl+− larger or smaller text.\n" +
       (canFloat() ? "⧉ Float: Ross Calc in its own small window, on top of other windows.\n" : "") +
       "\nEverything is kept on this device, also after closing, until you clear it.\n" +
-      "To have it on the tablet's home screen: Chrome ⋮ ▸ Add to home screen.\n\nRoss Calc " + VERSION;
+      (window.RossCalcAndroid ? "Resize the window by its edges; Ross Calc opens at that size next time.\n"
+        : "To have it on the tablet's home screen: Chrome ⋮ ▸ Add to home screen.\n") + "\nRoss Calc " + VERSION;
     d.querySelector("button").onclick = () => done(true);
   });
 }
@@ -1093,7 +1096,7 @@ function load() {
   }
   S.dark = !!data.dark;
   if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
-  if (data.app === "Ross Calc 1.4.1" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
+  if (data.app === "Ross Calc 1.4.2" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
   const cur = parseRef(data.current || "A1");
   if (cur) { S.cur = cur; S.anchor = cur; }
 }
@@ -1137,5 +1140,5 @@ requestAnimationFrame(() => { ensureVisible(...S.cur); gridwrap.focus({ preventS
 window.RossCalc = { S, select, commit, startEdit, endEdit, autoSum, toggleBold, setShade, toggleDark, fillDown, undo, redo,
   clearSelected, textSize, fit, standard, pasteText, save, area };
 
-if ("serviceWorker" in navigator && location.protocol === "https:")
+if ("serviceWorker" in navigator && location.protocol === "https:" && !window.RossCalcAndroid)
   navigator.serviceWorker.register("sw.js").catch(() => { /* works without the offline copy too */ });
