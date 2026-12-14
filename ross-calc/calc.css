@@ -1,0 +1,137 @@
+/* Ross Calc (web): the same look as the desktop program. Light and dark colours as in desktop/ross_calc.py */
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url("../fonts/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("../fonts/inter-latin-600-normal.woff2") format("woff2"); }
+
+.app {
+  --ui: #F6F5F4; --cell: #FFFFFF; --ink: #1E1E1E; --muted: #55524D; --tool: #4A4743; --field: #C9C6C1;
+  --line: #D5D3CF; --hover: #E6E4E1; --grid: #9A9A9A; --head: #F3F3F3; --headtext: #333333;
+  --sel: #CFE0F7; --blue: #3584E4; --bluedark: #2A6FC0; --err: #C0392B;
+  --sh-yellow: #FFF2A8; --sh-green: #D4EDC9; --sh-blue: #D6E6FA; --sh-pink: #F9D5DF; --sh-orange: #FDDDB8; --sh-grey: #E4E4E4;
+  --pt: 15px; --rowh: 34px; --rowhead: 44px;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: var(--pt); color: var(--ink); background: var(--ui);
+  display: flex; flex-direction: column; height: 100%; min-width: 0; overflow: hidden;
+  container-type: inline-size; container-name: calc;
+  -webkit-tap-highlight-color: transparent;
+}
+.app.dark {
+  --ui: #26272B; --cell: #1C1D20; --ink: #E8E6E1; --muted: #A9A59E; --tool: #D6D3CD; --field: #4A4B50;
+  --line: #3A3B40; --hover: #34363B; --grid: #55575D; --head: #2E3035; --headtext: #C9C6C0;
+  --sel: #26456E; --bluedark: #5B9BEA; --err: #FF7B6B;
+  --sh-yellow: #5A5020; --sh-green: #2F4A2B; --sh-blue: #26415F; --sh-pink: #5A2E3A; --sh-orange: #5C4123; --sh-grey: #3E3F44;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; }
+body { background: #F6F5F4; overscroll-behavior: none; }
+body.dark { background: #26272B; }
+* { box-sizing: border-box; }
+
+/* the bar: where you are, fx Σ = B ▧, the formula line */
+#bar { display: flex; align-items: center; gap: 4px; padding: 5px 6px; flex-wrap: nowrap; flex: none; }
+.namebox { position: relative; flex: 0 1 112px; min-width: 54px; }
+#namebox, #formula {
+  font: inherit; color: var(--ink); background: var(--cell); border: 1px solid var(--field); border-radius: 4px;
+  padding: 4px 6px; height: calc(var(--pt) * 2); width: 100%; outline: none; min-width: 0;
+}
+#namebox { padding-right: 18px; }
+.namebox .chev { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); color: var(--muted);
+  font-size: 0.7em; pointer-events: none; }
+#namebox:focus, #formula:focus { border-color: var(--blue); }
+#formula { flex: 1 1 auto; min-width: 40px; }
+.sep { width: 1px; align-self: stretch; margin: 3px; background: var(--line); }
+.tool {
+  font: inherit; font-size: calc(var(--pt) + 4px); font-weight: 700; color: var(--tool); background: none; border: 0;
+  border-radius: 4px; padding: 1px 6px; min-width: 30px; height: calc(var(--pt) * 2); cursor: pointer; line-height: 1;
+  flex: none; touch-action: manipulation;
+}
+.tool:hover { background: var(--hover); }
+.tool.on { background: var(--sel); }
+.tool.bold { font-family: Georgia, "Times New Roman", serif; }
+.tool[hidden] { display: none; }
+.rowbreak { display: none; }
+
+/* narrow: B, shade and the formula line on a second row; buttons closer */
+@container calc (max-width: 479px) {
+  #bar { flex-wrap: wrap; gap: 2px; padding: 5px 4px; }
+  .namebox { flex: 1 1 54px; max-width: 112px; }
+  .rowbreak { display: block; flex-basis: 100%; height: 3px; order: 5; }
+  #b-bold, #b-shade { order: 6; }
+  #formula { order: 7; flex: 1 1 0; }
+  #b-float, #b-more { order: 3; }
+  .bar-gap { flex: 1 1 0; order: 2; }
+  .sep { display: none; }
+  .tool { padding: 1px 2px; min-width: 26px; }
+}
+.bar-gap { flex: 0 0 0; }
+
+/* the grid */
+#gridwrap { position: relative; flex: 1 1 auto; overflow: auto; background: var(--cell); outline: none;
+  border-top: 1px solid var(--line); min-height: 60px; }
+#grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; user-select: none; -webkit-user-select: none; }
+#grid th, #grid td { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 4px;
+  border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); height: var(--rowh); }
+#grid td { color: var(--ink); background: var(--cell); cursor: cell; }
+#grid td.num, #grid td.err { text-align: right; }
+#grid td.err { color: var(--err); }
+#grid td.b { font-weight: 700; }
+#grid td.sh-yellow { background: var(--sh-yellow); } #grid td.sh-green { background: var(--sh-green); }
+#grid td.sh-blue { background: var(--sh-blue); } #grid td.sh-pink { background: var(--sh-pink); }
+#grid td.sh-orange { background: var(--sh-orange); } #grid td.sh-grey { background: var(--sh-grey); }
+#grid td.sel { background: var(--sel); }
+#grid td.cur { box-shadow: inset 0 0 0 2px var(--bluedark); }
+#grid td.pointed { box-shadow: inset 0 0 0 2px var(--blue); background: var(--sel); }
+#grid thead th { position: sticky; top: 0; z-index: 2; background: var(--head); color: var(--headtext);
+  font-weight: 400; text-align: center; }
+#grid tbody th { position: sticky; left: 0; z-index: 1; background: var(--head); color: var(--headtext);
+  font-weight: 400; text-align: center; width: var(--rowhead); cursor: e-resize; }
+#grid thead th.ch { cursor: s-resize; }
+#grid thead th.corner { left: 0; z-index: 3; width: var(--rowhead); cursor: pointer; }
+#grid th.on { background: var(--blue); color: #fff; font-weight: 700; border-color: var(--bluedark); }
+#grid th { position: relative; }
+#grid thead th { position: sticky; }
+/* the line between two letters (or numbers) can be dragged: a handle each side of it, the line itself included */
+#grid thead th.ch, #grid tbody th.rh { overflow: visible; }
+.cresize { position: absolute; top: 0; right: -1px; width: 7px; height: 100%; cursor: col-resize; z-index: 4; touch-action: none; }
+.cresize.l { right: auto; left: 0; width: 4px; }
+.rresize { position: absolute; left: 0; bottom: -1px; height: 7px; width: 100%; cursor: row-resize; z-index: 4; touch-action: none; }
+.rresize.t { bottom: auto; top: 0; height: 4px; }
+.sizer { position: absolute; z-index: 6; background: var(--blue); pointer-events: none; }
+
+#celledit { position: absolute; z-index: 5; font: inherit; color: var(--ink); background: var(--cell);
+  border: 2px solid var(--bluedark); padding: 0 3px; outline: none; margin: 0; border-radius: 0; }
+#celledit.b { font-weight: 700; }
+
+#status { flex: none; padding: 4px 8px; color: var(--muted); background: var(--ui); border-top: 1px solid var(--line);
+  font-size: calc(var(--pt) - 2px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.6em; }
+
+/* menus and dialogs */
+.menu { position: fixed; z-index: 20; min-width: 200px; max-width: 92vw; max-height: 80vh; overflow: auto;
+  background: var(--ui); color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.22); padding: 4px 0; font-size: var(--pt); }
+.menu button { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; color: inherit; background: none;
+  border: 0; padding: 8px 14px; text-align: left; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--blue); color: #fff; outline: none; }
+.menu .k { margin-left: auto; padding-left: 18px; opacity: .65; font-size: .88em; }
+.menu .tick { width: 1em; text-align: center; }
+.menu .swatch { width: 16px; height: 16px; border-radius: 3px; border: 1px solid var(--grid); flex: none; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 8px; }
+dialog { background: var(--ui); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px;
+  max-width: min(520px, 92vw); font: inherit; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+dialog::backdrop { background: rgba(0,0,0,.3); }
+dialog h2 { margin: 0 0 10px; font-size: 1.1em; }
+dialog p { margin: 0 0 10px; line-height: 1.45; }
+dialog pre { font: inherit; font-size: .92em; white-space: pre-wrap; margin: 0 0 12px; line-height: 1.5; }
+dialog input { font: inherit; color: var(--ink); background: var(--cell); border: 1px solid var(--field); border-radius: 4px;
+  padding: 6px 8px; width: 9em; }
+dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+dialog button { font: inherit; padding: 7px 16px; border-radius: 6px; border: 1px solid var(--field); background: var(--cell);
+  color: var(--ink); cursor: pointer; }
+dialog button.go { background: var(--blue); border-color: var(--blue); color: #fff; }
+dialog button.danger { background: #C0392B; border-color: #C0392B; color: #fff; }
+
+#floating { display: none; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+  font-family: "Inter", system-ui, sans-serif; color: #55524D; text-align: center; padding: 20px; }
+body.floating #floating { display: flex; }
+body.dark #floating { color: #A9A59E; }
+#floating button { font: inherit; padding: 8px 18px; border-radius: 6px; border: 1px solid #3584E4; background: #3584E4;
+  color: #fff; cursor: pointer; }

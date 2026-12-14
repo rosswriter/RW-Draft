@@ -1,0 +1,16 @@
+{
+  "name": "Ross Calc",
+  "short_name": "Ross Calc",
+  "description": "A tiny spreadsheet for quick sums: 40+50, SUM(B:B), bold and shaded cells, dark mode.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F6F5F4",
+  "theme_color": "#3584E4",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/ross-calc.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

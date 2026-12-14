@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ross Calc
+GenericName=Calculator and Spreadsheet
+Comment=A tiny spreadsheet that can stay on top of other windows
+Exec=ross-calc
+Icon=ross-calc
+Terminal=false
+Categories=Office;Spreadsheet;Utility;Calculator;
+Keywords=calculator;spreadsheet;sum;add;
+StartupWMClass=ross-calc

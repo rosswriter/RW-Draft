@@ -1,0 +1,13 @@
+Package: ross-calc
+Architecture: all
+Maintainer: Jacob Ross <60877795+rosswriter@users.noreply.github.com>
+Depends: python3 (>= 3.9), python3-pyqt6
+Recommends: fonts-inter
+Section: utils
+Priority: optional
+Description: tiny spreadsheet that can stay on top of other windows
+ Ross Calc is a small spreadsheet for quick sums: type numbers, add and
+ subtract them (40+50, or formulas such as =A1+B1-C1 and =SUM(B:B)), and
+ see the sum, average and count of whatever cells you choose. The window
+ can be kept on top of other windows. What you type is kept, also after
+ closing, until you clear it. Columns and rows can be made wider or narrower.

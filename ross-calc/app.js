@@ -1,0 +1,1113 @@
+// Ross Calc (web) 1.4.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
+// adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
+// window on top of other windows.
+import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
+  Sheet, shiftFormula, canPoint, FUNCTION_LIST } from "./engine.js?v=1.4.0";
+
+const VERSION = "1.4.0";
+const STORE = "ross-calc";
+const STD_W = 100;
+const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
+  ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
+const SHADE_KEYS = SHADES.map((s) => s[0]);
+
+const $ = (id) => document.getElementById(id);
+const app = $("app"), bar = $("bar"), namebox = $("namebox"), formula = $("formula"), gridwrap = $("gridwrap"),
+  grid = $("grid"), editor = $("celledit"), status = $("status"), dialog = $("dialog");
+const doc = () => app.ownerDocument;           // the page, or the floating window
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+
+const S = {
+  sheet: new Sheet(), fmt: new Map(), widths: new Array(COLS).fill(STD_W), heights: new Map(),
+  dark: false, pt: 15, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null,
+};
+const key = (r, c) => r * 100 + c;
+const cells = [];                   // cells[r][c]: the <td>
+const rowHeads = [], colHeads = [];
+let colEls = [];
+
+// ------------------------------------------------------------------ building the grid
+function build() {
+  const cg = grid.querySelector("colgroup"), thead = grid.querySelector("thead"), tbody = grid.querySelector("tbody");
+  cg.innerHTML = "";
+  const rc = document.createElement("col");
+  rc.className = "rowheadcol";
+  cg.append(rc);
+  colEls = [];
+  for (let c = 0; c < COLS; c++) { const col = document.createElement("col"); cg.append(col); colEls.push(col); }
+  const hr = document.createElement("tr");
+  const corner = document.createElement("th");
+  corner.className = "corner";
+  corner.title = "Choose every cell";
+  hr.append(corner);
+  for (let c = 0; c < COLS; c++) {
+    const th = document.createElement("th");
+    th.className = "ch";
+    th.dataset.c = c;
+    th.textContent = colName(c);
+    const h = document.createElement("span");
+    h.className = "cresize";
+    h.dataset.c = c;
+    h.title = "Drag to make the column wider or narrower; double-click to fit";
+    th.append(h);
+    if (c > 0) {                       // the left side of the line belongs to the column before
+      const l = document.createElement("span");
+      l.className = "cresize l";
+      l.dataset.c = c - 1;
+      th.append(l);
+    }
+    hr.append(th);
+    colHeads.push(th);
+  }
+  thead.append(hr);
+  const frag = document.createDocumentFragment();
+  for (let r = 0; r < ROWS; r++) {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    th.className = "rh";
+    th.dataset.r = r;
+    th.textContent = r + 1;
+    const h = document.createElement("span");
+    h.className = "rresize";
+    h.dataset.r = r;
+    th.append(h);
+    if (r > 0) {
+      const t = document.createElement("span");
+      t.className = "rresize t";
+      t.dataset.r = r - 1;
+      th.append(t);
+    }
+    tr.append(th);
+    rowHeads.push(th);
+    const row = [];
+    for (let c = 0; c < COLS; c++) {
+      const td = document.createElement("td");
+      td.dataset.r = r;
+      td.dataset.c = c;
+      tr.append(td);
+      row.push(td);
+    }
+    cells.push(row);
+    frag.append(tr);
+  }
+  tbody.append(frag);
+}
+
+function applySizes() {
+  app.style.setProperty("--pt", S.pt + "px");
+  app.style.setProperty("--rowh", Math.round(S.pt * 2.25) + "px");
+  app.style.setProperty("--rowhead", Math.round(S.pt * 3) + "px");
+  grid.querySelector("col.rowheadcol").style.width = Math.round(S.pt * 3) + "px";
+  let total = Math.round(S.pt * 3);
+  S.widths.forEach((w, c) => { colEls[c].style.width = w + "px"; total += w; });
+  grid.style.width = total + "px";
+  for (let r = 0; r < ROWS; r++) {
+    const h = S.heights.get(r);
+    cells[r][0].parentElement.style.height = h ? h + "px" : "";
+    if (h) for (const el of cells[r][0].parentElement.children) el.style.height = h + "px";
+    else for (const el of cells[r][0].parentElement.children) el.style.height = "";
+  }
+  if (S.editing) placeEditor();
+}
+
+function applyLook() {
+  app.classList.toggle("dark", S.dark);
+  doc().body.classList.toggle("dark", S.dark);
+  document.body.classList.toggle("dark", S.dark);
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = S.dark ? "#26272B" : "#3584E4";
+}
+
+// ------------------------------------------------------------------ showing the cells
+const shown = new Set();            // cells that show something (text or format)
+
+function renderCell(r, c) {
+  const td = cells[r][c];
+  const [text, isNum, err] = S.sheet.shown(r, c);
+  const f = S.fmt.get(key(r, c)) || {};
+  if (td.textContent !== text) td.textContent = text;
+  td.classList.toggle("num", isNum);
+  td.classList.toggle("err", err);
+  td.classList.toggle("b", !!f.b);
+  for (const k of SHADE_KEYS) td.classList.toggle("sh-" + k, f.bg === k);
+  const raw = S.sheet.get(r, c);
+  td.title = raw && formulaBody(raw) !== null ? raw : "";
+  if (text || f.b || f.bg) shown.add(key(r, c)); else shown.delete(key(r, c));
+}
+
+function refresh(extra = []) {
+  S.sheet.cache.clear();
+  const keys = new Set([...S.sheet.raw.keys(), ...S.fmt.keys(), ...shown, ...extra.map(([r, c]) => key(r, c))]);
+  for (const k of keys) renderCell(Math.floor(k / 100), k % 100);
+}
+
+// ------------------------------------------------------------------ choosing cells
+function area() {
+  const [ar, ac] = S.anchor, [cr, cc] = S.cur;
+  return [Math.min(ar, cr), Math.min(ac, cc), Math.max(ar, cr), Math.max(ac, cc)];
+}
+function chosenCells() {
+  const [r1, c1, r2, c2] = area(), out = [];
+  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) out.push([r, c]);
+  return out;
+}
+
+let painted = { sel: [], cur: null, heads: [] };
+function paintSelection() {
+  for (const td of painted.sel) td.classList.remove("sel");
+  if (painted.cur) painted.cur.classList.remove("cur");
+  for (const th of painted.heads) th.classList.remove("on");
+  painted = { sel: [], cur: null, heads: [] };
+  const [r1, c1, r2, c2] = area();
+  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) { cells[r][c].classList.add("sel"); painted.sel.push(cells[r][c]); }
+  const cur = cells[S.cur[0]][S.cur[1]];
+  cur.classList.add("cur");
+  painted.cur = cur;
+  for (let c = c1; c <= c2; c++) { colHeads[c].classList.add("on"); painted.heads.push(colHeads[c]); }
+  for (let r = r1; r <= r2; r++) { rowHeads[r].classList.add("on"); painted.heads.push(rowHeads[r]); }
+  updateBar();
+}
+
+function select(r, c, extend = false) {
+  r = Math.max(0, Math.min(ROWS - 1, r));
+  c = Math.max(0, Math.min(COLS - 1, c));
+  S.cur = [r, c];
+  if (!extend) S.anchor = [r, c];
+  paintSelection();
+  ensureVisible(r, c);
+  saveSoon();
+}
+function selectArea(r1, c1, r2, c2) {
+  S.anchor = [r2, c2];
+  S.cur = [r1, c1];
+  S.anchor = [r2, c2];
+  paintSelection();
+  ensureVisible(r1, c1);
+}
+
+function ensureVisible(r, c) {
+  const td = cells[r][c], w = gridwrap;
+  const headH = grid.tHead.offsetHeight, headW = Math.round(S.pt * 3);
+  if (td.offsetTop - headH < w.scrollTop) w.scrollTop = td.offsetTop - headH;
+  else if (td.offsetTop + td.offsetHeight > w.scrollTop + w.clientHeight) w.scrollTop = td.offsetTop + td.offsetHeight - w.clientHeight;
+  if (td.offsetLeft - headW < w.scrollLeft) w.scrollLeft = td.offsetLeft - headW;
+  else if (td.offsetLeft + td.offsetWidth > w.scrollLeft + w.clientWidth) w.scrollLeft = td.offsetLeft + td.offsetWidth - w.clientWidth;
+}
+
+function updateBar() {
+  if (S.point) return;
+  const [r1, c1, r2, c2] = area();
+  if (doc().activeElement !== namebox)
+    namebox.value = r1 === r2 && c1 === c2 ? refName(r1, c1) : refName(r1, c1) + ":" + refName(r2, c2);
+  const [r, c] = S.cur;
+  if (!S.editing && doc().activeElement !== formula) formula.value = S.sheet.get(r, c);
+  $("b-bold").classList.toggle("on", !!(S.fmt.get(key(r, c)) || {}).b);
+  const vals = [];
+  const chosen = chosenCells();
+  for (const [rr, cc] of chosen) {
+    if (!S.sheet.get(rr, cc)) continue;
+    try { const v = S.sheet.value(rr, cc); if (typeof v === "number") vals.push(v); } catch (e) { /* an error cell */ }
+  }
+  if (vals.length && chosen.length > 1) {
+    const sum = vals.reduce((a, b) => a + b, 0);
+    status.textContent = `Sum: ${showNumber(round(sum, 10))}     Average: ${showNumber(round(sum / vals.length, 4))}     Count: ${vals.length}`;
+  } else if (vals.length === 1) status.textContent = "Value: " + showNumber(vals[0]);
+  else status.textContent = "Type a sum (40+50) or a formula:  A1+B1-C1    SUM(A1:A10)    SUM(B:B)";
+  status.style.whiteSpace = "pre";
+}
+const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
+
+// ------------------------------------------------------------------ changing cells (each change can be undone)
+function commit(r, c, text) {
+  S.point = null;
+  const old = S.sheet.get(r, c);
+  if (text === old) { updateBar(); return; }
+  S.undo.push([{ k: "raw", r, c, v: old }]);
+  S.redo = [];
+  S.sheet.set(r, c, text);
+  refresh([[r, c]]);
+  updateBar();
+  saveSoon();
+}
+
+function setMany(changes) {          // [[r, c, text]] as one step
+  const step = [];
+  for (const [r, c, text] of changes) {
+    const old = S.sheet.get(r, c);
+    if (old !== text) { step.push({ k: "raw", r, c, v: old }); S.sheet.set(r, c, text); }
+  }
+  if (!step.length) return;
+  S.undo.push(step);
+  S.redo = [];
+  refresh(step.map((s) => [s.r, s.c]));
+  updateBar();
+  saveSoon();
+}
+
+function setFormats(changes) {       // [[r, c, {b, bg}]] as one step
+  const step = [];
+  for (const [r, c, f] of changes) {
+    const k = key(r, c), old = S.fmt.get(k) || {};
+    const nf = {};
+    if (f.b) nf.b = true;
+    if (f.bg) nf.bg = f.bg;
+    if (JSON.stringify(old) !== JSON.stringify(nf)) {
+      step.push({ k: "fmt", r, c, v: { ...old } });
+      if (nf.b || nf.bg) S.fmt.set(k, nf); else S.fmt.delete(k);
+    }
+  }
+  if (!step.length) return;
+  S.undo.push(step);
+  S.redo = [];
+  refresh(step.map((s) => [s.r, s.c]));
+  updateBar();
+  saveSoon();
+}
+
+function swap(src, dst) {
+  if (!src.length) return;
+  const step = src.pop(), back = [];
+  for (const s of step) {
+    if (s.k === "raw") { back.push({ ...s, v: S.sheet.get(s.r, s.c) }); S.sheet.set(s.r, s.c, s.v); }
+    else {
+      const k = key(s.r, s.c);
+      back.push({ ...s, v: { ...(S.fmt.get(k) || {}) } });
+      if (s.v.b || s.v.bg) S.fmt.set(k, { ...s.v }); else S.fmt.delete(k);
+    }
+  }
+  dst.push(back);
+  refresh(step.map((s) => [s.r, s.c]));
+  select(step[0].r, step[0].c);
+  saveSoon();
+}
+const undo = () => { if (!S.editing) swap(S.undo, S.redo); };
+const redo = () => { if (!S.editing) swap(S.redo, S.undo); };
+
+// ------------------------------------------------------------------ typing in a cell
+function placeEditor() {
+  const [r, c] = [S.editing.r, S.editing.c], td = cells[r][c];
+  editor.style.left = td.offsetLeft + "px";
+  editor.style.top = td.offsetTop + "px";
+  editor.style.width = Math.max(td.offsetWidth + 1, 90) + "px";
+  editor.style.height = td.offsetHeight + 1 + "px";
+  editor.classList.toggle("b", !!(S.fmt.get(key(r, c)) || {}).b);
+}
+
+function startEdit(text = null, mode = "edit") {
+  const [r, c] = S.cur;
+  if (S.editing) return;
+  S.editing = { r, c, mode };
+  S.point = null;
+  ensureVisible(r, c);
+  placeEditor();
+  editor.hidden = false;
+  editor.value = text === null ? S.sheet.get(r, c) : text;
+  formula.value = editor.value;
+  editor.focus({ preventScroll: true });
+  const n = editor.value.length;
+  editor.setSelectionRange(n, n);
+}
+
+function endEdit(save, dr = 0, dc = 0) {
+  if (!S.editing) return;
+  const { r, c } = S.editing;
+  const text = editor.value;
+  S.editing = null;
+  S.point = null;
+  clearPointed();
+  editor.hidden = true;
+  if (save) commit(r, c, text); else updateBar();
+  gridwrap.focus({ preventScroll: true });
+  if (dr || dc) select(S.cur[0] + dr, S.cur[1] + dc);
+  else updateBar();
+}
+
+editor.addEventListener("input", () => { S.point = null; clearPointed(); formula.value = editor.value; });
+editor.addEventListener("keydown", (e) => {
+  const k = e.key;
+  if (k === "Enter") { e.preventDefault(); endEdit(true, e.shiftKey ? -1 : 1, 0); }
+  else if (k === "Tab") { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1); }
+  else if (k === "Escape") { e.preventDefault(); endEdit(false); }
+  else if (S.editing && S.editing.mode === "enter" && !e.shiftKey && !e.ctrlKey &&
+           ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) {
+    e.preventDefault();
+    const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
+    endEdit(true, d[0], d[1]);
+  }
+});
+editor.addEventListener("blur", () => {
+  // tapping a toolbar button keeps the typing (buttons don't take the focus); anywhere else saves it
+  setTimeout(() => { if (S.editing && doc().activeElement !== editor && !S.point) endEdit(true); }, 0);
+});
+
+// ------------------------------------------------------------------ the formula line
+formula.addEventListener("input", () => { S.point = null; clearPointed(); });
+formula.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const [r, c] = S.cur;
+    commit(r, c, formula.value);
+    gridwrap.focus({ preventScroll: true });
+    select(r + 1, c);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    S.point = null;
+    clearPointed();
+    formula.value = S.sheet.get(...S.cur);
+    gridwrap.focus({ preventScroll: true });
+  }
+});
+formula.addEventListener("focus", () => {
+  if (S.editing) {                      // carry on in the long line
+    const t = editor.value;
+    const { r, c } = S.editing;
+    S.editing = null;
+    editor.hidden = true;
+    S.cur = [r, c];
+    formula.value = t;
+  }
+});
+const formulaEdited = () => formula.value !== S.sheet.get(...S.cur);
+
+// ------------------------------------------------------------------ the place box
+namebox.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const a = parseArea(namebox.value);
+    gridwrap.focus({ preventScroll: true });
+    if (a) { S.anchor = [a[2], a[3]]; S.cur = [a[0], a[1]]; paintSelection(); ensureVisible(a[0], a[1]); }
+    else updateBar();
+  } else if (e.key === "Escape") { e.preventDefault(); gridwrap.focus(); updateBar(); }
+});
+namebox.addEventListener("focus", () => namebox.select());
+
+// ------------------------------------------------------------------ pointing at cells while typing a formula
+function pointingLine() {
+  const lines = [];
+  if (S.editing) lines.push(editor);
+  if (doc().activeElement === formula && formulaEdited()) lines.push(formula);
+  for (const ed of lines) {
+    if (S.point && S.point.ed === ed) return ed;
+    if (canPoint(ed.value, ed.selectionStart)) return ed;
+  }
+  return null;
+}
+
+let pointedEls = [];
+function clearPointed() { for (const td of pointedEls) td.classList.remove("pointed"); pointedEls = []; }
+function showPointed(r1, c1, r2, c2) {
+  clearPointed();
+  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) { cells[r][c].classList.add("pointed"); pointedEls.push(cells[r][c]); }
+  namebox.value = r1 === r2 && c1 === c2 ? refName(r1, c1) : refName(r1, c1) + ":" + refName(r2, c2);
+  if (S.point && S.point.ed !== formula) formula.value = S.point.ed.value;
+}
+
+function pointAt(ed, r, c) {
+  const name = refName(r, c);
+  let t = ed.value, start;
+  if (S.point && S.point.ed === ed) { start = S.point.start; t = t.slice(0, start) + t.slice(start + S.point.len); }
+  else start = ed.selectionStart;
+  ed.value = t.slice(0, start) + name + t.slice(start);
+  ed.setSelectionRange(start + name.length, start + name.length);
+  S.point = { ed, start, len: name.length, from: [r, c] };
+  showPointed(r, c, r, c);
+}
+function pointDrag(r, c) {
+  const p = S.point;
+  if (!p) return;
+  const [a, b] = p.from;
+  const r1 = Math.min(a, r), c1 = Math.min(b, c), r2 = Math.max(a, r), c2 = Math.max(b, c);
+  const name = r1 === r2 && c1 === c2 ? refName(r1, c1) : refName(r1, c1) + ":" + refName(r2, c2);
+  const t = p.ed.value;
+  p.ed.value = t.slice(0, p.start) + name + t.slice(p.start + p.len);
+  p.ed.setSelectionRange(p.start + name.length, p.start + name.length);
+  p.len = name.length;
+  showPointed(r1, c1, r2, c2);
+}
+
+// ------------------------------------------------------------------ pointer: cells
+const cellAt = (x, y) => {
+  const el = doc().elementFromPoint(x, y);
+  const td = el && el.closest && el.closest("td");
+  return td && td.dataset.r !== undefined ? [+td.dataset.r, +td.dataset.c] : null;
+};
+
+let drag = null;     // {kind: "cells"|"point"|"cols"|"rows"|"colsize"|"rowsize", ...}
+let touch = null;    // a finger on a cell: a tap chooses, a drag scrolls
+
+gridwrap.addEventListener("pointerdown", (e) => {
+  const t = e.target;
+  if (e.button !== 0) return;
+  if (t === editor) return;
+  if (t.classList.contains("cresize")) return startColSize(e, +t.dataset.c);
+  if (t.classList.contains("rresize")) return startRowSize(e, +t.dataset.r);
+  const td = t.closest("td"), th = t.closest("th");
+  if (td) {
+    const r = +td.dataset.r, c = +td.dataset.c;
+    const ed = pointingLine();
+    if (ed) {                                       // put the cell's name in the formula being typed
+      e.preventDefault();
+      pointAt(ed, r, c);
+      drag = { kind: "point" };
+      gridwrap.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (S.editing) endEdit(true);
+    if (e.pointerType === "touch") { touch = { x: e.clientX, y: e.clientY, r, c, id: e.pointerId }; return; }
+    e.preventDefault();
+    if (doc().activeElement !== gridwrap) gridwrap.focus({ preventScroll: true });
+    select(r, c, e.shiftKey);
+    drag = { kind: "cells" };
+    gridwrap.setPointerCapture(e.pointerId);
+    return;
+  }
+  if (th) {
+    e.preventDefault();
+    if (S.editing) endEdit(true);
+    gridwrap.focus({ preventScroll: true });
+    if (th.classList.contains("corner")) { S.anchor = [ROWS - 1, COLS - 1]; S.cur = [0, 0]; paintSelection(); return; }
+    if (th.classList.contains("ch")) {
+      const c = +th.dataset.c;
+      if (e.shiftKey) { S.anchor = [ROWS - 1, S.anchor[1]]; S.cur = [0, c]; }
+      else { S.anchor = [ROWS - 1, c]; S.cur = [0, c]; }
+      paintSelection();
+      drag = { kind: "cols", from: e.shiftKey ? S.anchor[1] : c };
+    } else {
+      const r = +th.dataset.r;
+      if (e.shiftKey) { S.anchor = [S.anchor[0], COLS - 1]; S.cur = [r, 0]; }
+      else { S.anchor = [r, COLS - 1]; S.cur = [r, 0]; }
+      paintSelection();
+      drag = { kind: "rows", from: e.shiftKey ? S.anchor[0] : r };
+    }
+    gridwrap.setPointerCapture(e.pointerId);
+  }
+});
+
+gridwrap.addEventListener("pointermove", (e) => {
+  if (touch && e.pointerId === touch.id && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 10) touch = null;
+  if (!drag) return;
+  if (drag.kind === "colsize") return moveColSize(e);
+  if (drag.kind === "rowsize") return moveRowSize(e);
+  const el = doc().elementFromPoint(e.clientX, e.clientY);
+  if (!el) return;
+  if (drag.kind === "cols" || drag.kind === "rows") {
+    const th = el.closest("th"), td = el.closest("td");
+    const hit = th || td;
+    if (!hit) return;
+    if (drag.kind === "cols" && hit.dataset.c !== undefined) {
+      const c = +hit.dataset.c;
+      S.anchor = [ROWS - 1, drag.from]; S.cur = [0, c]; paintSelection();
+    } else if (drag.kind === "rows" && hit.dataset.r !== undefined) {
+      const r = +hit.dataset.r;
+      S.anchor = [drag.from, COLS - 1]; S.cur = [r, 0]; paintSelection();
+    }
+    return;
+  }
+  const at = cellAt(e.clientX, e.clientY);
+  if (!at) return;
+  if (drag.kind === "point") pointDrag(at[0], at[1]);
+  else if (drag.kind === "cells" && (at[0] !== S.cur[0] || at[1] !== S.cur[1])) { S.cur = at; paintSelection(); }
+});
+
+gridwrap.addEventListener("pointerup", (e) => {
+  if (touch && e.pointerId === touch.id) {
+    const { r, c } = touch;
+    touch = null;
+    const [r1, c1, r2, c2] = area();
+    const single = r1 === r2 && c1 === c2;
+    if (single && S.cur[0] === r && S.cur[1] === c) startEdit(null, "edit");   // a second tap: type in it
+    else { select(r, c); gridwrap.focus({ preventScroll: true }); }
+    return;
+  }
+  if (!drag) return;
+  const kind = drag.kind;
+  if (kind === "colsize") endColSize();
+  else if (kind === "rowsize") endRowSize();
+  drag = null;
+  if (kind === "point" && S.point) S.point.ed.focus({ preventScroll: true });
+  if (kind === "cells") { ensureVisible(...S.cur); updateBar(); }
+});
+gridwrap.addEventListener("pointercancel", () => { touch = null; if (drag && drag.kind === "colsize") endColSize(); drag = null; });
+
+gridwrap.addEventListener("dblclick", (e) => {
+  const t = e.target;
+  if (t.classList.contains("cresize")) { fit(true, +t.dataset.c, +t.dataset.c); return; }
+  if (t.classList.contains("rresize")) { standard(false, +t.dataset.r, +t.dataset.r); return; }
+  const td = t.closest("td");
+  if (td && !S.editing) { select(+td.dataset.r, +td.dataset.c); startEdit(null, "edit"); }
+});
+
+// right-click (or press and hold on a tablet)
+gridwrap.addEventListener("contextmenu", (e) => {
+  const th = e.target.closest("th"), td = e.target.closest("td");
+  if (e.target === editor) return;
+  e.preventDefault();
+  if (th && !th.classList.contains("corner")) return headerMenu(th, e.clientX, e.clientY);
+  if (td) {
+    const r = +td.dataset.r, c = +td.dataset.c;
+    if (touch || e.pointerType === "touch" || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) {
+      touch = null;
+      select(r, c, true);                    // press and hold on a tablet: choose from the first cell to here
+      return;
+    }
+    const [r1, c1, r2, c2] = area();
+    if (r < r1 || r > r2 || c < c1 || c > c2) select(r, c);
+    cellMenu(e.clientX, e.clientY);
+  }
+});
+
+// ------------------------------------------------------------------ column widths and row heights
+let lastHandle = { what: "", t: 0 };
+function twice(what) {               // a double-click on a handle (the drag's capture takes the browser's own)
+  const now = Date.now(), again = lastHandle.what === what && now - lastHandle.t < 450;
+  lastHandle = { what: again ? "" : what, t: now };
+  return again;
+}
+function startColSize(e, c) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (twice("c" + c)) { fit(true, c, c); return; }
+  drag = { kind: "colsize", c, x: e.clientX, w: S.widths[c] };
+  gridwrap.setPointerCapture(e.pointerId);
+}
+function moveColSize(e) {
+  if (Math.abs(e.clientX - drag.x) > 3) lastHandle.what = "";      // a drag, not the first click of a double-click
+  const w = Math.max(30, Math.min(1200, Math.round(drag.w + e.clientX - drag.x)));
+  const [r1, c1, r2, c2] = area();
+  const all = r1 === 0 && r2 === ROWS - 1 && drag.c >= c1 && drag.c <= c2;   // whole columns chosen: all of them
+  for (let c = all ? c1 : drag.c; c <= (all ? c2 : drag.c); c++) S.widths[c] = w;
+  applySizes();
+}
+function endColSize() { saveSoon(); }
+function startRowSize(e, r) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (twice("r" + r)) { standard(false, r, r); return; }
+  drag = { kind: "rowsize", r, y: e.clientY, h: S.heights.get(r) || cells[r][0].offsetHeight };
+  gridwrap.setPointerCapture(e.pointerId);
+}
+function moveRowSize(e) {
+  if (Math.abs(e.clientY - drag.y) > 3) lastHandle.what = "";
+  const h = Math.max(16, Math.min(400, Math.round(drag.h + e.clientY - drag.y)));
+  S.heights.set(drag.r, h);
+  applySizes();
+}
+function endRowSize() { saveSoon(); }
+
+let measurer = null;
+function textWidth(text, bold) {
+  measurer = measurer || document.createElement("canvas").getContext("2d");
+  const fam = getComputedStyle(app).fontFamily;
+  measurer.font = `${bold ? 700 : 400} ${S.pt}px ${fam}`;
+  return measurer.measureText(text).width;
+}
+function fit(cols, lo, hi) {
+  for (let i = lo; i <= hi; i++) {
+    if (cols) {
+      let w = textWidth(colName(i), true) + 20;
+      for (const k of shown) {
+        if (k % 100 !== i) continue;
+        const r = Math.floor(k / 100), f = S.fmt.get(k) || {};
+        w = Math.max(w, textWidth(cells[r][i].textContent, f.b) + 14);
+      }
+      S.widths[i] = Math.max(40, Math.ceil(w));
+    } else S.heights.delete(i);
+  }
+  applySizes();
+  saveSoon();
+}
+function standard(cols, lo, hi) {
+  for (let i = lo; i <= hi; i++) { if (cols) S.widths[i] = STD_W; else S.heights.delete(i); }
+  applySizes();
+  saveSoon();
+}
+async function askSize(cols, lo, hi) {
+  const now = cols ? S.widths[lo] : (S.heights.get(lo) || Math.round(S.pt * 2.25));
+  const v = await ask(cols ? "Column Width" : "Row Height", (cols ? "Width" : "Height") + " in pixels:", now);
+  if (v === null) return;
+  const n = Math.max(cols ? 30 : 16, Math.min(1200, Math.round(+v)));
+  if (!isFinite(n)) return;
+  for (let i = lo; i <= hi; i++) { if (cols) S.widths[i] = n; else S.heights.set(i, n); }
+  applySizes();
+  saveSoon();
+}
+
+function headerMenu(th, x, y) {
+  const cols = th.classList.contains("ch");
+  const at = cols ? +th.dataset.c : +th.dataset.r;
+  const [r1, c1, r2, c2] = area();
+  let lo = cols ? c1 : r1, hi = cols ? c2 : r2;
+  if (at < lo || at > hi) {
+    lo = hi = at;
+    if (cols) { S.anchor = [ROWS - 1, at]; S.cur = [0, at]; } else { S.anchor = [at, COLS - 1]; S.cur = [at, 0]; }
+    paintSelection();
+  }
+  const which = cols ? (lo === hi ? colName(lo) : colName(lo) + "–" + colName(hi)) : (lo === hi ? lo + 1 : `${lo + 1}–${hi + 1}`);
+  showMenu(x, y, cols ? [
+    { label: `Column Width… (${which})`, act: () => askSize(true, lo, hi) },
+    { label: "Fit to Contents", act: () => fit(true, lo, hi) },
+    { label: "Standard Width", act: () => standard(true, lo, hi) },
+    "-",
+    { label: "All Columns Standard Width", act: () => standard(true, 0, COLS - 1) },
+  ] : [
+    { label: `Row Height… (${which})`, act: () => askSize(false, lo, hi) },
+    { label: "Standard Height", act: () => standard(false, lo, hi) },
+    "-",
+    { label: "All Rows Standard Height", act: () => standard(false, 0, ROWS - 1) },
+  ]);
+}
+
+function cellMenu(x, y) {
+  showMenu(x, y, [
+    { label: "Cut", key: "Ctrl+X", act: () => copyCells(true) },
+    { label: "Copy", key: "Ctrl+C", act: () => copyCells(false) },
+    { label: "Paste", key: "Ctrl+V", act: pasteFromMenu },
+    "-",
+    { label: "Bold", key: "Ctrl+B", act: toggleBold },
+    { label: "Shade…", act: () => shadeMenu(x, y) },
+    "-",
+    { label: "Clear", key: "Delete", act: clearSelected },
+    { label: "Clear Bold and Shade", act: clearFormatting },
+  ]);
+}
+
+// ------------------------------------------------------------------ the keys
+gridwrap.addEventListener("keydown", (e) => {
+  if (e.target !== gridwrap) return;
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+    PageDown: [Math.max(1, Math.floor(gridwrap.clientHeight / (S.pt * 2.25)) - 1), 0],
+    PageUp: [-Math.max(1, Math.floor(gridwrap.clientHeight / (S.pt * 2.25)) - 1), 0] };
+  if (moves[k] && !ctrl) {
+    e.preventDefault();
+    select(S.cur[0] + moves[k][0], S.cur[1] + moves[k][1], e.shiftKey);
+    return;
+  }
+  if (k === "Home" && !ctrl) { e.preventDefault(); select(S.cur[0], 0, e.shiftKey); return; }
+  if (k === "Home" && ctrl) { e.preventDefault(); select(0, 0); return; }
+  if (k === "Enter") { e.preventDefault(); select(S.cur[0] + (e.shiftKey ? -1 : 1), S.cur[1]); return; }
+  if (k === "Tab") { e.preventDefault(); select(S.cur[0], S.cur[1] + (e.shiftKey ? -1 : 1)); return; }
+  if ((k === "Delete" || k === "Backspace") && !ctrl) { e.preventDefault(); clearSelected(); return; }
+  if (k === "F2") { e.preventDefault(); startEdit(null, "edit"); return; }
+  if (ctrl && !e.altKey && (k === "a" || k === "A")) { e.preventDefault(); S.anchor = [ROWS - 1, COLS - 1]; S.cur = [0, 0]; paintSelection(); return; }
+  if (k.length === 1 && !ctrl && !e.altKey) {          // typing replaces the cell, as in any spreadsheet
+    e.preventDefault();
+    startEdit(k, "enter");
+  } else if ((k === "Unidentified" || k === "Process" || e.isComposing) && !ctrl) {
+    startEdit("", "enter");                              // a tablet keyboard: the letter lands in the cell's box
+  }
+});
+
+// keys that work anywhere in Ross Calc
+app.addEventListener("keydown", (e) => {
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  const inText = e.target === editor || e.target === formula || e.target === namebox;
+  if (ctrl && !e.shiftKey && (k === "z" || k === "Z") && !inText) { e.preventDefault(); undo(); }
+  else if (ctrl && ((k === "y" || k === "Y") || (e.shiftKey && (k === "z" || k === "Z"))) && !inText) { e.preventDefault(); redo(); }
+  else if (ctrl && !e.shiftKey && (k === "b" || k === "B")) { e.preventDefault(); toggleBold(); }
+  else if (ctrl && !e.shiftKey && (k === "d" || k === "D") && !inText) { e.preventDefault(); fillDown(); }
+  else if (ctrl && !e.shiftKey && (k === "r" || k === "R") && !inText) { e.preventDefault(); fillRight(); }
+  else if (ctrl && e.shiftKey && (k === "d" || k === "D")) { e.preventDefault(); toggleDark(); }
+  else if (ctrl && (k === "=" || k === "+")) { e.preventDefault(); textSize(1); }
+  else if (ctrl && (k === "-" || k === "_")) { e.preventDefault(); textSize(-1); }
+  else if (ctrl && (k === "l" || k === "L")) { e.preventDefault(); namebox.focus(); }
+  else if (e.altKey && (k === "=" || e.code === "Equal")) { e.preventDefault(); autoSum(); }
+  else if (k === "F1") { e.preventDefault(); help(); }
+});
+
+// copy, cut and paste (the system's: Ctrl+C / Ctrl+X / Ctrl+V)
+function tsv() {
+  const [r1, c1, r2, c2] = area(), lines = [];
+  for (let r = r1; r <= r2; r++) {
+    const row = [];
+    for (let c = c1; c <= c2; c++) row.push(S.sheet.shown(r, c)[0]);
+    lines.push(row.join("\t"));
+  }
+  return lines.join("\n");
+}
+function remember(text) {
+  const [r1, c1, r2, c2] = area(), raw = [];
+  for (let r = r1; r <= r2; r++) { const row = []; for (let c = c1; c <= c2; c++) row.push(S.sheet.get(r, c)); raw.push(row); }
+  S.copied = { text, r1, c1, raw };
+}
+gridwrap.addEventListener("copy", (e) => { if (e.target !== gridwrap) return; e.preventDefault(); const t = tsv(); e.clipboardData.setData("text/plain", t); remember(t); });
+gridwrap.addEventListener("cut", (e) => { if (e.target !== gridwrap) return; e.preventDefault(); const t = tsv(); e.clipboardData.setData("text/plain", t); remember(t); clearSelected(); });
+gridwrap.addEventListener("paste", (e) => { if (e.target !== gridwrap) return; e.preventDefault(); pasteText(e.clipboardData.getData("text/plain")); });
+
+async function copyCells(cut) {
+  const t = tsv();
+  remember(t);
+  try { await navigator.clipboard.writeText(t); } catch (err) { /* the copy here still works */ }
+  if (cut) clearSelected();
+}
+async function pasteFromMenu() {
+  let t = "";
+  try { t = await navigator.clipboard.readText(); } catch (err) { t = S.copied ? S.copied.text : ""; }
+  pasteText(t);
+}
+function pasteText(text) {
+  if (!text) return;
+  const [r0, c0, r2, c2] = area(), changes = [];
+  const own = S.copied && S.copied.text === text.replace(/\r/g, "") ? S.copied : (S.copied && S.copied.text === text ? S.copied : null);
+  if (own) {
+    const h = own.raw.length, w = own.raw[0].length;
+    const rows = h === 1 && w === 1 ? r2 - r0 + 1 : h, cols = h === 1 && w === 1 ? c2 - c0 + 1 : w;   // one cell over a block fills it
+    for (let dr = 0; dr < rows; dr++) for (let dc = 0; dc < cols; dc++) {
+      const r = r0 + dr, c = c0 + dc;
+      if (r >= ROWS || c >= COLS) continue;
+      const sr = own.r1 + (dr % h), sc = own.c1 + (dc % w);
+      changes.push([r, c, shiftFormula(own.raw[dr % h][dc % w], r - sr, c - sc)]);
+    }
+  } else {
+    text.replace(/\r/g, "").replace(/\n$/, "").split("\n").forEach((line, i) => line.split("\t").forEach((v, j) => {
+      if (r0 + i < ROWS && c0 + j < COLS) changes.push([r0 + i, c0 + j, v.trim()]);
+    }));
+  }
+  setMany(changes);
+}
+
+// ------------------------------------------------------------------ Σ, fx, =
+function isNumberCell(r, c) {
+  if (!S.sheet.get(r, c)) return false;
+  try { return typeof S.sheet.value(r, c) === "number"; } catch (e) { return false; }
+}
+function autoSum() {
+  if (S.editing) endEdit(true);
+  const [r1, c1, r2, c2] = area();
+  if (r1 !== r2 || c1 !== c2) {
+    const ch = [];
+    if (r2 > r1 || c1 === c2) { if (r2 + 1 < ROWS) for (let c = c1; c <= c2; c++) ch.push([r2 + 1, c, `=SUM(${refName(r1, c)}:${refName(r2, c)})`]); }
+    else if (c2 + 1 < COLS) ch.push([r1, c2 + 1, `=SUM(${refName(r1, c1)}:${refName(r1, c2)})`]);
+    setMany(ch);
+    return;
+  }
+  const [r, c] = [r1, c1];
+  let top = r;
+  while (top - 1 >= 0 && isNumberCell(top - 1, c)) top--;
+  if (top < r) return setMany([[r, c, `=SUM(${refName(top, c)}:${refName(r - 1, c)})`]]);
+  let left = c;
+  while (left - 1 >= 0 && isNumberCell(r, left - 1)) left--;
+  if (left < c) return setMany([[r, c, `=SUM(${refName(r, left)}:${refName(r, c - 1)})`]]);
+  formula.value = "=SUM()";
+  formula.focus();
+  formula.setSelectionRange(5, 5);
+}
+function activeLine() {
+  if (S.editing) return editor;
+  if (doc().activeElement === formula) return formula;
+  return null;
+}
+function insertFunction(name) {
+  let ed = activeLine();
+  if (!ed) { ed = formula; formula.focus(); if (!formula.value.startsWith("=")) formula.value = "="; }
+  let t = ed.value, pos = ed.selectionStart;
+  if (!t.startsWith("=") && ed === formula && !formulaEdited()) { t = "="; pos = 1; }
+  const ins = name + "(";
+  ed.value = t.slice(0, pos) + ins + ")" + t.slice(pos);
+  ed.focus();
+  ed.setSelectionRange(pos + ins.length, pos + ins.length);
+  S.point = null;
+  if (ed === editor) formula.value = editor.value;
+}
+function startFormula() {
+  if (S.editing) {
+    if (!editor.value.startsWith("=")) editor.value = "=" + editor.value;
+    editor.focus();
+    return;
+  }
+  if (matchMedia("(pointer: coarse)").matches) { startEdit("=", "edit"); return; }   // on a tablet: in the cell
+  formula.value = "=";
+  formula.focus();
+  formula.setSelectionRange(1, 1);
+}
+
+// ------------------------------------------------------------------ bold, shade, clear, fill
+function toggleBold() {
+  const ch = chosenCells();
+  const make = !ch.every(([r, c]) => (S.fmt.get(key(r, c)) || {}).b);
+  setFormats(ch.map(([r, c]) => [r, c, { ...(S.fmt.get(key(r, c)) || {}), b: make }]));
+  if (S.editing) editor.classList.toggle("b", make);
+}
+function setShade(k) { setFormats(chosenCells().map(([r, c]) => [r, c, { ...(S.fmt.get(key(r, c)) || {}), bg: k }])); }
+function clearFormatting() { setFormats(chosenCells().filter(([r, c]) => S.fmt.has(key(r, c))).map(([r, c]) => [r, c, {}])); }
+function clearSelected() { setMany(chosenCells().filter(([r, c]) => S.sheet.get(r, c)).map(([r, c]) => [r, c, ""])); }
+async function clearAll() {
+  if (!S.sheet.raw.size && !S.fmt.size) return;
+  const yes = await confirmBox("Clear All", "Clear every cell, with its bold and shade?",
+    "Undo (Ctrl+Z, or ⋮ ▸ Undo) brings them back while Ross Calc is open.", "Clear All");
+  if (!yes) return;
+  const step = [];
+  for (const [r, c, t] of S.sheet.entries()) step.push({ k: "raw", r, c, v: t });
+  for (const [k, f] of S.fmt) step.push({ k: "fmt", r: Math.floor(k / 100), c: k % 100, v: { ...f } });
+  S.sheet.raw.clear();
+  S.sheet.cache.clear();
+  S.fmt.clear();
+  S.undo.push(step);
+  S.redo = [];
+  refresh();
+  updateBar();
+  saveSoon();
+}
+function fillDown() {
+  let [r1, c1, r2, c2] = area();
+  if (r1 === r2) { if (r1 === 0) return; r1--; }
+  const ch = [];
+  for (let c = c1; c <= c2; c++) { const raw = S.sheet.get(r1, c); for (let r = r1 + 1; r <= r2; r++) ch.push([r, c, shiftFormula(raw, r - r1, 0)]); }
+  setMany(ch);
+}
+function fillRight() {
+  let [r1, c1, r2, c2] = area();
+  if (c1 === c2) { if (c1 === 0) return; c1--; }
+  const ch = [];
+  for (let r = r1; r <= r2; r++) { const raw = S.sheet.get(r, c1); for (let c = c1 + 1; c <= c2; c++) ch.push([r, c, shiftFormula(raw, 0, c - c1)]); }
+  setMany(ch);
+}
+
+// ------------------------------------------------------------------ look and size
+function toggleDark() { S.dark = !S.dark; applyLook(); saveSoon(); }
+function textSize(step) {
+  S.pt = Math.max(11, Math.min(26, S.pt + step));
+  applySizes();
+  saveSoon();
+}
+
+// ------------------------------------------------------------------ CSV
+function saveCSV() {
+  let maxR = -1, maxC = -1;
+  for (const [r, c] of S.sheet.entries()) { maxR = Math.max(maxR, r); maxC = Math.max(maxC, c); }
+  const q = (v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  const lines = [];
+  for (let r = 0; r <= maxR; r++) {
+    const row = [];
+    for (let c = 0; c <= maxC; c++) row.push(q(S.sheet.shown(r, c)[0]));
+    lines.push(row.join(","));
+  }
+  const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" });
+  const a = doc().createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "Ross Calc.csv";
+  doc().body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// ------------------------------------------------------------------ menus and dialogs
+let openMenu = null;
+function closeMenu() { if (openMenu) { openMenu.remove(); openMenu = null; } }
+function showMenu(x, y, items, anchor = null) {
+  closeMenu();
+  const m = document.createElement("div");
+  m.className = "menu";
+  m.setAttribute("role", "menu");
+  for (const it of items) {
+    if (it === "-") { m.append(document.createElement("hr")); continue; }
+    const b = document.createElement("button");
+    b.type = "button";
+    if (it.check !== undefined) { const t = document.createElement("span"); t.className = "tick"; t.textContent = it.check ? "✓" : ""; b.append(t); }
+    if (it.swatch) { const s = document.createElement("span"); s.className = "swatch"; s.style.background = it.swatch; b.append(s); }
+    b.append(document.createTextNode(it.label));
+    if (it.key) { const k = document.createElement("span"); k.className = "k"; k.textContent = isMac ? it.key.replace("Ctrl", "⌘") : it.key; b.append(k); }
+    b.addEventListener("mousedown", (e) => e.preventDefault());        // the typing keeps its place
+    b.addEventListener("click", () => { closeMenu(); it.act(); });
+    m.append(b);
+  }
+  app.append(m);
+  openMenu = m;
+  const vw = doc().defaultView.innerWidth, vh = doc().defaultView.innerHeight;
+  if (anchor) { const r = anchor.getBoundingClientRect(); x = r.left; y = r.bottom + 2; }
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(4, Math.min(x, vw - w - 4)) + "px";
+  m.style.top = Math.max(4, y + h > vh - 4 ? Math.max(4, y - h - (anchor ? anchor.offsetHeight + 4 : 0)) : y) + "px";
+}
+app.addEventListener("pointerdown", (e) => { if (openMenu && !openMenu.contains(e.target)) closeMenu(); }, true);
+app.addEventListener("keydown", (e) => { if (e.key === "Escape" && openMenu) { e.stopPropagation(); closeMenu(); } }, true);
+
+function shadeMenu(x, y, anchor) {
+  showMenu(x, y, [...SHADES.map(([k, name, col]) => ({ label: name, swatch: col, act: () => setShade(k) })),
+    "-", { label: "No Shade", act: () => setShade(null) }], anchor);
+}
+
+function moreMenu() {
+  const items = [
+    { label: "Undo", key: "Ctrl+Z", act: undo },
+    { label: "Redo", key: "Ctrl+Y", act: redo },
+    "-",
+    { label: "Fill Down (copy the top cell to the rest)", key: "Ctrl+D", act: fillDown },
+    { label: "Fill Right", key: "Ctrl+R", act: fillRight },
+    "-",
+    { label: "Clear Chosen Cells", key: "Delete", act: clearSelected },
+    { label: "Clear Bold and Shade", act: clearFormatting },
+    { label: "Clear All…", act: clearAll },
+    "-",
+    { label: "Dark Mode", key: "Ctrl+Shift+D", check: S.dark, act: toggleDark },
+    { label: "Larger Text", key: "Ctrl+=", act: () => textSize(1) },
+    { label: "Smaller Text", key: "Ctrl+−", act: () => textSize(-1) },
+  ];
+  if (canFloat()) items.push({ label: floatWin ? "Bring Back from Floating" : "Float (on top of other windows)", act: toggleFloat });
+  items.push("-", { label: "Save as CSV (for LibreOffice or Excel)", act: saveCSV },
+    { label: "How to Use It", key: "F1", act: help });
+  showMenu(0, 0, items, $("b-more"));
+}
+
+function openDialog(build) {
+  return new Promise((resolve) => {
+    dialog.innerHTML = "";
+    build(dialog, (v) => { dialog.close(); resolve(v); });
+    dialog.onclose = () => resolve(null);
+    dialog.showModal();
+  });
+}
+function confirmBox(title, text, more, yesLabel) {
+  return openDialog((d, done) => {
+    d.innerHTML = `<h2></h2><p class="t"></p><p class="m" style="opacity:.75"></p><div class="row"><button class="no">Cancel</button><button class="danger yes"></button></div>`;
+    d.querySelector("h2").textContent = title;
+    d.querySelector(".t").textContent = text;
+    d.querySelector(".m").textContent = more;
+    d.querySelector(".yes").textContent = yesLabel;
+    d.querySelector(".yes").onclick = () => done(true);
+    d.querySelector(".no").onclick = () => done(false);
+  });
+}
+function ask(title, label, value) {
+  return openDialog((d, done) => {
+    d.innerHTML = `<h2></h2><p><label><span></span><br><input type="number" min="1" max="1200"></label></p><div class="row"><button class="no">Cancel</button><button class="go yes">OK</button></div>`;
+    d.querySelector("h2").textContent = title;
+    d.querySelector("label span").textContent = label;
+    const inp = d.querySelector("input");
+    inp.value = value;
+    d.querySelector(".yes").onclick = () => done(inp.value);
+    d.querySelector(".no").onclick = () => done(null);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); done(inp.value); } });
+    setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  });
+}
+function help() {
+  openDialog((d, done) => {
+    d.innerHTML = `<h2>How to Use Ross Calc</h2><pre></pre><div class="row"><button class="go">OK</button></div>`;
+    d.querySelector("pre").textContent =
+      "Type in a cell and press Enter (down) or Tab (across). On a tablet: tap a cell, tap it again to type.\n" +
+      "Numbers can have £, commas or % (£1,250.50, 15%).\n\n" +
+      "Type a sum straight in: 40+50 shows 90 (the = is optional).\n" +
+      "   4x5, 12×3, 100÷4 and £40+£12.50 work too.\n" +
+      "   =A1+B1-C1        add and take away cells\n" +
+      "   SUM(A1:A10)      add up a range;  SUM(B:B) the whole column B\n" +
+      "   AVERAGE  MIN  MAX  COUNT  ROUND(A1; 2)  ABS\n" +
+      "While typing a formula, tap or click a cell (or drag across cells) to put its name in.\n\n" +
+      "Σ (Alt+=): add up the numbers above (or to the left); with several cells chosen, totals go below them.\n" +
+      "Choose several cells: drag across them (Shift+click), or on a tablet tap the first and press and hold the last.\n" +
+      "Ctrl+D fill down, Ctrl+R fill right (formulas follow: A1 becomes A2).\n" +
+      "Ctrl+B bold; ▧ shade. Delete clears what is in the chosen cells; Ctrl+Z undo.\n" +
+      "Columns: drag the line between two letters; double-click it to fit; right-click (or press and hold) the letters for a set width. Rows the same.\n" +
+      "⋮ ▸ Dark Mode (Ctrl+Shift+D); Ctrl+= / Ctrl+− larger or smaller text.\n" +
+      (canFloat() ? "⧉ Float: Ross Calc in its own small window, on top of other windows.\n" : "") +
+      "\nEverything is kept on this device, also after closing, until you clear it.\n" +
+      "To have it on the tablet's home screen: Chrome ⋮ ▸ Add to home screen.\n\nRoss Calc " + VERSION;
+    d.querySelector("button").onclick = () => done(true);
+  });
+}
+
+// ------------------------------------------------------------------ Float: its own window, on top of the others
+let floatWin = null;
+const canFloat = () => "documentPictureInPicture" in window;
+async function toggleFloat() {
+  if (floatWin) { floatWin.close(); return; }
+  if (S.editing) endEdit(true);
+  closeMenu();
+  const w = Math.max(320, Math.min(app.offsetWidth, 560)), h = Math.max(360, Math.min(app.offsetHeight, 640));
+  const pw = await documentPictureInPicture.requestWindow({ width: w, height: h });
+  for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+    const l = pw.document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = link.href;
+    pw.document.head.append(l);
+  }
+  pw.document.title = "Ross Calc";
+  pw.document.body.append(app);
+  pw.document.body.classList.toggle("dark", S.dark);
+  document.body.classList.add("floating");
+  floatWin = pw;
+  $("b-float").classList.add("on");
+  pw.addEventListener("pagehide", () => {
+    document.body.prepend(app);
+    document.body.classList.remove("floating");
+    floatWin = null;
+    $("b-float").classList.remove("on");
+    closeMenu();
+    gridwrap.focus({ preventScroll: true });
+  });
+  gridwrap.focus({ preventScroll: true });
+}
+$("b-back").addEventListener("click", () => { if (floatWin) floatWin.close(); });
+
+// ------------------------------------------------------------------ the buttons
+for (const b of bar.querySelectorAll(".tool")) b.addEventListener("mousedown", (e) => e.preventDefault());
+$("b-fx").addEventListener("click", () => showMenu(0, 0, FUNCTION_LIST.map(([f, tip]) => ({ label: `${f}  –  ${tip}`, act: () => insertFunction(f) })), $("b-fx")));
+$("b-sum").addEventListener("click", autoSum);
+$("b-eq").addEventListener("click", startFormula);
+$("b-bold").addEventListener("click", toggleBold);
+$("b-shade").addEventListener("click", () => shadeMenu(0, 0, $("b-shade")));
+$("b-more").addEventListener("click", moreMenu);
+if (canFloat()) { $("b-float").hidden = false; $("b-float").addEventListener("click", toggleFloat); }
+
+// ------------------------------------------------------------------ keeping it (on this device, until cleared)
+let saveTimer = 0;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); }
+function save() {
+  clearTimeout(saveTimer);
+  const data = {
+    version: 1, app: "Ross Calc " + VERSION,
+    cells: Object.fromEntries([...S.sheet.entries()].sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([r, c, t]) => [refName(r, c), t])),
+    widths: Object.fromEntries(S.widths.map((w, c) => [colName(c), w]).filter(([, w]) => w !== STD_W)),
+    heights: Object.fromEntries([...S.heights].sort((a, b) => a[0] - b[0]).map(([r, h]) => [String(r + 1), h])),
+    format: Object.fromEntries([...S.fmt].sort((a, b) => a[0] - b[0]).map(([k, f]) => [refName(Math.floor(k / 100), k % 100), f])),
+    dark: S.dark, text_size: S.pt, current: refName(...S.cur),
+  };
+  try { localStorage.setItem(STORE, JSON.stringify(data)); }
+  catch (e) { status.textContent = "Couldn't keep the cells on this device: " + e.message; }
+}
+function load() {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { data = null; }
+  if (!data) return;
+  for (const [name, text] of Object.entries(data.cells || {})) {
+    const p = parseRef(name);
+    if (p && typeof text === "string") S.sheet.set(p[0], p[1], text);
+  }
+  for (const [name, w] of Object.entries(data.widths || {})) {
+    const p = parseRef(name + "1");
+    if (p && Number.isFinite(w)) S.widths[p[1]] = Math.max(30, Math.min(1200, w));
+  }
+  for (const [name, h] of Object.entries(data.heights || {})) {
+    const r = parseInt(name, 10) - 1;
+    if (r >= 0 && r < ROWS && Number.isFinite(h)) S.heights.set(r, Math.max(16, h));
+  }
+  for (const [name, f] of Object.entries(data.format || {})) {
+    const p = parseRef(name);
+    if (!p || typeof f !== "object") continue;
+    const nf = {};
+    if (f.b === true) nf.b = true;
+    if (SHADE_KEYS.includes(f.bg)) nf.bg = f.bg;
+    if (nf.b || nf.bg) S.fmt.set(key(p[0], p[1]), nf);
+  }
+  S.dark = !!data.dark;
+  if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
+  const cur = parseRef(data.current || "A1");
+  if (cur) { S.cur = cur; S.anchor = cur; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
+window.addEventListener("pagehide", save);
+
+// ------------------------------------------------------------------ start
+build();
+load();
+applyLook();
+applySizes();
+refresh();
+paintSelection();
+requestAnimationFrame(() => { ensureVisible(...S.cur); gridwrap.focus({ preventScroll: true }); });
+window.RossCalc = { S, select, commit, startEdit, endEdit, autoSum, toggleBold, setShade, toggleDark, fillDown, undo, redo,
+  clearSelected, textSize, fit, standard, pasteText, save, area };
+
+if ("serviceWorker" in navigator && location.protocol === "https:")
+  navigator.serviceWorker.register("sw.js").catch(() => { /* works without the offline copy too */ });

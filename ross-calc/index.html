@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Ross Calc</title>
+<meta name="description" content="A tiny spreadsheet for quick sums: 40+50, SUM(B:B), bold and shaded cells, dark mode.">
+<meta name="theme-color" content="#3584E4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/ross-calc.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="calc.css?v=1.4.0">
+</head>
+<body>
+<div id="app" class="app">
+  <div id="bar">
+    <div class="namebox"><input id="namebox" aria-label="Where you are" spellcheck="false" autocomplete="off"
+      title="Where you are. Type a cell or range (B4, A1:D27) and press Enter to go there"><span class="chev">&#x2304;</span></div>
+    <span class="sep"></span>
+    <button id="b-fx" class="tool" title="Put a function in (SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS)">&#x1D453;x</button>
+    <button id="b-sum" class="tool" title="Add up (Alt+=): the numbers above, or to the left; with several cells chosen, their totals go below them">&Sigma;</button>
+    <button id="b-eq" class="tool" title="Start a formula (then tap cells, or type A1+B1)">=</button>
+    <span class="bar-gap"></span>
+    <span class="rowbreak"></span>
+    <button id="b-bold" class="tool bold" title="Bold (Ctrl+B)">B</button>
+    <button id="b-shade" class="tool" title="Shade the chosen cells">&#x25A7;</button>
+    <input id="formula" aria-label="What is in the cell" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button id="b-float" class="tool" title="Float: Ross Calc in its own small window, on top of other windows" hidden>&#x29C9;</button>
+    <button id="b-more" class="tool" title="More">&#x22EE;</button>
+  </div>
+  <div id="gridwrap" tabindex="0" aria-label="Cells">
+    <table id="grid"><colgroup></colgroup><thead></thead><tbody></tbody></table>
+    <input id="celledit" spellcheck="false" autocomplete="off" autocapitalize="off" hidden>
+  </div>
+  <div id="status"></div>
+  <dialog id="dialog"></dialog>
+</div>
+<div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
+<script type="module" src="app.js?v=1.4.0"></script>
+</body>
+</html>

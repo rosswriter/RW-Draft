@@ -1,0 +1,336 @@
+// Ross Calc's sums and formulas: the same rules as the desktop program (desktop/ross_calc.py).
+// Formulas with or without =:  40+50   4x5   £40+£12.50   =A1+B1-C1   SUM(A1:A10)   SUM(B:B)
+export const COLS = 26;   // A to Z
+export const ROWS = 200;
+
+export const colName = (c) => String.fromCharCode(65 + c);
+export const refName = (r, c) => colName(c) + (r + 1);
+
+export function parseRef(text) {
+  const m = /^\$?([A-Za-z]{1,2})\$?(\d+)$/.exec(String(text).trim());
+  if (!m) return null;
+  const letters = m[1].toUpperCase(), num = parseInt(m[2], 10);
+  if (letters.length !== 1 || num < 1 || num > ROWS) return null;
+  return [num - 1, letters.charCodeAt(0) - 65];
+}
+
+export function parseArea(text) {
+  const t = String(text).trim().toUpperCase();
+  if (t.includes(":")) {
+    const [a, b] = t.split(":", 2);
+    if (/^\$?[A-Z]$/.test(a) && /^\$?[A-Z]$/.test(b)) {
+      const c1 = a.charCodeAt(a.length - 1) - 65, c2 = b.charCodeAt(b.length - 1) - 65;
+      return [0, Math.min(c1, c2), ROWS - 1, Math.max(c1, c2)];
+    }
+    const p = parseRef(a), q = parseRef(b);
+    if (!p || !q) return null;
+    return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+  }
+  const p = parseRef(t);
+  return p ? [p[0], p[1], p[0], p[1]] : null;
+}
+
+// a typed entry as a number ('£1,250.50' -> 1250.5, '15%' -> 0.15), or null for words
+export function asNumber(raw) {
+  let t = String(raw).trim().replace(/[, ]/g, "");
+  if (!t) return null;
+  const pct = t.endsWith("%");
+  if (pct) t = t.slice(0, -1);
+  let neg = false;
+  if (t.startsWith("-")) { neg = true; t = t.slice(1); }
+  t = t.replace(/^[£$€]+/, "");
+  if (t.startsWith("-")) { neg = !neg; t = t.slice(1); }
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
+  let v = parseFloat(t);
+  if (neg) v = -v;
+  return pct ? v / 100 : v;
+}
+
+export function showNumber(v) {
+  if (!isFinite(v)) return "#NUM!";
+  if (v === Math.trunc(v) && Math.abs(v) < 1e15) return String(v === 0 ? 0 : v);
+  let s = Math.abs(v) >= 1e-6 ? v.toFixed(10) : v.toPrecision(10);
+  if (s.includes(".") && !s.includes("e")) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  return s;
+}
+
+export class CalcError extends Error {
+  constructor(code) { super(code); this.code = code; }
+}
+
+const TOKEN = new RegExp(String.raw`\s*(?:` +
+  String.raw`(?<area>\$?[A-Za-z]\$?\d+:\$?[A-Za-z]\$?\d+|(?<![A-Za-z])\$?[A-Za-z]:\$?[A-Za-z](?![A-Za-z(\d]))` +
+  String.raw`|(?<ref>\$?[A-Za-z]{1,2}\$?\d+(?![A-Za-z(]))` +
+  String.raw`|(?<num>(?:\d+(?:\.\d*)?|\.\d+)%?)` +
+  String.raw`|(?<name>[A-Za-z_][A-Za-z_0-9]*)` +
+  String.raw`|(?<op>[-+*/^(),;])` +
+  `)`, "y");
+
+export function tokenize(src) {
+  const out = [];
+  src = src.replace(/\s+$/, "");
+  TOKEN.lastIndex = 0;
+  let pos = 0;
+  while (pos < src.length) {
+    TOKEN.lastIndex = pos;
+    const m = TOKEN.exec(src);
+    if (!m || TOKEN.lastIndex === pos) throw new CalcError("#ERR");
+    pos = TOKEN.lastIndex;
+    for (const k of ["area", "ref", "num", "name", "op"]) {
+      if (m.groups[k] !== undefined) { out.push([k, m.groups[k]]); break; }
+    }
+  }
+  return out;
+}
+
+const numbers = (args) => {
+  const out = [];
+  for (const a of args) {
+    if (Array.isArray(a)) { for (const x of a) if (typeof x === "number") out.push(x); }
+    else if (typeof a === "number") out.push(a);
+  }
+  return out;
+};
+
+const FUNCS = {
+  SUM: (a) => numbers(a).reduce((s, x) => s + x, 0),
+  AVERAGE: (a) => { const n = numbers(a); if (!n.length) throw new CalcError("#DIV/0!"); return n.reduce((s, x) => s + x, 0) / n.length; },
+  MIN: (a) => { const n = numbers(a); return n.length ? Math.min(...n) : 0; },
+  MAX: (a) => { const n = numbers(a); return n.length ? Math.max(...n) : 0; },
+  COUNT: (a) => numbers(a).length,
+  ROUND: (a) => {
+    if (a.length < 1 || a.length > 2 || Array.isArray(a[0])) throw new CalcError("#ERR");
+    const places = a.length === 2 ? Math.trunc(num(a[1])) : 0, q = Math.pow(10, places), x = num(a[0]) * q;
+    return Math.floor(Math.abs(x) + 0.5 + 1e-9) * (x >= 0 ? 1 : -1) / q;      // 2.5 -> 3, as people expect
+  },
+  ABS: (a) => { if (a.length !== 1 || Array.isArray(a[0])) throw new CalcError("#ERR"); return Math.abs(num(a[0])); },
+};
+FUNCS.AVG = FUNCS.MEAN = FUNCS.AVERAGE;
+export const FUNCTION_LIST = [["SUM", "add up"], ["AVERAGE", "the average"], ["MIN", "the smallest"], ["MAX", "the largest"],
+  ["COUNT", "how many numbers"], ["ROUND", "round: ROUND(A1; 2)"], ["ABS", "without the minus sign"]];
+
+function num(v) {
+  if (Array.isArray(v)) throw new CalcError("#VALUE!");
+  if (v === null || v === undefined) return 0;
+  if (typeof v === "string") throw new CalcError("#VALUE!");
+  return v;
+}
+
+class Parser {
+  constructor(sheet, tokens) { this.sheet = sheet; this.t = tokens; this.i = 0; }
+  peek() { return this.t[this.i] || [null, null]; }
+  is(op) { const p = this.peek(); return p[0] === "op" && p[1] === op; }
+  take() { return this.t[this.i++] || [null, null]; }
+  expect(op) { const t = this.take(); if (t[0] !== "op" || t[1] !== op) throw new CalcError("#ERR"); }
+  run() {
+    const v = this.expr();
+    if (this.i !== this.t.length) throw new CalcError("#ERR");
+    if (Array.isArray(v)) throw new CalcError("#VALUE!");
+    return v;
+  }
+  expr() {
+    let v = this.term();
+    while (this.is("+") || this.is("-")) {
+      const op = this.take()[1], w = this.term();
+      v = op === "+" ? num(v) + num(w) : num(v) - num(w);
+    }
+    return v;
+  }
+  term() {
+    let v = this.unary();
+    while (this.is("*") || this.is("/")) {
+      const op = this.take()[1], w = this.unary();
+      if (op === "*") v = num(v) * num(w);
+      else { if (num(w) === 0) throw new CalcError("#DIV/0!"); v = num(v) / num(w); }
+    }
+    return v;
+  }
+  unary() {
+    if (this.is("-")) { this.take(); return -num(this.unary()); }
+    if (this.is("+")) { this.take(); return num(this.unary()); }
+    return this.power();
+  }
+  power() {
+    let v = this.primary();
+    if (this.is("^")) {
+      this.take();
+      v = Math.pow(num(v), num(this.unary()));
+      if (!isFinite(v)) throw new CalcError("#NUM!");
+    }
+    return v;
+  }
+  primary() {
+    const [kind, val] = this.take();
+    if (kind === "num") return val.endsWith("%") ? parseFloat(val) / 100 : parseFloat(val);
+    if (kind === "ref") {
+      const p = parseRef(val);
+      if (!p) throw new CalcError("#REF!");
+      return this.sheet.value(p[0], p[1]);
+    }
+    if (kind === "area") {
+      const a = parseArea(val);
+      if (!a) throw new CalcError("#REF!");
+      return this.sheet.areaValues(a);
+    }
+    if (kind === "name") {
+      const f = FUNCS[val.toUpperCase()];
+      if (!f) throw new CalcError("#NAME?");
+      this.expect("(");
+      const args = [];
+      if (!this.is(")")) {
+        for (;;) {
+          args.push(this.expr());
+          if (this.is(",") || this.is(";")) { this.take(); continue; }
+          break;
+        }
+      }
+      this.expect(")");
+      return f(args);
+    }
+    if (kind === "op" && val === "(") {
+      const v = this.expr();
+      this.expect(")");
+      return v;
+    }
+    throw new CalcError("#ERR");
+  }
+}
+
+// the = is optional: 40+50 shows 90; 4x5, 12×3, 100÷4, £40+£12.50, 1,250-50 work too
+const DATE_LIKE = /^(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2})$/;          // 14/12/2026: words
+const PHONE_LIKE = /^(\+?0\d{2,}[\s-]\d.*|\+\d{6,}.*|\(?0\d{2,}\)?\s*\d{3,}.*)$/;          // 07700-900123: words
+
+export function normalise(body) {
+  return body.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
+    .replace(/(?<=[\d)%])\s*[xX]\s*(?=[\d(.£$€])/g, "*")
+    .replace(/[£$€](?=\s*[\d.])/g, "")
+    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "");
+}
+
+const DRY = { value: () => 1, areaValues: () => [1] };
+const bodyCache = new Map();
+
+// what is to be worked out, if this entry is a formula (with or without =); null for a number or words
+export function formulaBody(text) {
+  if (bodyCache.has(text)) return bodyCache.get(text);
+  const out = findBody(text);
+  if (bodyCache.size > 5000) bodyCache.clear();
+  bodyCache.set(text, out);
+  return out;
+}
+
+function findBody(text) {
+  const t = String(text).trim();
+  if (t.startsWith("=")) return t.length > 1 ? normalise(t.slice(1)) : null;
+  if (!t || asNumber(t) !== null || DATE_LIKE.test(t) || PHONE_LIKE.test(t)) return null;
+  const body = normalise(t);
+  let toks;
+  try { toks = tokenize(body); } catch (e) { return null; }
+  const sums = toks.slice(1).some(([k, v]) => k === "op" && "+-*/^".includes(v)) ||
+    toks.some(([k], i) => k === "name" && toks[i + 1] && toks[i + 1][0] === "op" && toks[i + 1][1] === "(");
+  if (!sums) return null;
+  // without =, cell names alone (Q1-Q2, A4-A5) could be a heading: a number or a function makes it a sum
+  if (!toks.some(([k]) => k === "num" || k === "name")) return null;
+  try { new Parser(DRY, toks).run(); }
+  catch (e) {
+    if (!(e instanceof CalcError) || ["#ERR", "#NAME?", "#REF!", "#VALUE!"].includes(e.code)) return null;
+  }
+  return body;
+}
+
+export class Sheet {
+  constructor() { this.raw = new Map(); this.cache = new Map(); this.busy = new Set(); }
+  key(r, c) { return r * 100 + c; }
+  get(r, c) { return this.raw.get(this.key(r, c)) || ""; }
+  set(r, c, text) {
+    if (text) this.raw.set(this.key(r, c), text); else this.raw.delete(this.key(r, c));
+    this.cache.clear();
+  }
+  *entries() { for (const [k, t] of this.raw) yield [Math.floor(k / 100), k % 100, t]; }
+
+  // a number, a string or null (empty); errors throw CalcError
+  value(r, c) {
+    const key = this.key(r, c);
+    if (this.cache.has(key)) {
+      const v = this.cache.get(key);
+      if (v instanceof CalcError) throw v;
+      return v;
+    }
+    const text = this.raw.get(key) || "";
+    if (!text) return null;
+    const body = formulaBody(text);
+    if (body === null) {
+      const n = asNumber(text);
+      const v = n !== null ? n : text;
+      this.cache.set(key, v);
+      return v;
+    }
+    if (this.busy.has(key)) throw new CalcError("#CYCLE!");
+    this.busy.add(key);
+    let v;
+    try {
+      v = new Parser(this, tokenize(body)).run();
+      if (v === null || v === undefined) v = 0;
+    } catch (e) {
+      const err = e instanceof CalcError ? e : new CalcError(e instanceof RangeError ? "#CYCLE!" : "#ERR");
+      this.cache.set(key, err);
+      throw err;
+    } finally {
+      this.busy.delete(key);
+    }
+    this.cache.set(key, v);
+    return v;
+  }
+
+  areaValues([r1, c1, r2, c2]) {
+    const out = [];
+    const keys = [...this.raw.keys()].sort((a, b) => a - b);
+    for (const k of keys) {
+      const r = Math.floor(k / 100), c = k % 100;
+      if (r >= r1 && r <= r2 && c >= c1 && c <= c2) out.push(this.value(r, c));
+    }
+    return out;
+  }
+
+  // [text to show, is it a number, is it an error]
+  shown(r, c) {
+    const text = this.get(r, c);
+    if (!text) return ["", false, false];
+    let v;
+    try { v = this.value(r, c); } catch (e) { return [e.code || "#ERR", false, true]; }
+    if (v === null) return ["", false, false];
+    if (typeof v === "string") return [v, false, false];
+    if (formulaBody(text) === null) return [text.trim(), true, false];   // a typed number shows as typed
+    return [showNumber(v), true, false];
+  }
+}
+
+const SHIFTABLE = /(?<![A-Za-z$])(\$?)([A-Za-z])(\$?)(\d+)(?![A-Za-z(\d])|(?<![A-Za-z$])(\$?)([A-Za-z]):(\$?)([A-Za-z])(?![A-Za-z(\d])/g;
+
+// a formula copied dr rows down and dc columns across: A1 becomes A2 and so on; $A$1 stays
+export function shiftFormula(text, dr, dc) {
+  const body = formulaBody(text);
+  if (body === null || (dr === 0 && dc === 0)) return text;
+  const out = body.replace(SHIFTABLE, (m, d1, col, d2, row, e1, a, e2, b) => {
+    if (col) {
+      const nc = col.toUpperCase().charCodeAt(0) - 65 + (d1 ? 0 : dc), nr = parseInt(row, 10) + (d2 ? 0 : dr);
+      if (nc < 0 || nc >= COLS || nr < 1 || nr > ROWS) return "#REF!";
+      return d1 + colName(nc) + d2 + nr;
+    }
+    const na = a.toUpperCase().charCodeAt(0) - 65 + (e1 ? 0 : dc), nb = b.toUpperCase().charCodeAt(0) - 65 + (e2 ? 0 : dc);
+    if (na < 0 || na >= COLS || nb < 0 || nb >= COLS) return "#REF!";
+    return e1 + colName(na) + ":" + e2 + colName(nb);
+  });
+  return (text.trim().startsWith("=") ? "=" : "") + out;
+}
+
+const POINT_AFTER = "=+-*/^(,;:";
+
+// while typing a formula, may a tap on a cell put its name in? (after = + - * / ( and so on)
+export function canPoint(text, cursor) {
+  const before = text.slice(0, cursor).replace(/\s+$/, "");
+  if (!before || !POINT_AFTER.includes(before[before.length - 1])) return false;
+  if (text.startsWith("=")) return true;
+  const open = (before.match(/\(/g) || []).length - (before.match(/\)/g) || []).length;
+  return "+-*/^(".includes(before[before.length - 1]) && formulaBody(before + "1" + ")".repeat(Math.max(0, open))) !== null;
+}

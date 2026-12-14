@@ -38,3 +38,8 @@ dialogs; only folders and files you choose there can be reached. Its storage is 
 Every upload to this repository builds the package again (`.github/workflows/build-deb.yml`); it's kept in the
 `packages` branch. To build it by hand: `sh desktop/build-deb.sh OUT-DIR`. The test: `xvfb-run -a python3
 desktop/test_desktop.py /usr/share/rw-draft OUT-DIR`.
+
+## Ross Calc
+
+`ross-calc/` holds Ross Calc, a tiny spreadsheet for quick sums: a web app (open `ross-calc/` on this site; installable
+and offline, like RW-Draft) and the Debian desktop program (`ross-calc/desktop/`). See `ross-calc/README.md`.

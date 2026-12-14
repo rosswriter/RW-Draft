@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+ <rect x="6" y="6" width="52" height="52" rx="8" fill="#fff" stroke="#2A6FC0" stroke-width="2"/>
+ <path d="M14 6h36a8 8 0 0 1 8 8v4H6v-4a8 8 0 0 1 8-8z" fill="#3584E4"/>
+ <rect x="6" y="18" width="10" height="40" fill="#3584E4"/>
+ <g stroke="#B9C9DE" stroke-width="1.5"><path d="M16 30h42M16 42h42M30 18v40M44 18v40"/></g>
+ <rect x="30" y="30" width="14" height="12" fill="#CFE0F7" stroke="#2A6FC0" stroke-width="2"/>
+ <text x="37" y="15.5" font-family="sans-serif" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">Σ</text>
+</svg>
