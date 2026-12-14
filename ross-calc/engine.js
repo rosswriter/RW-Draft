@@ -334,3 +334,26 @@ export function canPoint(text, cursor) {
   const open = (before.match(/\(/g) || []).length - (before.match(/\)/g) || []).length;
   return "+-*/^(".includes(before[before.length - 1]) && formulaBody(before + "1" + ")".repeat(Math.max(0, open))) !== null;
 }
+
+// 1.5.0: a bracket left open is closed at the end:  =SUM(B2:B5  ->  =SUM(B2:B5)   (only for sums, not words)
+export function completeBrackets(text) {
+  const open = (text.match(/\(/g) || []).length - (text.match(/\)/g) || []).length;
+  if (open <= 0) return text;
+  const done = text.replace(/\s+$/, "") + ")".repeat(open);
+  return formulaBody(done) !== null ? done : text;
+}
+
+// 1.5.0: = in an empty cell under a column of numbers (two or more): =SUM of them (or of those to the left)
+export function sumSuggestion(sheet, r, c) {
+  const isNum = (rr, cc) => {
+    if (!sheet.get(rr, cc)) return false;
+    try { return typeof sheet.value(rr, cc) === "number"; } catch (e) { return false; }
+  };
+  let top = r;
+  while (top - 1 >= 0 && isNum(top - 1, c)) top--;
+  if (top < r - 1) return `=SUM(${refName(top, c)}:${refName(r - 1, c)})`;
+  let left = c;
+  while (left - 1 >= 0 && isNum(r, left - 1)) left--;
+  if (left < c - 1) return `=SUM(${refName(r, left)}:${refName(r, c - 1)})`;
+  return null;
+}

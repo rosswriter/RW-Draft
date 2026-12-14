@@ -13,6 +13,8 @@ What it does:
 - Formulas: `=A1+B1-C1`, `SUM(A1:A10)`, `SUM(B:B)`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND(A1; 2)`, `ABS`.
   While typing a formula, click or tap a cell (or drag across cells) to put its name in.
 - Σ adds up the numbers above (or to the left), or puts totals under the chosen cells.
+- = in an empty cell under a column of numbers offers `=SUM(B2:B5)` of them, under the cell: tap it or press Enter.
+- A bracket left open is closed when you finish: `=SUM(B2:B5` becomes `=SUM(B2:B5)`.
 - The sum, average and count of the chosen cells at the bottom.
 - Bold (Ctrl+B) and shade (▧); dark mode (Ctrl+Shift+D); larger or smaller text (Ctrl+= / Ctrl+−).
 - Columns and rows: drag the line between two letters (or numbers); double-click it to fit; right-click for a set size.
@@ -25,7 +27,7 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
 ## The desktop package
 
     sh ross-calc/desktop/build-deb.sh OUT-DIR
-    sudo apt install ./OUT-DIR/ross-calc_1.4.1_all.deb
+    sudo apt install ./OUT-DIR/ross-calc_1.5.0_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
 

@@ -13,12 +13,12 @@ import sys
 
 from PyQt6.QtCore import QByteArray, QEvent, QItemSelectionModel, QModelIndex, QSize, Qt, QTimer
 from PyQt6.QtGui import QBrush, QAction, QColor, QPalette, QPixmap, QFont, QFontDatabase, QIcon, QKeySequence, QPainter, QPen, QShortcut
-from PyQt6.QtWidgets import (QSizePolicy, QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
+from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
                              QMainWindow, QMenu, QMessageBox, QStyledItemDelegate, QTableWidget, QTableWidgetItem,
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -476,6 +476,37 @@ def shift_formula(text, dr, dc):
     return ("=" if text.strip().startswith("=") else "") + SHIFTABLE.sub(one, body)
 
 
+def complete_brackets(text):
+    """1.5.0: a bracket left open is closed at the end:  =SUM(B2:B5  ->  =SUM(B2:B5)   (only for sums, not words)"""
+    opened = text.count("(") - text.count(")")
+    if opened <= 0:
+        return text
+    done = text.rstrip() + ")" * opened
+    return done if formula_body(done) is not None else text
+
+
+def sum_suggestion(sheet, r, c):
+    """1.5.0: = in an empty cell under a column of numbers (two or more): =SUM of them (or of those to the left)."""
+    def is_num(rr, cc):
+        if (rr, cc) not in sheet.raw:
+            return False
+        try:
+            return isinstance(sheet.value(rr, cc), (int, float))
+        except CalcError:
+            return False
+    top = r
+    while top - 1 >= 0 and is_num(top - 1, c):
+        top -= 1
+    if top < r - 1:
+        return "=SUM(%s:%s)" % (ref_name(top, c), ref_name(r - 1, c))
+    left = c
+    while left - 1 >= 0 and is_num(r, left - 1):
+        left -= 1
+    if left < c - 1:
+        return "=SUM(%s:%s)" % (ref_name(r, left), ref_name(r, c - 1))
+    return None
+
+
 # ------------------------------------------------------------------ the grid
 POINT_AFTER = set("=+-*/^(,;:")
 
@@ -520,6 +551,12 @@ class CellDelegate(QStyledItemDelegate):
             return True
         if e.type() == QEvent.Type.KeyPress and isinstance(ed, QLineEdit):
             k = e.key()
+            if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.win.suggest and ed.text().strip() == "=":
+                self.win.accept_suggest(True)
+                return True
+            if k == Qt.Key.Key_Escape and self.win.suggest:
+                self.win.hide_suggest()
+                return True
             if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 self.commitData.emit(ed)
                 self.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.NoHint)
@@ -750,6 +787,15 @@ class Window(QMainWindow):
         self.heights = {}                 # rows given their own height
         self.table.setCornerButtonEnabled(True)
         self.table.itemSelectionChanged.connect(self.selection_moved)
+        # 1.5.0: = under a column of numbers offers their SUM, as a button under the cell
+        self.suggest = None
+        self.suggest_btn = QPushButton(self.table.viewport())
+        self.suggest_btn.setObjectName("suggest")
+        self.suggest_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.suggest_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.suggest_btn.setToolTip("Click (or press Enter) to add these up")
+        self.suggest_btn.clicked.connect(lambda: self.accept_suggest(False))
+        self.suggest_btn.hide()
         self.table.currentCellChanged.connect(lambda *_: self.selection_moved())
         self.table.horizontalHeader().sectionResized.connect(lambda *_: self.save_soon())
         lay.addWidget(self.table, 1)
@@ -830,6 +876,9 @@ QTableCornerButton::section { background: %(head)s; border: none; border-right: 
 QLabel#status { background: %(ui)s; color: %(muted)s; border-top: 1px solid %(line)s; padding: 3px 8px;
   font-size: %(small)gpt; }
 QMenu { background: %(ui)s; color: %(ink)s; border: 1px solid %(line)s; }
+QPushButton#suggest { background: %(blue)s; color: #fff; border: none; border-radius: 6px; padding: 5px 12px;
+  font-size: %(pt)gpt; }
+QPushButton#suggest:hover { background: %(bluedark)s; }
 QMenu::item:selected { background: %(blue)s; color: #fff; }
 QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
 """ % c)
@@ -945,6 +994,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
 
     def commit(self, r, c, text, record=True):
         self.point = None
+        self.hide_suggest()
+        text = complete_brackets(text)          # 1.5.0: =SUM(B2:B5  ->  =SUM(B2:B5)
         old = self.sheet.raw.get((r, c), "")
         if text == old:
             return
@@ -1029,6 +1080,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
     def selection_moved(self):
         if self.point is not None:
             return
+        if self.suggest and self.table.state() != QAbstractItemView.State.EditingState and not self.formula.hasFocus():
+            self.hide_suggest()
         r1, c1, r2, c2 = self.chosen()
         if (r1, c1) == (r2, c2):
             self.namebox.setEditText(ref_name(r1, c1))
@@ -1082,15 +1135,67 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
     # ---------------------------------------------------------------- the formula line
     def formula_typed(self, text):
         self.point = None
+        self.maybe_suggest(self.formula)
 
     def editor_typed(self, text):
         self.point = None
         if self.formula is not None and not self.formula.hasFocus():
             self.formula.setText(text)
+        if self.delegate.editor is not None:
+            self.maybe_suggest(self.delegate.editor)
+
+    # ---------------------------------------------------------------- = under a column of numbers: their SUM (1.5.0)
+    def maybe_suggest(self, ed):
+        r, c = self.table.currentRow(), self.table.currentColumn()
+        sug = None
+        if r >= 0 and ed.text().strip() == "=" and not self.sheet.raw.get((r, c)):
+            sug = sum_suggestion(self.sheet, r, c)
+        if not sug:
+            self.hide_suggest()
+            return
+        self.suggest = (ed, sug, r, c)
+        b = self.suggest_btn
+        b.setText(sug + "   \u21b5")
+        b.adjustSize()
+        rect = self.table.visualRect(self.table.model().index(r, c))
+        vp = self.table.viewport()
+        y = rect.bottom() + 3
+        if y + b.height() > vp.height():
+            y = rect.top() - b.height() - 3
+        x = max(2, min(rect.left(), vp.width() - b.width() - 4))
+        b.move(x, y)
+        b.show()
+        b.raise_()
+
+    def hide_suggest(self):
+        self.suggest = None
+        if hasattr(self, "suggest_btn"):
+            self.suggest_btn.hide()
+
+    def accept_suggest(self, move=False):
+        if not self.suggest:
+            return False
+        ed, sug, r, c = self.suggest
+        self.hide_suggest()
+        if ed is self.delegate.editor and self.table.state() == QAbstractItemView.State.EditingState:
+            ed.setText(sug)
+            self.delegate.commitData.emit(ed)
+            self.delegate.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.NoHint)
+        else:
+            self.commit(r, c, sug)
+        self.table.setFocus()
+        if move:
+            self.move_by(1, 0)
+        else:
+            self.table.setCurrentCell(r, c)
+        return True
 
     def formula_done(self):
         r, c = self.table.currentRow(), self.table.currentColumn()
         if r < 0:
+            return
+        if self.suggest and self.formula.text().strip() == "=":
+            self.accept_suggest(True)
             return
         self.commit(r, c, self.formula.text())
         self.move_by(1, 0)
@@ -1102,11 +1207,13 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             if not ed.text().startswith("="):
                 ed.setText("=" + ed.text())
             ed.setFocus()
+            self.maybe_suggest(ed)
             return
         self.formula.setText("=")
         self.formula.setFocus()
         self.formula.setCursorPosition(1)
         self.point = None
+        self.maybe_suggest(self.formula)
 
     def insert_function(self, name):
         ed = self.active_line()
@@ -1135,6 +1242,9 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         return self.formula.text() != self.sheet.raw.get((r, c), "")
 
     def eventFilter(self, obj, e):
+        if obj is self.formula and e.type() == QEvent.Type.KeyPress and e.key() == Qt.Key.Key_Escape and self.suggest:
+            self.hide_suggest()
+            return True
         if obj is self.formula and e.type() == QEvent.Type.KeyPress and e.key() == Qt.Key.Key_Escape:
             self.point = None
             r, c = self.table.currentRow(), self.table.currentColumn()
@@ -1164,6 +1274,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         ed = self.pointing_line()
         if ed is None:
             return False
+        self.hide_suggest()
         name = ref_name(r, c)
         t = ed.text()
         if self.point is not None and self.point[0] is ed:
@@ -1406,7 +1517,9 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "   =SUM(A1:A10)     add up a range\n"
             "   =SUM(B:B)        add up the whole column B\n"
             "   =AVERAGE(...)  =MIN(...)  =MAX(...)  =COUNT(...)  =ROUND(A1; 2)\n"
-            "While typing a formula, click a cell (or drag across cells) to put its name in.\n\n"
+            "While typing a formula, click a cell (or drag across cells) to put its name in.\n"
+            "= in an empty cell under a column of numbers offers =SUM(…) of them: click it, or press Enter.\n"
+            "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n"
             "Σ (Alt+=): add up the numbers above (or to the left). With several cells chosen,\n"
             "   their totals go just below them.\n"
             "Ctrl+D: fill down (copies the top cell, formulas follow: A1 becomes A2)\n"
