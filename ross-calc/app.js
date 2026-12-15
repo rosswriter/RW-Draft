@@ -1,14 +1,14 @@
-// Ross Calc (web) 1.7.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.7.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview } from "./engine.js?v=1.7.0";
+  preview } from "./engine.js?v=1.7.1";
 
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.7.0: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.7.1: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -316,7 +316,7 @@ function startEdit(text = null, mode = "edit") {
   maybeSuggest(editor);
 }
 
-// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.7.0)
+// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.7.1)
 // = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max…): the
 // formulas it can stand for here, each with what it comes to. Tap one; Enter takes the first only for = or a whole
 // word (so a label such as "Maximum" or "Address" is never turned into a sum); ↓ ↑ choose; Esc puts them away.
@@ -403,7 +403,7 @@ function endEdit(save, dr = 0, dc = 0) {
   const { r, c } = S.editing;
   const text = editor.value;
   if (save && (dr || dc) && S.lastPointer === "touch") {
-    // 1.7.0, on a tablet: the next cell is ready to type in, and the keyboard stays up
+    // 1.7.1, on a tablet: the next cell is ready to type in, and the keyboard stays up
     S.editing = null;
     S.point = null;
     clearPointed();
@@ -633,7 +633,7 @@ gridwrap.addEventListener("pointerup", (e) => {
     const [r1, c1, r2, c2] = area();
     const single = r1 === r2 && c1 === c2;
     if (single && S.cur[0] === r && S.cur[1] === c) startEdit(null, "edit");   // a second tap: type in it
-    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.7.0: an empty cell: type at once
+    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.7.1: an empty cell: type at once
     else { select(r, c); gridwrap.focus({ preventScroll: true }); }
     return;
   }
@@ -941,7 +941,7 @@ function startFormula() {
   maybeSuggest(formula);
 }
 
-// ------------------------------------------------------------------ the quick signs × ÷ + − (1.7.0)
+// ------------------------------------------------------------------ the quick signs × ÷ + − (1.7.1)
 // Typing: the sign goes in where you are. Not typing: the cell opens with its contents and the sign after them
 // (40 becomes 40+), ready for the next number or a tap on a cell.
 function insertOp(op) {
@@ -1248,7 +1248,7 @@ function load() {
   }
   S.dark = !!data.dark;
   if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
-  if (data.app === "Ross Calc 1.7.0" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
+  if (data.app === "Ross Calc 1.7.1" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
   const cur = parseRef(data.current || "A1");
   if (cur) { S.cur = cur; S.anchor = cur; }
 }

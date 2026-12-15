@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/ross-calc.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="calc.css?v=1.7.0">
+<link rel="stylesheet" href="calc.css?v=1.7.1">
 </head>
 <body>
 <div id="app" class="app">
@@ -34,15 +34,16 @@
     <div id="suggest" role="listbox" hidden></div>
   </div>
   <div id="opbar" aria-label="Quick signs">
-    <button class="op" data-op="×" title="Times (also x or *)">&times;</button>
-    <button class="op" data-op="÷" title="Divided by (also /)">&divide;</button>
-    <button class="op" data-op="+" title="Plus">+</button>
-    <button class="op" data-op="-" title="Minus">&minus;</button>
+    <!-- 1.7.1: the signs drawn as shapes, so ÷ can't turn into + where a font lacks its dots -->
+    <button class="op" data-op="×" title="Times (also x or *)" aria-label="Times"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+    <button class="op" data-op="÷" title="Divided by (also /)" aria-label="Divided by"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><circle cx="12" cy="6.2" r="1.9"/><circle cx="12" cy="17.8" r="1.9"/></svg></button>
+    <button class="op" data-op="+" title="Plus" aria-label="Plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="op" data-op="-" title="Minus" aria-label="Minus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
   </div>
   <div id="status"></div>
   <dialog id="dialog"></dialog>
 </div>
 <div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
-<script type="module" src="app.js?v=1.7.0"></script>
+<script type="module" src="app.js?v=1.7.1"></script>
 </body>
 </html>

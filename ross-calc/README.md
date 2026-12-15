@@ -34,7 +34,7 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
 ## The desktop package
 
     sh ross-calc/desktop/build-deb.sh OUT-DIR
-    sudo apt install ./OUT-DIR/ross-calc_1.7.0_all.deb
+    sudo apt install ./OUT-DIR/ross-calc_1.7.1_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
 

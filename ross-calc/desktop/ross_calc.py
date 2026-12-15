@@ -11,14 +11,14 @@ import os
 import re
 import sys
 
-from PyQt6.QtCore import QByteArray, QEvent, QItemSelectionModel, QModelIndex, QSize, Qt, QTimer
+from PyQt6.QtCore import QPointF, QByteArray, QEvent, QItemSelectionModel, QModelIndex, QSize, Qt, QTimer
 from PyQt6.QtGui import QBrush, QAction, QColor, QPalette, QPixmap, QFont, QFontDatabase, QIcon, QKeySequence, QPainter, QPen, QShortcut
 from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
                              QMainWindow, QMenu, QMessageBox, QStyledItemDelegate, QTableWidget, QTableWidgetItem,
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -649,6 +649,33 @@ def can_point(text, cursor):
     return before[-1] in "+-*/^(" and formula_body(before + "1" + ")" * opened) is not None
 
 
+def op_icon(op, size=32):
+    """The signs x / + - drawn in white (1.7.1)."""
+    px = QPixmap(size, size)
+    px.fill(Qt.GlobalColor.transparent)
+    p = QPainter(px)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor("#ffffff"), size * 0.13)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    k = size / 24.0
+    if op == "\u00d7":
+        p.drawLine(int(6.5 * k), int(6.5 * k), int(17.5 * k), int(17.5 * k))
+        p.drawLine(int(17.5 * k), int(6.5 * k), int(6.5 * k), int(17.5 * k))
+    else:
+        p.drawLine(int(5 * k), int(12 * k), int(19 * k), int(12 * k))
+    if op == "+":
+        p.drawLine(int(12 * k), int(5 * k), int(12 * k), int(19 * k))
+    if op == "\u00f7":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#ffffff"))
+        r = 1.9 * k
+        for cy in (6.2, 17.8):
+            p.drawEllipse(QPointF(12 * k, cy * k), r, r)
+    p.end()
+    return px
+
+
 class CellDelegate(QStyledItemDelegate):
     def __init__(self, win):
         super().__init__(win)
@@ -936,11 +963,13 @@ class Window(QMainWindow):
         opbar = QWidget()
         opbar.setObjectName("opbar")
         ol = QHBoxLayout(opbar)
-        ol.setContentsMargins(8, 8, 8, 4)
-        ol.setSpacing(8)
+        ol.setContentsMargins(8, 6, 8, 3)
+        ol.setSpacing(6)
         for sign, op, tip in (("\u00d7", "\u00d7", "Times (also x or *)"), ("\u00f7", "\u00f7", "Divided by (also /)"),
                               ("+", "+", "Plus"), ("\u2212", "-", "Minus")):
-            b = QPushButton(sign)
+            b = QPushButton()
+            b.setIcon(QIcon(op_icon(op)))          # 1.7.1: drawn, so ÷ keeps its dots at any size
+            b.setIconSize(QSize(16, 16))
             b.setObjectName("op")
             b.setToolTip(tip)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1026,8 +1055,8 @@ QLabel#status { background: %(ui)s; color: %(muted)s; border-top: 1px solid %(li
   font-size: %(small)gpt; }
 QMenu { background: %(ui)s; color: %(ink)s; border: 1px solid %(line)s; }
 #opbar { background: %(ui)s; }
-QPushButton#op { color: #fff; font-size: %(big)gpt; font-weight: 700; min-height: 34px; border: none; border-radius: 10px;
-  border-bottom: 3px solid #1d5aa3; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #4b95ec, stop:1 #2a6fc0); }
+QPushButton#op { color: #fff; font-size: %(pt)gpt; font-weight: 700; min-height: 22px; max-width: 60px; border: none;
+  border-radius: 7px; border-bottom: 2px solid #1d5aa3; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #4b95ec, stop:1 #2a6fc0); }
 QPushButton#op:pressed { border-bottom: 1px solid #1d5aa3; margin-top: 2px; }
 #suggestbox { background: %(ui)s; border: 1px solid %(line)s; border-radius: 8px; }
 #suggestbox QPushButton { text-align: left; color: %(ink)s; background: transparent; border: none; border-radius: 6px;

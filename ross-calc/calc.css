@@ -151,11 +151,15 @@ body.dark #floating { color: #A9A59E; }
   color: #fff; cursor: pointer; }
 
 /* 1.7.0: the quick signs × ÷ + − at the bottom, raised, thumb-sized */
-#opbar { flex: none; display: flex; gap: 10px; padding: 10px 10px 6px; justify-content: center; background: var(--ui); }
-#opbar .op { flex: 1 1 0; max-width: 92px; min-width: 0; height: 46px; font: 700 26px/1 "Inter", system-ui, sans-serif;
-  color: #fff; border: 0; border-radius: 12px; cursor: pointer; touch-action: manipulation;
-  background: linear-gradient(#4b95ec, #2a6fc0); box-shadow: 0 3px 0 #1d5aa3, 0 5px 10px rgba(0,0,0,.25); }
-#opbar .op:active, #opbar .op.press { transform: translateY(2px); box-shadow: 0 1px 0 #1d5aa3, 0 2px 4px rgba(0,0,0,.25); }
+/* 1.7.1: 35% smaller (was 46px high, 92px wide at most) */
+#opbar { flex: none; display: flex; gap: 7px; padding: 7px 10px 4px; justify-content: center; background: var(--ui); }
+#opbar .op svg { width: 17px; height: 17px; display: block; margin: auto; stroke: #fff; stroke-width: 3.2;
+  stroke-linecap: round; fill: none; }
+#opbar .op svg circle { fill: #fff; stroke: none; }
+#opbar .op { flex: 1 1 0; max-width: 60px; min-width: 0; height: 30px; padding: 0; font: 700 17px/1 "Inter", system-ui, sans-serif;
+  color: #fff; border: 0; border-radius: 8px; cursor: pointer; touch-action: manipulation;
+  background: linear-gradient(#4b95ec, #2a6fc0); box-shadow: 0 2px 0 #1d5aa3, 0 3px 7px rgba(0,0,0,.22); }
+#opbar .op:active, #opbar .op.press { transform: translateY(1px); box-shadow: 0 1px 0 #1d5aa3, 0 1px 3px rgba(0,0,0,.22); }
 
 /* 1.7.0: rounded corners throughout */
 #bar { padding: 8px 10px 6px; }
@@ -168,7 +172,7 @@ body.dark #floating { color: #A9A59E; }
 #status { border-top: 0; padding: 2px 14px 8px; }
 .menu { border-radius: 12px; }
 dialog { border-radius: 14px; }
-@container calc (max-width: 479px) { #bar { padding: 6px 6px 5px; } #gridwrap { margin: 0 5px; } #opbar { gap: 7px; padding: 8px 6px 5px; } }
+@container calc (max-width: 479px) { #bar { padding: 6px 6px 5px; } #gridwrap { margin: 0 5px; } #opbar { gap: 5px; padding: 6px 6px 4px; } }
 /* inside the tablet app the window itself is rounded too */
 body.in-app { background: transparent !important; }
 body.in-app .app { border-radius: 18px; }
