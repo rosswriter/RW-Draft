@@ -1,14 +1,15 @@
-// Ross Calc (web) 1.7.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview } from "./engine.js?v=1.7.1";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.0";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.0";
 
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.7.1: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.8.0: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -23,6 +24,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const S = {
   sheet: new Sheet(), fmt: new Map(), widths: new Array(COLS).fill(STD_W), heights: new Map(),
   dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null,
+  list: { id: "", name: "My List" },          // 1.8.0: the named list in this window
 };
 const key = (r, c) => r * 100 + c;
 const cells = [];                   // cells[r][c]: the <td>
@@ -126,8 +128,11 @@ const shown = new Set();            // cells that show something (text or format
 
 function renderCell(r, c) {
   const td = cells[r][c];
-  const [text, isNum, err] = S.sheet.shown(r, c);
+  let [text, isNum, err] = S.sheet.shown(r, c);
   const f = S.fmt.get(key(r, c)) || {};
+  if (f.pct && isNum) {                          // 1.8.0: shown as a percentage
+    try { const v = S.sheet.value(r, c); if (typeof v === "number") text = showPercent(v); } catch (e) { /* shown as is */ }
+  }
   if (td.textContent !== text) td.textContent = text;
   td.classList.toggle("num", isNum);
   td.classList.toggle("err", err);
@@ -135,7 +140,7 @@ function renderCell(r, c) {
   for (const k of SHADE_KEYS) td.classList.toggle("sh-" + k, f.bg === k);
   const raw = S.sheet.get(r, c);
   td.title = raw && formulaBody(raw) !== null ? raw : "";
-  if (text || f.b || f.bg) shown.add(key(r, c)); else shown.delete(key(r, c));
+  if (text || f.b || f.bg || f.pct) shown.add(key(r, c)); else shown.delete(key(r, c));
 }
 
 function refresh(extra = []) {
@@ -226,7 +231,8 @@ const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
 function commit(r, c, text) {
   S.point = null;
   hideSuggest();
-  text = commandFormula(S.sheet, r, c, text) || completeBrackets(text);   // addcol -> =SUM(B2:B5); =SUM(B2:B5 -> =SUM(B2:B5)
+  // now/today -> the date as words; addcol -> =SUM(B2:B5); =SUM(B2:B5 -> =SUM(B2:B5)
+  text = commandText(text) || commandFormula(S.sheet, r, c, text) || completeBrackets(text);
   const old = S.sheet.get(r, c);
   if (text === old) { updateBar(); return; }
   S.undo.push([{ k: "raw", r, c, v: old }]);
@@ -258,9 +264,10 @@ function setFormats(changes) {       // [[r, c, {b, bg}]] as one step
     const nf = {};
     if (f.b) nf.b = true;
     if (f.bg) nf.bg = f.bg;
+    if (f.pct) nf.pct = true;
     if (JSON.stringify(old) !== JSON.stringify(nf)) {
       step.push({ k: "fmt", r, c, v: { ...old } });
-      if (nf.b || nf.bg) S.fmt.set(k, nf); else S.fmt.delete(k);
+      if (nf.b || nf.bg || nf.pct) S.fmt.set(k, nf); else S.fmt.delete(k);
     }
   }
   if (!step.length) return;
@@ -279,7 +286,7 @@ function swap(src, dst) {
     else {
       const k = key(s.r, s.c);
       back.push({ ...s, v: { ...(S.fmt.get(k) || {}) } });
-      if (s.v.b || s.v.bg) S.fmt.set(k, { ...s.v }); else S.fmt.delete(k);
+      if (s.v.b || s.v.bg || s.v.pct) S.fmt.set(k, { ...s.v }); else S.fmt.delete(k);
     }
   }
   dst.push(back);
@@ -316,7 +323,7 @@ function startEdit(text = null, mode = "edit") {
   maybeSuggest(editor);
 }
 
-// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.7.1)
+// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.8.0)
 // = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max…): the
 // formulas it can stand for here, each with what it comes to. Tap one; Enter takes the first only for = or a whole
 // word (so a label such as "Maximum" or "Address" is never turned into a sum); ↓ ↑ choose; Esc puts them away.
@@ -403,7 +410,7 @@ function endEdit(save, dr = 0, dc = 0) {
   const { r, c } = S.editing;
   const text = editor.value;
   if (save && (dr || dc) && S.lastPointer === "touch") {
-    // 1.7.1, on a tablet: the next cell is ready to type in, and the keyboard stays up
+    // 1.8.0, on a tablet: the next cell is ready to type in, and the keyboard stays up
     S.editing = null;
     S.point = null;
     clearPointed();
@@ -633,7 +640,7 @@ gridwrap.addEventListener("pointerup", (e) => {
     const [r1, c1, r2, c2] = area();
     const single = r1 === r2 && c1 === c2;
     if (single && S.cur[0] === r && S.cur[1] === c) startEdit(null, "edit");   // a second tap: type in it
-    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.7.1: an empty cell: type at once
+    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.8.0: an empty cell: type at once
     else { select(r, c); gridwrap.focus({ preventScroll: true }); }
     return;
   }
@@ -831,6 +838,10 @@ app.addEventListener("keydown", (e) => {
   else if (ctrl && (k === "l" || k === "L")) { e.preventDefault(); namebox.focus(); }
   else if (e.altKey && (k === "=" || e.code === "Equal")) { e.preventDefault(); autoSum(); }
   else if (k === "F1") { e.preventDefault(); help(); }
+  else if (ctrl && !e.shiftKey && (k === "o" || k === "O")) { e.preventDefault(); listsDialog(); }
+  else if (ctrl && e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveAsList(); }
+  else if (ctrl && !e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveXLSX(); }
+  else if (ctrl && !e.shiftKey && (k === "p" || k === "P")) { e.preventDefault(); printList(); }
 });
 
 // copy, cut and paste (the system's: Ctrl+C / Ctrl+X / Ctrl+V)
@@ -941,7 +952,7 @@ function startFormula() {
   maybeSuggest(formula);
 }
 
-// ------------------------------------------------------------------ the quick signs × ÷ + − (1.7.1)
+// ------------------------------------------------------------------ the quick signs × ÷ + − (1.8.0)
 // Typing: the sign goes in where you are. Not typing: the cell opens with its contents and the sign after them
 // (40 becomes 40+), ready for the next number or a tap on a cell.
 function insertOp(op) {
@@ -1030,14 +1041,7 @@ function saveCSV() {
     lines.push(row.join(","));
   }
   const csv = lines.join("\r\n") + "\r\n";
-  if (window.RossCalcAndroid) { window.RossCalcAndroid.saveFile("Ross Calc.csv", "text/csv", csv); return; }   // the APK
-  const blob = new Blob([csv], { type: "text/csv" });
-  const a = doc().createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "Ross Calc.csv";
-  doc().body.append(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  saveBytes(safeFile(S.list.name) + ".csv", "text/csv", new TextEncoder().encode("\uFEFF" + csv));   // \uFEFF: £ reads right in Excel
 }
 
 // ------------------------------------------------------------------ menus and dialogs
@@ -1078,6 +1082,12 @@ function shadeMenu(x, y, anchor) {
 
 function moreMenu() {
   const items = [
+    { label: "Lists\u2026 (open, new, rename, delete)", key: "Ctrl+O", act: listsDialog },
+    { label: "Save As\u2026 (a copy under a new name)", key: "Ctrl+Shift+S", act: saveAsList },
+    { label: "Open a File\u2026 (XLSX or CSV)", act: openFile },
+    { label: "Save as XLSX (for LibreOffice or Excel)", key: "Ctrl+S", act: saveXLSX },
+    { label: "Print\u2026 (printer or PDF)", key: "Ctrl+P", act: printList },
+    "-",
     { label: "Undo", key: "Ctrl+Z", act: undo },
     { label: "Redo", key: "Ctrl+Y", act: redo },
     "-",
@@ -1093,7 +1103,7 @@ function moreMenu() {
     { label: "Smaller Text", key: "Ctrl+−", act: () => textSize(-1) },
   ];
   if (canFloat()) items.push({ label: floatWin ? "Bring Back from Floating" : "Float (on top of other windows)", act: toggleFloat });
-  items.push("-", { label: "Save as CSV (for LibreOffice or Excel)", act: saveCSV },
+  items.push("-", { label: "Save as CSV", act: saveCSV },
     { label: "How to Use It", key: "F1", act: help });
   showMenu(0, 0, items, $("b-more"));
 }
@@ -1130,6 +1140,19 @@ function ask(title, label, value) {
     setTimeout(() => { inp.focus(); inp.select(); }, 0);
   });
 }
+function askText(title, label, value) {
+  return openDialog((d, done) => {
+    d.innerHTML = `<h2></h2><p><label><span></span><br><input type="text" class="wide" maxlength="60"></label></p><div class="row"><button class="no">Cancel</button><button class="go yes">OK</button></div>`;
+    d.querySelector("h2").textContent = title;
+    d.querySelector("label span").textContent = label;
+    const inp = d.querySelector("input");
+    inp.value = value;
+    d.querySelector(".yes").onclick = () => done(inp.value.trim() || null);
+    d.querySelector(".no").onclick = () => done(null);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); done(inp.value.trim() || null); } });
+    setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  });
+}
 function help() {
   openDialog((d, done) => {
     d.innerHTML = `<h2>How to Use Ross Calc</h2><pre></pre><div class="row"><button class="go">OK</button></div>`;
@@ -1149,6 +1172,10 @@ function help() {
       "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n" +
       "× ÷ + − at the bottom put the sign in (40 becomes 40+; an empty cell starts with =): then type a number, or tap a cell.\n" +
       "x works as × too (4x5, A1xB1); A1+B1 and B2×B3 need no =.\n" +
+      "Shortcut words: now (date and time), today (date); addr, addl, addu (or adda), addb: add every number to the\n" +
+      "   right, left, above, below. % : A1 then B1, tap % for A1 as a percentage of B1; or % a sum, or a number.\n" +
+      "Lists (⋮ ▸ Lists, or tap the list's name at the bottom): New, Open, Save As, Rename, Delete; each saves itself.\n" +
+      "Save as XLSX (Ctrl+S) for LibreOffice or Excel; Open a File reads XLSX or CSV as a new list. Print: Ctrl+P.\n" +
       "Σ (Alt+=): add up the numbers above (or to the left); with several cells chosen, totals go below them.\n" +
       "Choose several cells: drag across them (Shift+click), or on a tablet tap the first and press and hold the last.\n" +
       "Ctrl+D fill down, Ctrl+R fill right (formulas follow: A1 becomes A2).\n" +
@@ -1200,31 +1227,49 @@ $("b-back").addEventListener("click", () => { if (floatWin) floatWin.close(); })
 for (const b of bar.querySelectorAll(".tool")) b.addEventListener("mousedown", (e) => e.preventDefault());
 $("b-fx").addEventListener("click", () => showMenu(0, 0, FUNCTION_LIST.map(([f, tip]) => ({ label: `${f}  –  ${tip}`, act: () => insertFunction(f) })), $("b-fx")));
 $("b-sum").addEventListener("click", autoSum);
+$("b-pct").addEventListener("click", percentButton);
+$("b-list").addEventListener("click", listsDialog);
 $("b-eq").addEventListener("click", startFormula);
 $("b-bold").addEventListener("click", toggleBold);
 $("b-shade").addEventListener("click", () => shadeMenu(0, 0, $("b-shade")));
 $("b-more").addEventListener("click", moreMenu);
 if (canFloat()) { $("b-float").hidden = false; $("b-float").addEventListener("click", toggleFloat); }
 
-// ------------------------------------------------------------------ keeping it (on this device, until cleared)
-let saveTimer = 0;
-function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); }
-function save() {
-  clearTimeout(saveTimer);
-  const data = {
-    version: 1, app: "Ross Calc " + VERSION,
+// ------------------------------------------------------------------ keeping it: named lists (1.8.0)
+// Each list ("Anthropic credit", "Gas & electricity"…) is kept on this device by itself and saves itself as you type;
+// the Lists menu opens, makes, copies (Save As), renames and deletes them. Settings (dark, text size) are for all.
+const LISTS = "ross-calc-lists", SETTINGS = "ross-calc-settings", LISTKEY = (id) => "ross-calc-list:" + id;
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { status.textContent = "Couldn't keep this on the device: " + e.message; return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* fine */ } },
+};
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function readIndex() {
+  const ix = store.get(LISTS);
+  return ix && Array.isArray(ix.lists) ? ix : { current: "", lists: [] };
+}
+function writeIndex(ix) { store.set(LISTS, ix); }
+
+function listData() {
+  return {
+    version: 1, app: "Ross Calc " + VERSION, name: S.list.name,
     cells: Object.fromEntries([...S.sheet.entries()].sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([r, c, t]) => [refName(r, c), t])),
     widths: Object.fromEntries(S.widths.map((w, c) => [colName(c), w]).filter(([, w]) => w !== STD_W)),
     heights: Object.fromEntries([...S.heights].sort((a, b) => a[0] - b[0]).map(([r, h]) => [String(r + 1), h])),
     format: Object.fromEntries([...S.fmt].sort((a, b) => a[0] - b[0]).map(([k, f]) => [refName(Math.floor(k / 100), k % 100), f])),
-    dark: S.dark, text_size: S.pt, current: refName(...S.cur),
+    current: refName(...S.cur),
   };
-  try { localStorage.setItem(STORE, JSON.stringify(data)); }
-  catch (e) { status.textContent = "Couldn't keep the cells on this device: " + e.message; }
 }
-function load() {
-  let data = null;
-  try { data = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { data = null; }
+function applyListData(data) {
+  S.sheet = new Sheet();
+  S.fmt = new Map();
+  S.widths = new Array(COLS).fill(STD_W);
+  S.heights = new Map();
+  S.undo = [];
+  S.redo = [];
+  S.cur = [0, 0];
+  S.anchor = [0, 0];
   if (!data) return;
   for (const [name, text] of Object.entries(data.cells || {})) {
     const p = parseRef(name);
@@ -1240,18 +1285,332 @@ function load() {
   }
   for (const [name, f] of Object.entries(data.format || {})) {
     const p = parseRef(name);
-    if (!p || typeof f !== "object") continue;
+    if (!p || typeof f !== "object" || !f) continue;
     const nf = {};
     if (f.b === true) nf.b = true;
     if (SHADE_KEYS.includes(f.bg)) nf.bg = f.bg;
-    if (nf.b || nf.bg) S.fmt.set(key(p[0], p[1]), nf);
+    if (f.pct === true) nf.pct = true;
+    if (nf.b || nf.bg || nf.pct) S.fmt.set(key(p[0], p[1]), nf);
   }
-  S.dark = !!data.dark;
-  if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
-  if (data.app === "Ross Calc 1.7.1" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
   const cur = parseRef(data.current || "A1");
   if (cur) { S.cur = cur; S.anchor = cur; }
 }
+
+let saveTimer = 0;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); }
+function save() {
+  clearTimeout(saveTimer);
+  store.set(SETTINGS, { dark: S.dark, text_size: S.pt });
+  if (!S.list.id) return;
+  if (!store.set(LISTKEY(S.list.id), listData())) return;
+  const ix = readIndex();
+  const e = ix.lists.find((l) => l.id === S.list.id);
+  if (e) { e.name = S.list.name; e.updated = Date.now(); }
+  else ix.lists.push({ id: S.list.id, name: S.list.name, updated: Date.now() });
+  ix.current = S.list.id;
+  writeIndex(ix);
+}
+
+function load() {
+  const set = store.get(SETTINGS);
+  const old = store.get(STORE);                     // before 1.8.0: one sheet
+  const st = set || old || {};
+  S.dark = !!st.dark;
+  if (Number.isFinite(st.text_size)) S.pt = Math.max(11, Math.min(26, st.text_size));
+  let ix = readIndex();
+  if (!ix.lists.length) {                           // the first time: the sheet so far becomes "My List"
+    const id = newId();
+    ix = { current: id, lists: [{ id, name: "My List", updated: Date.now() }] };
+    if (old) store.set(LISTKEY(id), { ...old, name: "My List" });
+    writeIndex(ix);
+  }
+  const want = new URLSearchParams(location.search).get("list");
+  const e = ix.lists.find((l) => l.id === want) || ix.lists.find((l) => l.id === ix.current) || ix.lists[0];
+  S.list = { id: e.id, name: e.name };
+  applyListData(store.get(LISTKEY(e.id)));
+  showListName();
+}
+
+function showListName() {
+  const chip = $("b-list");
+  if (chip) chip.querySelector("span").textContent = S.list.name;
+  document.title = S.list.name + " – Ross Calc";
+}
+function uniqueName(name) {
+  const names = new Set(readIndex().lists.map((l) => l.name.toLowerCase()));
+  if (!names.has(name.toLowerCase())) return name;
+  for (let n = 2; ; n++) if (!names.has(`${name} (${n})`.toLowerCase())) return `${name} (${n})`;
+}
+function showList() {
+  applySizes();
+  refresh();
+  paintSelection();
+  showListName();
+  requestAnimationFrame(() => ensureVisible(...S.cur));
+}
+function openList(id) {
+  if (S.editing) endEdit(true);
+  save();
+  const e = readIndex().lists.find((l) => l.id === id);
+  if (!e) return;
+  clearShown();
+  S.list = { id: e.id, name: e.name };
+  applyListData(store.get(LISTKEY(e.id)));
+  showList();
+  save();
+  status.textContent = "Opened “" + e.name + "”";
+}
+function clearShown() {                             // empties the grid of the old list's cells before another is shown
+  for (const k of [...shown]) {
+    const td = cells[Math.floor(k / 100)][k % 100];
+    td.textContent = "";
+    td.className = "";
+    td.title = "";
+  }
+  shown.clear();
+}
+function newList(name, data = null) {
+  if (S.editing) endEdit(true);
+  save();
+  clearShown();
+  S.list = { id: newId(), name: uniqueName(name) };
+  applyListData(data);
+  showList();
+  save();
+}
+async function saveAsList() {
+  const name = await askText("Save As", "A name for the copy of this list:", uniqueName(S.list.name + " copy"));
+  if (!name) return;
+  const data = listData();
+  newList(name.trim(), data);
+  status.textContent = "Saved a copy as “" + S.list.name + "”";
+}
+async function renameList(id) {
+  const ix = readIndex(), e = ix.lists.find((l) => l.id === id);
+  if (!e) return;
+  const name = await askText("Rename", "A new name for this list:", e.name);
+  if (!name || !name.trim() || name.trim() === e.name) return;
+  e.name = uniqueName(name.trim());
+  writeIndex(ix);
+  const d = store.get(LISTKEY(id));
+  if (d) { d.name = e.name; store.set(LISTKEY(id), d); }
+  if (id === S.list.id) { S.list.name = e.name; showListName(); }
+}
+async function deleteList(id) {
+  const ix = readIndex(), e = ix.lists.find((l) => l.id === id);
+  if (!e) return false;
+  const yes = await confirmBox("Delete List", `Delete “${e.name}”?`,
+    "It can't be brought back. (Save as XLSX first if you'd like to keep a copy.)", "Delete");
+  if (!yes) return false;
+  ix.lists = ix.lists.filter((l) => l.id !== id);
+  store.del(LISTKEY(id));
+  if (!ix.lists.length) {
+    writeIndex(ix);
+    S.list = { id: "", name: "" };
+    newList("My List");
+    return true;
+  }
+  writeIndex(ix);
+  if (id === S.list.id) { S.list = { id: "", name: "" }; openList(ix.lists[0].id); }
+  return true;
+}
+
+// the Lists menu: tap a list to open it
+function listsDialog() {
+  if (S.editing) endEdit(true);
+  save();
+  openDialog((d, done) => {
+    const draw = () => {
+      d.innerHTML = `<h2>Lists</h2><div class="lists"></div>
+        <div class="row left"><button class="new">New List</button><button class="saveas">Save As…</button></div>
+        <div class="row left"><button class="open">Open a File…</button><button class="xlsx">Save as XLSX</button><button class="csv">Save as CSV</button></div>
+        <div class="row"><button class="go close">Close</button></div>`;
+      const box = d.querySelector(".lists");
+      const ix = readIndex();
+      for (const l of [...ix.lists].sort((a, b) => a.name.localeCompare(b.name))) {
+        const row = document.createElement("div");
+        row.className = "lrow" + (l.id === S.list.id ? " cur" : "");
+        const name = document.createElement("button");
+        name.className = "lname";
+        name.textContent = l.name;
+        const when = document.createElement("small");
+        when.textContent = l.id === S.list.id ? "open now" : l.updated ? new Date(l.updated).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+        name.append(when);
+        name.onclick = () => { done(true); if (l.id !== S.list.id) openList(l.id); };
+        const ren = document.createElement("button");
+        ren.className = "lbtn"; ren.title = "Rename"; ren.textContent = "✎";
+        ren.onclick = async () => { d.close(); await renameList(l.id); listsDialog(); };
+        const del = document.createElement("button");
+        del.className = "lbtn"; del.title = "Delete"; del.textContent = "✕";
+        del.onclick = async () => { d.close(); await deleteList(l.id); listsDialog(); };
+        row.append(name, ren, del);
+        box.append(row);
+      }
+      d.querySelector(".new").onclick = async () => {
+        d.close();
+        const nm = await askText("New List", "A name for the new list:", uniqueName("List " + (readIndex().lists.length + 1)));
+        if (nm && nm.trim()) newList(nm.trim());
+      };
+      d.querySelector(".saveas").onclick = () => { d.close(); saveAsList(); };
+      d.querySelector(".open").onclick = () => { done(true); openFile(); };
+      d.querySelector(".xlsx").onclick = () => { done(true); saveXLSX(); };
+      d.querySelector(".csv").onclick = () => { done(true); saveCSV(); };
+      d.querySelector(".close").onclick = () => done(true);
+    };
+    draw();
+  });
+}
+
+// ------------------------------------------------------------------ files: XLSX and CSV (1.8.0)
+const safeFile = (name) => (name || "Ross Calc").replace(/[\\/:*?"<>|]+/g, " ").trim() || "Ross Calc";
+function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); }
+async function saveBytes(name, mime, bytes) {
+  if (window.RossCalcAndroid) {                      // the tablet app asks where to save
+    if (window.RossCalcAndroid.saveFileBase64) window.RossCalcAndroid.saveFileBase64(name, mime, b64(bytes));
+    else window.RossCalcAndroid.saveFile(name, mime, new TextDecoder().decode(bytes));
+    return;
+  }
+  const w = doc().defaultView;
+  if (w.showSaveFilePicker) {                        // Chrome or Edge on a computer: the usual Save dialog
+    try {
+      const ext = name.slice(name.lastIndexOf("."));
+      const h = await w.showSaveFilePicker({ suggestedName: name, types: [{ description: ext === ".csv" ? "CSV" : "Spreadsheet", accept: { [mime]: [ext] } }] });
+      const f = await h.createWritable();
+      await f.write(bytes);
+      await f.close();
+      status.textContent = "Saved " + h.name;
+      return;
+    } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = doc().createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  a.download = name;
+  doc().body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+async function saveXLSX() {
+  if (S.editing) endEdit(true);
+  const bytes = await writeXLSX({ name: S.list.name, sheet: S.sheet, fmt: S.fmt, widths: S.widths, heights: S.heights, stdWidth: STD_W });
+  await saveBytes(safeFile(S.list.name) + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
+}
+function openFile() {
+  const inp = doc().createElement("input");
+  inp.type = "file";
+  inp.accept = ".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain";
+  inp.style.display = "none";
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    inp.remove();
+    if (f) await openBytes(f.name, new Uint8Array(await f.arrayBuffer()));
+  };
+  doc().body.append(inp);
+  inp.click();
+}
+// a file's contents (from the file picker, or the tablet app) -> a new list named after the file
+async function openBytes(fileName, bytes) {
+  try {
+    const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+    const got = isZip ? await readXLSX(bytes) : readCSV(new TextDecoder().decode(bytes));
+    const data = { cells: {}, widths: {}, heights: {}, format: {} };
+    for (const [r, c, raw] of got.cells) data.cells[refName(r, c)] = raw;
+    for (const [r, c, f] of got.fmt) data.format[refName(r, c)] = JSON.parse(JSON.stringify(f));
+    for (const [c, w] of Object.entries(got.widths)) data.widths[colName(+c)] = w;
+    for (const [r, h] of Object.entries(got.heights)) data.heights[String(+r + 1)] = h;
+    const name = fileName.replace(/\.(xlsx|csv|txt)$/i, "").trim() || got.name || "Opened";
+    newList(name, data);
+    status.textContent = `Opened “${fileName}” as the list “${S.list.name}”` +
+      (got.skipped ? ` (${got.skipped} cell${got.skipped === 1 ? "" : "s"} beyond Z or row ${ROWS} left out)` : "");
+  } catch (e) {
+    confirmBox("Couldn't Open the File", fileName, String(e.message || e), "OK");
+  }
+}
+window.RossCalcOpenFile = (name, base64) => {         // the tablet app hands a chosen file here
+  const bin = atob(base64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return openBytes(name, bytes);
+};
+
+// ------------------------------------------------------------------ the % button (1.8.0)
+// Typing a sum: it goes in, shown as a percentage. Two cells chosen (A1 then B1): the next empty cell gets the first
+// as a percentage of the second. One cell (or more): switches between 0.25 and 25%.
+function percentButton() {
+  const line = S.editing ? editor : (doc().activeElement === formula && formulaEdited() ? formula : null);
+  if (line) {
+    const [r, c] = S.editing ? [S.editing.r, S.editing.c] : S.cur;
+    if (!line.value.trim()) return;
+    if (S.editing) endEdit(true); else { commit(r, c, formula.value); formula.blur(); gridwrap.focus({ preventScroll: true }); }
+    setFormats([[r, c, { ...(S.fmt.get(key(r, c)) || {}), pct: true }]]);
+    return;
+  }
+  const [r1, c1, r2, c2] = area();
+  const across = r1 === r2 && c2 === c1 + 1, down = c1 === c2 && r2 === r1 + 1;
+  if (across || down) {
+    const top = refName(...S.anchor), bottom = refName(...S.cur);
+    let r = across ? r1 : r2 + 1, c = across ? c2 + 1 : c1;
+    while (r < ROWS && c < COLS && S.sheet.get(r, c)) { if (across) c++; else r++; }
+    if (r >= ROWS || c >= COLS) return;
+    const step = [{ k: "raw", r, c, v: S.sheet.get(r, c) }, { k: "fmt", r, c, v: { ...(S.fmt.get(key(r, c)) || {}) } }];
+    S.sheet.set(r, c, `=${top}/${bottom}`);
+    S.fmt.set(key(r, c), { ...(S.fmt.get(key(r, c)) || {}), pct: true });
+    S.undo.push(step);
+    S.redo = [];
+    refresh([[r, c]]);
+    select(r, c);
+    saveSoon();
+    status.textContent = `${top} as a percentage of ${bottom}`;
+    return;
+  }
+  const ch = chosenCells();
+  const make = !ch.every(([r, c]) => (S.fmt.get(key(r, c)) || {}).pct);
+  setFormats(ch.map(([r, c]) => [r, c, { ...(S.fmt.get(key(r, c)) || {}), pct: make }]));
+}
+
+// ------------------------------------------------------------------ printing at 14 point (1.8.0)
+function printHTML() {
+  let maxR = -1, maxC = -1;
+  for (const k of new Set([...S.sheet.raw.keys(), ...S.fmt.keys()])) { maxR = Math.max(maxR, Math.floor(k / 100)); maxC = Math.max(maxC, k % 100); }
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const rows = [];
+  for (let r = 0; r <= maxR; r++) {
+    const tds = [];
+    for (let c = 0; c <= maxC; c++) {
+      const td = cells[r][c], f = S.fmt.get(key(r, c)) || {};
+      const st = [];
+      if (f.b) st.push("font-weight:bold");
+      if (f.bg) st.push("background:#" + SHADE_RGB[f.bg]);
+      if (td.classList.contains("num") || td.classList.contains("err")) st.push("text-align:right");
+      if (td.classList.contains("err")) st.push("color:#C0392B");
+      tds.push(`<td${st.length ? ` style="${st.join(";")}"` : ""}>${esc(td.textContent)}</td>`);
+    }
+    rows.push(`<tr>${tds.join("")}</tr>`);
+  }
+  const cols = S.widths.slice(0, maxC + 1).map((w) => `<col style="width:${Math.round(w * 1.25)}px">`).join("");
+  const when = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(S.list.name)}</title><style>
+@page { margin: 14mm; }
+body { font-family: Inter, "Helvetica Neue", Arial, sans-serif; font-size: 14pt; color: #000; margin: 0;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1 { font-size: 16pt; margin: 0 0 2pt; } .when { font-size: 10pt; color: #555; margin: 0 0 10pt; }
+table { border-collapse: collapse; table-layout: fixed; }
+td { border: 1px solid #999; padding: 3pt 5pt; height: 1.25em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style></head><body><h1>${esc(S.list.name)}</h1><div class="when">Ross Calc · ${esc(when)}</div>
+${maxR < 0 ? "<p>(This list is empty.)</p>" : `<table><colgroup>${cols}</colgroup>${rows.join("")}</table>`}</body></html>`;
+}
+function printList() {
+  if (S.editing) endEdit(true);
+  const html = printHTML();
+  if (window.RossCalcAndroid && window.RossCalcAndroid.print) { window.RossCalcAndroid.print(html, S.list.name); return; }
+  const fr = doc().createElement("iframe");
+  fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  fr.srcdoc = html;
+  fr.onload = () => {
+    try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { status.textContent = "Couldn't print: " + e.message; }
+    setTimeout(() => fr.remove(), 60000);
+  };
+  doc().body.append(fr);
+}
+
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
 window.addEventListener("pagehide", save);
 
@@ -1291,7 +1650,8 @@ refresh();
 paintSelection();
 requestAnimationFrame(() => { ensureVisible(...S.cur); gridwrap.focus({ preventScroll: true }); });
 window.RossCalc = { S, select, commit, startEdit, endEdit, autoSum, toggleBold, setShade, toggleDark, fillDown, undo, redo,
-  clearSelected, textSize, fit, standard, pasteText, save, area };
+  clearSelected, textSize, fit, standard, pasteText, save, area, percentButton, listsDialog, newList, openList, saveAsList,
+  renameList, deleteList, saveXLSX, openBytes, printHTML, printList, readIndex };
 
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.RossCalcAndroid)
   navigator.serviceWorker.register("sw.js").catch(() => { /* works without the offline copy too */ });

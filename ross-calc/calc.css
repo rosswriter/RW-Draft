@@ -55,7 +55,7 @@ body.dark { background: #26272B; }
   #bar { flex-wrap: wrap; gap: 2px; padding: 5px 4px; }
   .namebox { flex: 1 1 54px; max-width: 112px; }
   .rowbreak { display: block; flex-basis: 100%; height: 3px; order: 5; }
-  #b-bold, #b-shade { order: 6; }
+  #b-pct, #b-bold, #b-shade { order: 6; }
   #formula { order: 7; flex: 1 1 0; }
   #b-float, #b-more { order: 3; }
   .bar-gap { flex: 1 1 0; order: 2; }
@@ -176,3 +176,18 @@ dialog { border-radius: 14px; }
 /* inside the tablet app the window itself is rounded too */
 body.in-app { background: transparent !important; }
 body.in-app .app { border-radius: 18px; }
+
+/* 1.8.0: the list's name at the bottom left (tap: the Lists menu), and the Lists menu */
+#opbar .listchip { flex: 0 1 auto; min-width: 0; max-width: 42%; margin-right: auto; height: 30px; padding: 0 10px;
+  font: 600 13px/1 "Inter", system-ui, sans-serif; color: var(--ink); background: var(--cell); border: 1px solid var(--field);
+  border-radius: 15px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: manipulation; }
+#opbar .listchip span { overflow: hidden; text-overflow: ellipsis; }
+#opbar:has(.listchip) { justify-content: flex-start; }
+dialog .lists { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; margin: 0 0 6px; min-width: min(360px, 80vw); }
+dialog .lrow { display: flex; gap: 4px; align-items: stretch; }
+dialog .lrow .lname { flex: 1; text-align: left; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+dialog .lrow .lname small { opacity: .6; font-size: .8em; white-space: nowrap; }
+dialog .lrow.cur .lname { border-color: var(--blue); background: var(--sel); font-weight: 600; }
+dialog .lrow .lbtn { padding: 6px 10px; }
+dialog .row.left { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; }
+dialog input.wide { width: min(320px, 70vw); }

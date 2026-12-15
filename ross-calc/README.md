@@ -15,6 +15,14 @@ What it does:
 - × ÷ + − buttons at the bottom: the sign goes in where you're typing, or the cell opens with the sign after
   it (40 becomes 40+; an empty cell starts with =), ready for a number or a tap on a cell. x works as × (4x5, A1xB1).
 - On the tablet: one tap on an empty cell opens the keyboard, and after Enter the next cell is ready to type in.
+- Named lists ("Anthropic credit", "Gas & electricity"…): the Lists menu (tap the list's name at the bottom, or
+  Ctrl+O) opens, makes, copies (Save As), renames and deletes them; each saves itself as you type.
+- Files: Save as XLSX (Ctrl+S) keeps formulas, bold, shading, percentages, £ amounts and column widths, and opens in
+  LibreOffice, Excel and Google Sheets; Open a File reads XLSX or CSV as a new list; Save as CSV for anything else.
+- Shortcut words: `now` (date and time, e.g. Nov 5, 14.30), `today` (Nov 5); `addr`, `addl`, `addu` (or `adda`),
+  `addb`: add every number to the right, left, above, below.
+- % on the top bar: choose A1 then B1 and tap % for A1 as a percentage of B1; or tap % while typing a sum, or on a number.
+- Print (Ctrl+P), at 14 point, to a printer or as a PDF.
 - Σ adds up the numbers above (or to the left), or puts totals under the chosen cells.
 - = in an empty cell under a column of numbers offers `=SUM(B2:B5)` of them, under the cell: tap it or press Enter.
 - A bracket left open is closed when you finish: `=SUM(B2:B5` becomes `=SUM(B2:B5)`.
@@ -34,7 +42,7 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
 ## The desktop package
 
     sh ross-calc/desktop/build-deb.sh OUT-DIR
-    sudo apt install ./OUT-DIR/ross-calc_1.7.1_all.deb
+    sudo apt install ./OUT-DIR/ross-calc_1.8.0_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
 

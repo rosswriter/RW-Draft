@@ -372,7 +372,32 @@ export const COMMANDS = [
   { name: "minrow", fn: "MIN", dir: "row", desc: "smallest in the row to the left", words: say(["min"], ROWS_W) },
   { name: "countcol", fn: "COUNT", dir: "col", desc: "how many numbers in the column above", words: say(["count"], COLS_W) },
   { name: "countrow", fn: "COUNT", dir: "row", desc: "how many numbers in the row to the left", words: say(["count"], ROWS_W) },
+  // 1.8.0: every number above, below, to the left or to the right
+  { name: "addu", fn: "SUM", dir: "up", desc: "add up every number above", words: ["addu", "adda", ...say(["add", "sum", "total"], ["above", "up"])] },
+  { name: "addb", fn: "SUM", dir: "down", desc: "add up every number below", words: ["addb", ...say(["add", "sum", "total"], ["below", "down"])] },
+  { name: "addl", fn: "SUM", dir: "left", desc: "add up every number to the left", words: ["addl", ...say(["add", "sum", "total"], ["left"])] },
+  { name: "addr", fn: "SUM", dir: "right", desc: "add up every number to the right", words: ["addr", ...say(["add", "sum", "total"], ["right"])] },
 ];
+
+// 1.8.0: now and today put in the date (and time) as it is when typed, as words that don't change later
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const DATE_WORDS = [
+  { name: "today", desc: "today's date", words: ["today"] },          // not "date": that's a heading
+  { name: "now", desc: "the date and time now", words: ["now"] },
+];
+export function dateText(kind, d) {
+  const day = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  if (kind === "today") return day;
+  return `${day}, ${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
+}
+// the words a typed now/today stands for, or null
+export function commandText(text, d = new Date()) {
+  const t = cmdText(text);
+  const k = DATE_WORDS.find((w) => w.words.includes(t));
+  return k ? dateText(k.name, d) : null;
+}
+// 1.8.0: a fraction shown as a percentage: 0.25 -> 25%
+export const showPercent = (v) => showNumber(Math.round(v * 100 * 100) / 100) + "%";   // to 2 decimals: 33.33%
 
 const cmdText = (text) => String(text).trim().replace(/^=\s*/, "").toLowerCase().replace(/\s+/g, " ");
 
@@ -397,18 +422,29 @@ function isTotal(sheet, r, c, dir) {
     return a && (dir === "col" ? a[1] === c && a[3] === c : a[0] === r && a[2] === r);
   });
 }
+// 1.8.0: four ways: "up" (also "col"), "down", "left" (also "row"), "right"; counted from the far end towards the cell,
+// so a total already there starts the count again (the numbers between it and this cell are the ones taken)
+const WAYS = { col: "up", row: "left" };
 export function scan(sheet, r, c, dir) {
-  let first = -1, count = 0, end = dir === "col" ? r : c, before = null;
-  const n = end;
-  for (let i = 0; i < n; i++) {
-    const [rr, cc] = dir === "col" ? [i, c] : [r, i];
-    if (isTotal(sheet, rr, cc, dir)) { if (count) before = { first, count, end: i }; first = -1; count = 0; continue; }
-    if (isNumberAt(sheet, rr, cc)) { if (first < 0) first = i; count++; }
+  const way = WAYS[dir] || dir;
+  const vertical = way === "up" || way === "down";
+  const toward = way === "up" || way === "left" ? 1 : -1;        // the step from the far end towards the cell
+  const here = vertical ? r : c, size = vertical ? ROWS : COLS;
+  const near = here - toward;                                       // the cell next to this one, on that side
+  let i = toward > 0 ? 0 : size - 1;
+  let far = -1, count = 0, before = null;
+  const td = vertical ? "col" : "row";
+  for (; toward > 0 ? i < here : i > here; i += toward) {
+    const [rr, cc] = vertical ? [i, c] : [r, i];
+    if (isTotal(sheet, rr, cc, td)) { if (count) before = { far, count, end: i - toward }; far = -1; count = 0; continue; }
+    if (isNumberAt(sheet, rr, cc)) { if (far < 0) far = i; count++; }
   }
+  let end = near;
   // nothing new since the last total: the numbers before it (countcol under a total counts them)
-  if (first < 0 && before) ({ first, count, end } = before);
-  if (first < 0) return null;
-  return { range: dir === "col" ? `${refName(first, c)}:${refName(end - 1, c)}` : `${refName(r, first)}:${refName(r, end - 1)}`, count };
+  if (far < 0 && before) ({ far, count, end } = before);
+  if (far < 0) return null;
+  const a = Math.min(far, end), b = Math.max(far, end);
+  return { range: vertical ? `${refName(a, c)}:${refName(b, c)}` : `${refName(r, a)}:${refName(r, b)}`, count };
 }
 export function commandRange(sheet, r, c, dir) {
   const s = scan(sheet, r, c, dir);
@@ -425,7 +461,7 @@ export function commandFormula(sheet, r, c, text) {
 }
 
 // words that start with what is typed (three letters on), each with its formula here: [{name, desc, formula, exact}]
-export function commandSuggestions(sheet, r, c, text) {
+export function commandSuggestions(sheet, r, c, text, d = new Date()) {
   const t = cmdText(text);
   if (t.length < 3 || !/^[a-z ]+$/.test(t)) return [];
   const out = [];
@@ -435,6 +471,10 @@ export function commandSuggestions(sheet, r, c, text) {
     const found = scan(sheet, r, c, k.dir);
     if (!found) continue;
     out.push({ name: k.name, desc: k.desc, formula: `=${k.fn}(${found.range})`, count: found.count, exact: k.words.includes(t) });
+  }
+  for (const k of DATE_WORDS) {
+    if (!k.words.some((w) => w.startsWith(t))) continue;
+    out.push({ name: k.name, desc: k.desc, formula: dateText(k.name, d), exact: k.words.includes(t), words: true });
   }
   out.sort((a, b) => (b.exact - a.exact));
   return out.slice(0, 6);

@@ -18,11 +18,14 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.7.1"
+VERSION = "1.8.0"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
-DATA_FILE = os.path.join(DATA_DIR, "sheet.json")
+DATA_FILE = os.path.join(DATA_DIR, "sheet.json")            # settings (and, before 1.8.0, the one sheet)
+LISTS_FILE = os.path.join(DATA_DIR, "lists.json")           # 1.8.0: the named lists
+LIST_DIR = os.path.join(DATA_DIR, "lists")
+STD_W = 96
 
 # 1.3.0: light and dark looks
 LOOKS = {
@@ -521,7 +524,39 @@ COMMANDS = [
     dict(name="minrow", fn="MIN", dir="row", desc="smallest in the row to the left", words=_say(["min"], ROWS_W)),
     dict(name="countcol", fn="COUNT", dir="col", desc="how many numbers in the column above", words=_say(["count"], COLS_W)),
     dict(name="countrow", fn="COUNT", dir="row", desc="how many numbers in the row to the left", words=_say(["count"], ROWS_W)),
+    # 1.8.0: every number above, below, to the left or to the right
+    dict(name="addu", fn="SUM", dir="up", desc="add up every number above", words=["addu", "adda"] + _say(["add", "sum", "total"], ["above", "up"])),
+    dict(name="addb", fn="SUM", dir="down", desc="add up every number below", words=["addb"] + _say(["add", "sum", "total"], ["below", "down"])),
+    dict(name="addl", fn="SUM", dir="left", desc="add up every number to the left", words=["addl"] + _say(["add", "sum", "total"], ["left"])),
+    dict(name="addr", fn="SUM", dir="right", desc="add up every number to the right", words=["addr"] + _say(["add", "sum", "total"], ["right"])),
 ]
+
+# 1.8.0: now and today put in the date (and time) as it is when typed, as words that don't change later
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+DATE_WORDS = [
+    dict(name="today", desc="today's date", words=["today"]),          # not "date": that's a heading
+    dict(name="now", desc="the date and time now", words=["now"]),
+]
+
+
+def date_text(kind, d):
+    day = "%s %d" % (MONTHS[d.month - 1], d.day)
+    return day if kind == "today" else "%s, %02d.%02d" % (day, d.hour, d.minute)
+
+
+def command_text(text, d=None):
+    """The words a typed now/today stands for, or None."""
+    import datetime
+    t = _cmd_text(text)
+    for k in DATE_WORDS:
+        if t in k["words"]:
+            return date_text(k["name"], d or datetime.datetime.now())
+    return None
+
+
+def show_percent(v):
+    """1.8.0: a fraction shown as a percentage: 0.25 -> 25%"""
+    return show_number(math.floor(v * 100 * 100 + 0.5) / 100) + "%"     # to 2 decimals: 33.33%
 
 
 def _cmd_text(text):
@@ -559,29 +594,37 @@ def _is_total(sheet, r, c, direction):
 
 
 def scan(sheet, r, c, direction):
-    """1.6.1: every number above in the column ("col"), or to the left in the row ("row"), however many empty cells
-    or headings lie between: (range, count) from the first number to the cell before this one, or None."""
-    first, count = -1, 0
-    end = r if direction == "col" else c
-    before = None
-    for i in range(end):
-        rr, cc = (i, c) if direction == "col" else (r, i)
-        if _is_total(sheet, rr, cc, direction):
+    """Every number above ("up", also "col"), below ("down"), to the left ("left", also "row") or to the right
+    ("right"), however many empty cells or headings lie between: (range, count), or None. Counted from the far end
+    towards the cell, so a total already there starts the count again; with nothing new since it, the block before."""
+    way = {"col": "up", "row": "left"}.get(direction, direction)
+    vertical = way in ("up", "down")
+    toward = 1 if way in ("up", "left") else -1
+    here, size = (r, ROWS) if vertical else (c, COLS)
+    near = here - toward
+    far, count, before = -1, 0, None
+    td = "col" if vertical else "row"
+    i = 0 if toward > 0 else size - 1
+    while (i < here) if toward > 0 else (i > here):
+        rr, cc = (i, c) if vertical else (r, i)
+        if _is_total(sheet, rr, cc, td):
             if count:
-                before = (first, count, i)
-            first, count = -1, 0
-            continue
-        if _is_number_at(sheet, rr, cc):
-            if first < 0:
-                first = i
+                before = (far, count, i - toward)
+            far, count = -1, 0
+        elif _is_number_at(sheet, rr, cc):
+            if far < 0:
+                far = i
             count += 1
-    if first < 0 and before:        # nothing new since the last total: the numbers before it
-        first, count, end = before
-    if first < 0:
+        i += toward
+    end = near
+    if far < 0 and before:
+        far, count, end = before
+    if far < 0:
         return None
-    if direction == "col":
-        return "%s:%s" % (ref_name(first, c), ref_name(end - 1, c)), count
-    return "%s:%s" % (ref_name(r, first), ref_name(r, end - 1)), count
+    a, b = min(far, end), max(far, end)
+    if vertical:
+        return "%s:%s" % (ref_name(a, c), ref_name(b, c)), count
+    return "%s:%s" % (ref_name(r, a), ref_name(r, b)), count
 
 
 def command_range(sheet, r, c, direction):
@@ -599,7 +642,7 @@ def command_formula(sheet, r, c, text):
     return None
 
 
-def command_suggestions(sheet, r, c, text):
+def command_suggestions(sheet, r, c, text, d=None):
     """Words that start with what is typed (three letters on), each with its formula here."""
     t = _cmd_text(text)
     if len(t) < 3 or not re.fullmatch(r"[a-z ]+", t):
@@ -613,6 +656,11 @@ def command_suggestions(sheet, r, c, text):
             continue
         out.append(dict(name=k["name"], desc=k["desc"], formula="=%s(%s)" % (k["fn"], found[0]), count=found[1],
                         exact=t in k["words"]))
+    import datetime
+    for k in DATE_WORDS:
+        if any(w.startswith(t) for w in k["words"]):
+            out.append(dict(name=k["name"], desc=k["desc"], formula=date_text(k["name"], d or datetime.datetime.now()),
+                            exact=t in k["words"], words=True))
     out.sort(key=lambda x: not x["exact"])
     return out[:6]
 
@@ -631,6 +679,308 @@ def preview(sheet, formula):
     if isinstance(v, (int, float)):
         return show_number(v)
     return "" if v is None else str(v)
+
+
+# ------------------------------------------------------------------ XLSX and CSV files (1.8.0)
+# Today's Excel format, which LibreOffice, Excel and Google Sheets open: formulas, bold, shading, percentages,
+# £/$/€ amounts, column widths and row heights go across and come back. The same as xlsx.js in the web app.
+SHADE_RGB = dict(yellow="FFF2A8", green="D4EDC9", blue="D6E6FA", pink="F9D5DF", orange="FDDDB8", grey="E4E4E4")
+EXCEL_ERRORS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!")
+CURRENCY = {"£": '"£"#,##0.00', "$": '"$"#,##0.00', "€": '"€"#,##0.00'}
+
+
+def _xesc(t):
+    t = str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", t)
+
+
+def write_xlsx(path, name, sheet, fmt, widths, heights, std_width):
+    """sheet: a Sheet; fmt: {(r, c): {b, bg, pct}}; widths: [px]; heights: {r: px}."""
+    import zipfile
+    keys = set(sheet.raw) | set(fmt)
+    by_row = {}
+    for (r, c) in keys:
+        by_row.setdefault(r, []).append(c)
+    styles, style_key = [dict(b=False, bg=None, num=0)], {(False, None, 0): 0}
+    num_fmts, fills, fill_of = {}, ["none", "gray125"], {}
+
+    def num_id(code):
+        if code == "0%":
+            return 9
+        if code == "0.00%":
+            return 10
+        if code not in num_fmts:
+            num_fmts[code] = 164 + len(num_fmts)
+        return num_fmts[code]
+
+    def style_for(b, bg, num):
+        k = (bool(b), bg or None, num)
+        if k not in style_key:
+            style_key[k] = len(styles)
+            styles.append(dict(b=bool(b), bg=bg or None, num=num))
+        if bg and bg not in fill_of:
+            fill_of[bg] = len(fills)
+            fills.append(bg)
+        return style_key[k]
+
+    rows_xml = []
+    for r in sorted(by_row):
+        cells_xml = []
+        for c in sorted(by_row[r]):
+            raw, f = sheet.raw.get((r, c), ""), fmt.get((r, c), {})
+            value, err = None, None
+            if raw:
+                try:
+                    value = sheet.value(r, c)
+                except CalcError as e:
+                    err = e.code
+            body = formula_body(raw) if raw else None
+            n = as_number(raw) if raw and body is None else None
+            num = 0
+            if f.get("pct") or (n is not None and raw.strip().endswith("%")):
+                v = n if n is not None else value
+                whole = isinstance(v, (int, float)) and abs(v * 100 - round(v * 100)) < 1e-9
+                num = num_id("0%" if whole else "0.00%")
+            elif n is not None:
+                m = re.search("[£$€]", raw)
+                if m:
+                    num = num_id(CURRENCY[m.group(0)])
+            st = style_for(f.get("b"), f.get("bg"), num)
+            sa = ' s="%d"' % st if st else ""
+            ref = ref_name(r, c)
+            if not raw:
+                cells_xml.append('<c r="%s"%s/>' % (ref, sa))
+            elif body is not None:
+                fx = "<f>%s</f>" % _xesc(body.replace(";", ",").lstrip())
+                if err:
+                    cells_xml.append('<c r="%s"%s t="e">%s<v>%s</v></c>' % (ref, sa, fx, _xesc(err)) if err in EXCEL_ERRORS
+                                     else '<c r="%s"%s>%s</c>' % (ref, sa, fx))
+                elif isinstance(value, (int, float)):
+                    cells_xml.append('<c r="%s"%s>%s<v>%s</v></c>' % (ref, sa, fx, repr(float(value)) if not float(value).is_integer() else int(value)))
+                else:
+                    cells_xml.append('<c r="%s"%s t="str">%s<v>%s</v></c>' % (ref, sa, fx, _xesc(value or "")))
+            elif n is not None:
+                cells_xml.append('<c r="%s"%s><v>%s</v></c>' % (ref, sa, int(n) if float(n).is_integer() else repr(n)))
+            else:
+                cells_xml.append('<c r="%s"%s t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (ref, sa, _xesc(raw)))
+        ht = heights.get(r)
+        rows_xml.append('<row r="%d"%s>%s</row>' % (r + 1, ' ht="%.2f" customHeight="1"' % (ht * 0.75) if ht else "",
+                                                    "".join(cells_xml)))
+    cols = ['<col min="%d" max="%d" width="%.2f" customWidth="1"/>' % (c + 1, c + 1, max(1, (w - 5) / 7.0))
+            for c, w in enumerate(widths) if w and w != std_width]
+    sheet_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/'
+                 'spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                 '<sheetFormatPr defaultRowHeight="15"/>%s<sheetData>%s</sheetData></worksheet>'
+                 % ("<cols>%s</cols>" % "".join(cols) if cols else "", "".join(rows_xml)))
+    fill_xml = "".join('<fill><patternFill patternType="%s"/></fill>' % f if f in ("none", "gray125") else
+                       '<fill><patternFill patternType="solid"><fgColor rgb="FF%s"/><bgColor indexed="64"/></patternFill></fill>'
+                       % SHADE_RGB[f] for f in fills)
+    xf_xml = "".join('<xf numFmtId="%d" fontId="%d" fillId="%d" borderId="0" xfId="0"%s%s%s/>' % (
+        st["num"], 1 if st["b"] else 0, fill_of[st["bg"]] if st["bg"] else 0, ' applyNumberFormat="1"' if st["num"] else "",
+        ' applyFont="1"' if st["b"] else "", ' applyFill="1"' if st["bg"] else "") for st in styles)
+    styles_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/'
+                  'spreadsheetml/2006/main">%s<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/>'
+                  '<sz val="11"/><name val="Calibri"/></font></fonts><fills count="%d">%s</fills><borders count="1"><border>'
+                  '<left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" '
+                  'fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="%d">%s</cellXfs><cellStyles count="1">'
+                  '<cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+                  % ('<numFmts count="%d">%s</numFmts>' % (len(num_fmts), "".join('<numFmt numFmtId="%d" formatCode="%s"/>'
+                     % (i, _xesc(code)) for code, i in num_fmts.items())) if num_fmts else "",
+                     len(fills), fill_xml, len(styles), xf_xml))
+    sname = re.sub(r"[\[\]:*?/\\]", " ", name or "Ross Calc")[:31] or "Ross Calc"
+    files = [
+        ("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'),
+        ("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+        ("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="%s" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>' % _xesc(sname)),
+        ("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
+        ("xl/worksheets/sheet1.xml", sheet_xml),
+        ("xl/styles.xml", styles_xml),
+    ]
+    tmp = path + ".part"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        for fn, text in files:
+            z.writestr(fn, text.encode("utf-8"))
+    os.replace(tmp, path)
+
+
+_BUILTIN_FMT = {9: "0%", 10: "0.00%", 14: "d/m/yyyy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM",
+                19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "d/m/yyyy h:mm", 45: "mm:ss", 46: "[h]:mm:ss"}
+
+
+def _is_date_fmt(code):
+    if not code:
+        return False
+    plain = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", code)
+    return bool(re.search(r"[dmyhs]", plain, re.I)) and not re.search(r"[0#]", re.sub(r"[ms]+\.0+", "", plain, flags=re.I))
+
+
+def _serial_text(v, code):
+    import datetime
+    d = datetime.datetime(1899, 12, 30) + datetime.timedelta(days=v)
+    d = d + datetime.timedelta(seconds=0.5)          # rounding
+    day = "%s %d, %d" % (MONTHS[d.month - 1], d.day, d.year)
+    t = "%02d.%02d" % (d.hour, d.minute)
+    if v < 1:
+        return t
+    return "%s, %s" % (day, t) if re.search("h", code, re.I) else day
+
+
+def _nearest_shade(rgb):
+    t = [int(rgb[i:i + 2], 16) for i in (0, 2, 4)]
+    if all(x > 248 for x in t):
+        return None
+    best, bd = None, 1e9
+    for k, hx in SHADE_RGB.items():
+        sv = [int(hx[i:i + 2], 16) for i in (0, 2, 4)]
+        dd = sum((a - b) ** 2 for a, b in zip(sv, t))
+        if dd < bd:
+            best, bd = k, dd
+    return best
+
+
+def read_xlsx(path):
+    """-> dict(cells=[(r, c, raw)], fmt=[(r, c, {...})], widths={c: px}, heights={r: px}, name, skipped)"""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    RNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+
+        def get(p):
+            return z.read(p) if p in names else None
+
+        sheet_path, name = "xl/worksheets/sheet1.xml", ""
+        if get("xl/workbook.xml"):
+            wb = ET.fromstring(get("xl/workbook.xml"))
+            first = wb.find(".//%ssheet" % NS)
+            if first is not None:
+                name = first.get("name") or ""
+                rid = first.get(RNS + "id")
+                rels = get("xl/_rels/workbook.xml.rels")
+                if rels and rid:
+                    for rel in ET.fromstring(rels):
+                        if rel.get("Id") == rid:
+                            t = rel.get("Target")
+                            sheet_path = t[1:] if t.startswith("/") else "xl/" + re.sub(r"^\./", "", t)
+        if not get(sheet_path):
+            raise ValueError("No sheet found in this file.")
+        shared = []
+        if get("xl/sharedStrings.xml"):
+            for si in ET.fromstring(get("xl/sharedStrings.xml")).iter(NS + "si"):
+                shared.append("".join(t.text or "" for t in si.iter(NS + "t")))
+        xf = []
+        if get("xl/styles.xml"):
+            st = ET.fromstring(get("xl/styles.xml"))
+            custom = {n.get("numFmtId"): n.get("formatCode") for n in st.iter(NS + "numFmt")}
+            fonts_el, fills_el, xfs_el = st.find(NS + "fonts"), st.find(NS + "fills"), st.find(NS + "cellXfs")
+            fonts = []
+            for f in (fonts_el if fonts_el is not None else []):
+                b = f.find(NS + "b")
+                fonts.append(b is not None and b.get("val") not in ("0", "false"))
+            fill_list = []
+            for f in (fills_el if fills_el is not None else []):
+                pf = f.find(NS + "patternFill")
+                fg = pf.find(NS + "fgColor") if pf is not None else None
+                if pf is None or pf.get("patternType") != "solid" or fg is None or not fg.get("rgb"):
+                    fill_list.append(None)
+                else:
+                    fill_list.append(_nearest_shade(fg.get("rgb")[-6:]))
+            for x in (xfs_el if xfs_el is not None else []):
+                fid = x.get("numFmtId") or "0"
+                fo, fi = int(x.get("fontId") or 0), int(x.get("fillId") or 0)
+                xf.append(dict(b=fonts[fo] if fo < len(fonts) else False, bg=fill_list[fi] if fi < len(fill_list) else None,
+                               code=custom.get(fid) or _BUILTIN_FMT.get(int(fid), "")))
+        ws = ET.fromstring(get(sheet_path))
+
+    def yes(v):
+        return v in ("1", "true")
+
+    cells, fmt, widths, heights, shared_f, skipped = [], [], {}, {}, {}, 0
+    for col in ws.iter(NS + "col"):
+        w = float(col.get("width") or 0)
+        if not w or not yes(col.get("customWidth")):
+            continue
+        for c in range(int(col.get("min")), min(int(col.get("max")), COLS) + 1):
+            widths[c - 1] = int(round(w * 7 + 5))
+    for row in ws.iter(NS + "row"):
+        rn = int(row.get("r")) - 1
+        ht = float(row.get("ht") or 0)
+        if yes(row.get("customHeight")) and ht and rn < ROWS:
+            heights[rn] = int(round(ht / 0.75))
+        for c in row.findall(NS + "c"):
+            p = parse_ref(c.get("r") or "")
+            if p is None:
+                if "".join(c.itertext()).strip():
+                    skipped += 1
+                continue
+            r, cc = p
+            style = xf[int(c.get("s") or 0)] if int(c.get("s") or 0) < len(xf) else dict(b=False, bg=None, code="")
+            t = c.get("t") or "n"
+            f_el, v_el = c.find(NS + "f"), c.find(NS + "v")
+            raw, pct = "", False
+            if f_el is not None:
+                ftext = f_el.text or ""
+                si = f_el.get("si")
+                if f_el.get("t") == "shared" and si is not None:
+                    if ftext:
+                        shared_f[si] = (ftext, r, cc)
+                    elif si in shared_f:
+                        m_text, mr, mc = shared_f[si]
+                        ftext = shift_formula("=" + m_text, r - mr, cc - mc)[1:]
+                if ftext:
+                    raw = "=" + ftext.replace("_xlfn.", "").replace("_xlws.", "")
+                if "%" in style["code"]:
+                    pct = True
+            if not raw:
+                v = v_el.text if v_el is not None and v_el.text is not None else ""
+                if t == "s":
+                    raw = shared[int(v)] if v.isdigit() and int(v) < len(shared) else ""
+                elif t == "inlineStr":
+                    raw = "".join(x.text or "" for x in c.iter(NS + "t"))
+                elif t in ("str", "e"):
+                    raw = v
+                elif t == "b":
+                    raw = "TRUE" if v == "1" else "FALSE"
+                elif v != "":
+                    n = float(v)
+                    code = style["code"]
+                    if "%" in code:
+                        raw = show_number(round(n * 100, 9)) + "%"
+                    elif _is_date_fmt(code):
+                        raw = _serial_text(n, code)
+                    else:
+                        m = re.search(r'(["\']?)([£$€])\1', code)
+                        if m:
+                            raw = ("-" if n < 0 else "") + m.group(2) + "{:,.2f}".format(abs(n))
+                        else:
+                            raw = show_number(n)
+            if raw:
+                cells.append((r, cc, raw))
+            f = {k: True for k, on in (("b", style["b"]), ("pct", pct)) if on}
+            if style["bg"]:
+                f["bg"] = style["bg"]
+            if f:
+                fmt.append((r, cc, f))
+    return dict(cells=cells, fmt=fmt, widths=widths, heights=heights, name=name, skipped=skipped)
+
+
+def read_csv_text(text):
+    import csv
+    import io
+    text = text.lstrip("﻿")
+    first = text.split("\n", 1)[0]
+    sep = "\t" if first.count("\t") > max(first.count(","), first.count(";")) else (";" if first.count(";") > first.count(",") else ",")
+    cells, skipped = [], 0
+    for i, row in enumerate(csv.reader(io.StringIO(text), delimiter=sep)):
+        for j, v in enumerate(row):
+            if not v.strip():
+                continue
+            if i >= ROWS or j >= COLS:
+                skipped += 1
+                continue
+            cells.append((i, j, v.strip()))
+    return dict(cells=cells, fmt=[], widths={}, heights={}, name="", skipped=skipped)
 
 
 # ------------------------------------------------------------------ the grid
@@ -855,6 +1205,8 @@ class Window(QMainWindow):
             fm.addAction("%s  –  %s" % (f, tip), lambda f=f: self.insert_function(f))
         self.b_fx.setMenu(fm)
         self.b_fx.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.b_pct = tool("%", "Percentage: choose A1 then B1 and click % for A1 as a percentage of B1; "
+                               "or click % while typing a sum, or on a number", self.percent_button, "pct")
         self.b_sum = tool("Σ", "Add up (Alt+=): the numbers above, or to the left; "
                                     "with several cells chosen, their total goes below them", self.auto_sum, "sigma")
         self.b_eq = tool("=", "Start a formula (then click cells, or type A1+B1)", self.start_formula, "eq")
@@ -883,6 +1235,17 @@ class Window(QMainWindow):
         self.b_pin.setCheckable(True)
         self.b_more = tool("⋮", "More", name="more")
         mm = QMenu(self.b_more)
+        a = mm.addAction("Lists\u2026 (open, new, rename, delete)", self.lists_dialog)
+        a.setShortcut(QKeySequence("Ctrl+O"))
+        a = mm.addAction("Save As\u2026 (a copy under a new name)", self.save_as_list)
+        a.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        mm.addAction("Open a File\u2026 (XLSX or CSV)", self.open_file)
+        a = mm.addAction("Save as XLSX\u2026 (for LibreOffice or Excel)", self.save_xlsx)
+        a.setShortcut(QKeySequence("Ctrl+S"))
+        mm.addAction("Save as CSV\u2026", self.save_csv)
+        a = mm.addAction("Print\u2026 (printer or PDF)", self.print_list)
+        a.setShortcut(QKeySequence("Ctrl+P"))
+        mm.addSeparator()
         self.a_undo = mm.addAction("Undo", self.undo)
         self.a_undo.setShortcut(QKeySequence.StandardKey.Undo)
         self.a_redo = mm.addAction("Redo", self.redo)
@@ -956,6 +1319,7 @@ class Window(QMainWindow):
         sl.setSpacing(2)
         self.suggest_box.hide()
         self.table.currentCellChanged.connect(lambda *_: self.selection_moved())
+        self.table.currentCellChanged.connect(self.remember_anchor)
         self.table.horizontalHeader().sectionResized.connect(lambda *_: self.save_soon())
         lay.addWidget(self.table, 1)
 
@@ -965,6 +1329,14 @@ class Window(QMainWindow):
         ol = QHBoxLayout(opbar)
         ol.setContentsMargins(8, 6, 8, 3)
         ol.setSpacing(6)
+        self.b_list = QPushButton("\u25a4 My List \u25be")        # 1.8.0: the list's name; click: the Lists menu
+        self.b_list.setObjectName("listchip")
+        self.b_list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.b_list.setToolTip("Lists: open another, make a new one, save, rename, delete (Ctrl+O)")
+        self.b_list.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.b_list.setMinimumWidth(44)
+        self.b_list.clicked.connect(self.lists_dialog)
+        ol.addWidget(self.b_list, 2)
         for sign, op, tip in (("\u00d7", "\u00d7", "Times (also x or *)"), ("\u00f7", "\u00f7", "Divided by (also /)"),
                               ("+", "+", "Plus"), ("\u2212", "-", "Minus")):
             b = QPushButton()
@@ -974,7 +1346,7 @@ class Window(QMainWindow):
             b.setToolTip(tip)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setMinimumWidth(40)
+            b.setMinimumWidth(30)
             b.clicked.connect(lambda _=False, op=op: self.insert_op(op))
             ol.addWidget(b, 1)
         lay.addWidget(opbar)
@@ -996,10 +1368,10 @@ class Window(QMainWindow):
         self.saver.setInterval(400)
         self.saver.timeout.connect(self.save)
         self.pt = 11.0
+        self.list = {"id": "", "name": "My List"}
         self.load()
         self.loading = False
         self.apply_style()
-        self.table.setCurrentCell(0, 0)
         self.selection_moved()
 
     # ---------------------------------------------------------------- look
@@ -1055,6 +1427,8 @@ QLabel#status { background: %(ui)s; color: %(muted)s; border-top: 1px solid %(li
   font-size: %(small)gpt; }
 QMenu { background: %(ui)s; color: %(ink)s; border: 1px solid %(line)s; }
 #opbar { background: %(ui)s; }
+QPushButton#listchip { text-align: left; color: %(ink)s; background: %(cell)s; border: 1px solid %(field)s;
+  border-radius: 11px; padding: 3px 10px; font-weight: 600; min-height: 18px; }
 QPushButton#op { color: #fff; font-size: %(pt)gpt; font-weight: 700; min-height: 22px; max-width: 60px; border: none;
   border-radius: 7px; border-bottom: 2px solid #1d5aa3; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #4b95ec, stop:1 #2a6fc0); }
 QPushButton#op:pressed { border-bottom: 1px solid #1d5aa3; margin-top: 2px; }
@@ -1164,6 +1538,13 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
                 it = QTableWidgetItem()
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsEditable)
                 self.table.setItem(r, c, it)
+            if f.get("pct") and isnum:              # 1.8.0: shown as a percentage
+                try:
+                    v = self.sheet.value(r, c)
+                    if isinstance(v, (int, float)):
+                        text = show_percent(v)
+                except CalcError:
+                    pass
             it.setText(text)
             it.setTextAlignment((Qt.AlignmentFlag.AlignRight if isnum or err else Qt.AlignmentFlag.AlignLeft)
                                 | Qt.AlignmentFlag.AlignVCenter)
@@ -1179,7 +1560,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
     def commit(self, r, c, text, record=True):
         self.point = None
         self.hide_suggest()
-        text = command_formula(self.sheet, r, c, text) or complete_brackets(text)   # addcol -> =SUM(...); ( closed
+        # now/today -> the date as words; addcol -> =SUM(...); ( closed
+        text = command_text(text) or command_formula(self.sheet, r, c, text) or complete_brackets(text)
         old = self.sheet.raw.get((r, c), "")
         if text == old:
             return
@@ -1260,6 +1642,12 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         if not out and self.table.currentRow() >= 0:
             out.append((self.table.currentRow(), self.table.currentColumn()))
         return out
+
+    def remember_anchor(self, *_):
+        """Where the choosing of cells began (for % : A1 then B1)."""
+        if not (QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier) and not self.table.selectedRanges()[1:] \
+                and len(self.table.selectedIndexes()) <= 1:
+            self.anchor_cell = (self.table.currentRow(), self.table.currentColumn())
 
     def selection_moved(self):
         if self.point is not None:
@@ -1811,55 +2199,115 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         if not self.loading:
             self.saver.start()
 
-    def save(self):
+    # ---------------------------------------------------------------- keeping it: named lists (1.8.0)
+    # Each list ("Anthropic credit", "Gas & electricity"...) is kept in its own file and saves itself as you type;
+    # the Lists menu opens, makes, copies (Save As), renames and deletes them. Settings (window, dark, text size) are
+    # for all of them, in sheet.json.
+    @staticmethod
+    def _read_json(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def _write_json(self, path, data):
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, path)
+            return True
+        except OSError as e:
+            self.status.setText("Couldn't save: %s" % e.strerror)
+            return False
+
+    def read_index(self):
+        ix = self._read_json(LISTS_FILE)
+        return ix if isinstance(ix, dict) and isinstance(ix.get("lists"), list) else {"current": "", "lists": []}
+
+    @staticmethod
+    def list_path(lid):
+        return os.path.join(LIST_DIR, re.sub(r"[^A-Za-z0-9_-]", "", lid) + ".json")
+
+    def list_data(self):
         hh = self.table.horizontalHeader()
-        data = {
-            "version": 1,
+        return {
+            "version": 1, "app": "Ross Calc " + VERSION, "name": self.list["name"],
             "cells": {ref_name(r, c): t for (r, c), t in sorted(self.sheet.raw.items())},
-            "widths": {col_name(c): hh.sectionSize(c) for c in range(COLS) if hh.sectionSize(c) != 96},
-            "on_top": bool(self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint),
-            "geometry": bytes(self.saveGeometry().toBase64()).decode(),
-            "text_size": self.pt,
-            "dark": self.dark,
+            "widths": {col_name(c): hh.sectionSize(c) for c in range(COLS) if hh.sectionSize(c) != STD_W},
             "format": {ref_name(r, c): f for (r, c), f in sorted(self.fmt.items())},
             "heights": {str(r + 1): h for r, h in sorted(self.heights.items())},
             "current": ref_name(max(0, self.table.currentRow()), max(0, self.table.currentColumn())),
         }
-        try:
-            os.makedirs(DATA_DIR, exist_ok=True)
-            tmp = DATA_FILE + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, DATA_FILE)
-        except OSError as e:
-            self.status.setText("Couldn't save: %s" % e.strerror)
 
-    def load(self):
-        try:
-            with open(DATA_FILE, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            self.resize(520, 640)
-            return
+    def apply_list_data(self, data):
+        self.loading = True
+        self.sheet = Sheet()
+        self.fmt, self.heights = {}, {}
+        self.undo_stack, self.redo_stack = [], []
+        self.table.clearContents()
+        for c in range(COLS):
+            self.table.setColumnWidth(c, STD_W)
+        data = data or {}
         for name, text in (data.get("cells") or {}).items():
             p = parse_ref(name)
             if p is not None and isinstance(text, str):
                 self.sheet.raw[p] = text
         for name, w in (data.get("widths") or {}).items():
             p = parse_area(name + "1")
-            if p is not None and isinstance(w, int):
-                self.table.setColumnWidth(p[1], max(30, w))
-        self.pt = float(data.get("text_size") or 11.0)
-        self.dark = bool(data.get("dark", False))
+            if p is not None and isinstance(w, (int, float)):
+                self.table.setColumnWidth(p[1], max(30, int(w)))
         for name, f in (data.get("format") or {}).items():
             p = parse_ref(name)
             if p is not None and isinstance(f, dict):
-                f = {k: v for k, v in f.items() if (k == "b" and v is True) or (k == "bg" and v in SHADE)}
+                f = {k: v for k, v in f.items() if (k in ("b", "pct") and v is True) or (k == "bg" and v in SHADE)}
                 if f:
                     self.fmt[p] = f
         for name, h in (data.get("heights") or {}).items():
-            if str(name).isdigit() and 1 <= int(name) <= ROWS and isinstance(h, int):
-                self.heights[int(name) - 1] = max(14, h)
+            if str(name).isdigit() and 1 <= int(name) <= ROWS and isinstance(h, (int, float)):
+                self.heights[int(name) - 1] = max(14, int(h))
+        self.loading = False
+        self.apply_style()
+        self.refresh_cells()
+        cur = parse_ref(data.get("current") or "A1") or (0, 0)
+        self.table.clearSelection()
+        self.table.setCurrentCell(*cur)
+        self.selection_moved()
+        self.show_list_name()
+
+    def show_list_name(self):
+        self.b_list.setText("▤ %s ▾" % self.list["name"])
+        self.setWindowTitle("%s – %s" % (self.list["name"], APP_NAME))
+
+    def save(self):
+        settings = {
+            "version": 2,
+            "on_top": bool(self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint),
+            "geometry": bytes(self.saveGeometry().toBase64()).decode(),
+            "text_size": self.pt, "dark": self.dark,
+        }
+        self._write_json(DATA_FILE, settings)
+        if not self.list.get("id"):
+            return
+        if not self._write_json(self.list_path(self.list["id"]), self.list_data()):
+            return
+        import time
+        ix = self.read_index()
+        for e in ix["lists"]:
+            if e.get("id") == self.list["id"]:
+                e["name"], e["updated"] = self.list["name"], int(time.time() * 1000)
+                break
+        else:
+            ix["lists"].append({"id": self.list["id"], "name": self.list["name"], "updated": int(time.time() * 1000)})
+        ix["current"] = self.list["id"]
+        self._write_json(LISTS_FILE, ix)
+
+    def load(self):
+        data = self._read_json(DATA_FILE) or {}
+        self.pt = float(data.get("text_size") or 11.0)
+        self.dark = bool(data.get("dark", False))
         geo = data.get("geometry")
         if geo:
             self.restoreGeometry(QByteArray.fromBase64(geo.encode()))
@@ -1867,10 +2315,377 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             self.resize(520, 640)
         if data.get("on_top"):
             self.toggle_on_top(True)
-        self.refresh_cells()
-        cur = parse_ref(data.get("current") or "A1")
-        if cur:
-            QTimer.singleShot(0, lambda: (self.table.setCurrentCell(*cur), self.selection_moved()))
+        ix = self.read_index()
+        if not ix["lists"]:                        # the first time: the sheet so far becomes "My List"
+            import time
+            lid = self.new_id()
+            ix = {"current": lid, "lists": [{"id": lid, "name": "My List", "updated": int(time.time() * 1000)}]}
+            if data.get("cells"):
+                old = {k: data[k] for k in ("cells", "widths", "format", "heights", "current") if k in data}
+                old["name"] = "My List"
+                self._write_json(self.list_path(lid), old)
+            self._write_json(LISTS_FILE, ix)
+        e = next((l for l in ix["lists"] if l.get("id") == ix.get("current")), ix["lists"][0])
+        self.list = {"id": e["id"], "name": e["name"]}
+        self.loading = False
+        self.apply_list_data(self._read_json(self.list_path(e["id"])))
+
+    @staticmethod
+    def new_id():
+        import time
+        import random
+        return "%x%04x" % (int(time.time() * 1000), random.randrange(65536))
+
+    def unique_name(self, name):
+        names = {l["name"].lower() for l in self.read_index()["lists"]}
+        if name.lower() not in names:
+            return name
+        n = 2
+        while ("%s (%d)" % (name, n)).lower() in names:
+            n += 1
+        return "%s (%d)" % (name, n)
+
+    def finish_typing(self):
+        ed = self.delegate.editor
+        if ed is not None and self.table.state() == QAbstractItemView.State.EditingState:
+            self.delegate.commitData.emit(ed)
+            self.delegate.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.NoHint)
+
+    def open_list(self, lid):
+        self.finish_typing()
+        self.save()
+        e = next((l for l in self.read_index()["lists"] if l.get("id") == lid), None)
+        if not e:
+            return
+        self.list = {"id": e["id"], "name": e["name"]}
+        self.apply_list_data(self._read_json(self.list_path(lid)))
+        self.save()
+        self.status.setText("Opened “%s”" % e["name"])
+
+    def new_list(self, name, data=None):
+        self.finish_typing()
+        self.save()
+        self.list = {"id": self.new_id(), "name": self.unique_name(name)}
+        self.apply_list_data(data)
+        self.save()
+
+    def ask_name(self, title, label, value):
+        text, ok = QInputDialog.getText(self, title, label, QLineEdit.EchoMode.Normal, value)
+        return text.strip() if ok and text.strip() else None
+
+    def save_as_list(self):
+        name = self.ask_name("Save As", "A name for the copy of this list:", self.unique_name(self.list["name"] + " copy"))
+        if name:
+            self.finish_typing()
+            self.new_list(name, self.list_data())
+            self.status.setText("Saved a copy as “%s”" % self.list["name"])
+
+    def rename_list(self, lid):
+        ix = self.read_index()
+        e = next((l for l in ix["lists"] if l.get("id") == lid), None)
+        if not e:
+            return
+        name = self.ask_name("Rename", "A new name for this list:", e["name"])
+        if not name or name == e["name"]:
+            return
+        e["name"] = self.unique_name(name)
+        self._write_json(LISTS_FILE, ix)
+        d = self._read_json(self.list_path(lid))
+        if d:
+            d["name"] = e["name"]
+            self._write_json(self.list_path(lid), d)
+        if lid == self.list["id"]:
+            self.list["name"] = e["name"]
+            self.show_list_name()
+
+    def delete_list(self, lid):
+        ix = self.read_index()
+        e = next((l for l in ix["lists"] if l.get("id") == lid), None)
+        if not e:
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle("Delete List")
+        box.setText("Delete “%s”?" % e["name"])
+        box.setInformativeText("It can't be brought back. (Save as XLSX first if you'd like to keep a copy.)")
+        yes = box.addButton("Delete", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is not yes:
+            return
+        ix["lists"] = [l for l in ix["lists"] if l.get("id") != lid]
+        try:
+            os.remove(self.list_path(lid))
+        except OSError:
+            pass
+        self._write_json(LISTS_FILE, ix)
+        if not ix["lists"]:
+            self.list = {"id": "", "name": ""}
+            self.new_list("My List")
+        elif lid == self.list["id"]:
+            self.list = {"id": "", "name": ""}
+            self.open_list(ix["lists"][0]["id"])
+
+    def lists_dialog(self):
+        """The Lists menu: double-click (or Open) a list; New, Save As, Rename, Delete; files."""
+        from PyQt6.QtWidgets import QDialog, QListWidget, QListWidgetItem, QGridLayout
+        self.finish_typing()
+        self.save()
+        d = QDialog(self)
+        d.setWindowTitle("Lists")
+        g = QGridLayout(d)
+        lw = QListWidget()
+        lw.setMinimumSize(300, 180)
+        g.addWidget(lw, 0, 0, 1, 3)
+
+        def fill():
+            lw.clear()
+            import datetime
+            for l in sorted(self.read_index()["lists"], key=lambda l: l["name"].lower()):
+                when = "open now" if l["id"] == self.list["id"] else (
+                    datetime.datetime.fromtimestamp(l.get("updated", 0) / 1000).strftime("%-d %b %Y") if l.get("updated") else "")
+                it = QListWidgetItem("%s    —  %s" % (l["name"], when) if when else l["name"])
+                it.setData(Qt.ItemDataRole.UserRole, l["id"])
+                if l["id"] == self.list["id"]:
+                    f = it.font()
+                    f.setBold(True)
+                    it.setFont(f)
+                    lw.addItem(it)
+                    lw.setCurrentItem(it)
+                else:
+                    lw.addItem(it)
+
+        def chosen():
+            it = lw.currentItem()
+            return it.data(Qt.ItemDataRole.UserRole) if it else None
+
+        def do_open():
+            lid = chosen()
+            if lid:
+                d.accept()
+                if lid != self.list["id"]:
+                    self.open_list(lid)
+
+        def do_new():
+            name = self.ask_name("New List", "A name for the new list:", self.unique_name("List %d" % (len(self.read_index()["lists"]) + 1)))
+            if name:
+                d.accept()
+                self.new_list(name)
+
+        def do_rename():
+            lid = chosen()
+            if lid:
+                self.rename_list(lid)
+                fill()
+
+        def do_delete():
+            lid = chosen()
+            if lid:
+                self.delete_list(lid)
+                fill()
+
+        def later(fn):
+            def go():
+                d.accept()
+                fn()
+            return go
+
+        lw.itemDoubleClicked.connect(lambda *_: do_open())
+        buttons = [("Open", do_open), ("New List…", do_new), ("Save As…", later(self.save_as_list)),
+                   ("Rename…", do_rename), ("Delete…", do_delete), ("Open a File…", later(self.open_file)),
+                   ("Save as XLSX…", later(self.save_xlsx)), ("Save as CSV…", later(self.save_csv)), ("Close", d.reject)]
+        for i, (label, fn) in enumerate(buttons):
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            g.addWidget(b, 1 + i // 3, i % 3)
+        fill()
+        d.exec()
+
+    # ---------------------------------------------------------------- files: XLSX and CSV (1.8.0)
+    def _file_name(self, ext):
+        base = re.sub(r'[\\/:*?"<>|]+', " ", self.list["name"]).strip() or "Ross Calc"
+        folder = getattr(self, "last_folder", "") or os.path.expanduser("~/Documents")
+        if not os.path.isdir(folder):
+            folder = os.path.expanduser("~")
+        return os.path.join(folder, base + ext)
+
+    def save_xlsx(self):
+        from PyQt6.QtWidgets import QFileDialog
+        self.finish_typing()
+        path, _ = QFileDialog.getSaveFileName(self, "Save as XLSX", self._file_name(".xlsx"), "Spreadsheet (*.xlsx)")
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        hh = self.table.horizontalHeader()
+        try:
+            write_xlsx(path, self.list["name"], self.sheet, self.fmt, [hh.sectionSize(c) for c in range(COLS)],
+                       self.heights, STD_W)
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't Save", "%s\n\n%s" % (path, e.strerror))
+            return
+        self.last_folder = os.path.dirname(path)
+        self.status.setText("Saved " + os.path.basename(path))
+
+    def save_csv(self):
+        from PyQt6.QtWidgets import QFileDialog
+        import csv
+        self.finish_typing()
+        path, _ = QFileDialog.getSaveFileName(self, "Save as CSV", self._file_name(".csv"), "CSV (*.csv)")
+        if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+        rows = [r for (r, c) in self.sheet.raw]
+        cols = [c for (r, c) in self.sheet.raw]
+        try:
+            with open(path, "w", encoding="utf-8-sig", newline="") as f:      # utf-8-sig: £ reads right in Excel
+                w = csv.writer(f)
+                for r in range(max(rows) + 1 if rows else 0):
+                    w.writerow([self.shown_text(r, c) for c in range(max(cols) + 1)])
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't Save", "%s\n\n%s" % (path, e.strerror))
+            return
+        self.last_folder = os.path.dirname(path)
+        self.status.setText("Saved " + os.path.basename(path))
+
+    def shown_text(self, r, c):
+        it = self.table.item(r, c)
+        return it.text() if it is not None else ""
+
+    def open_file(self):
+        from PyQt6.QtWidgets import QFileDialog
+        folder = getattr(self, "last_folder", "") or os.path.expanduser("~/Documents")
+        path, _ = QFileDialog.getOpenFileName(self, "Open a File", folder, "Spreadsheets (*.xlsx *.csv *.txt);;All files (*)")
+        if path:
+            self.open_path(path)
+
+    def open_path(self, path):
+        """A file -> a new list named after it."""
+        try:
+            with open(path, "rb") as f:
+                head = f.read(2)
+            if head == b"PK":
+                got = read_xlsx(path)
+            else:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    got = read_csv_text(f.read())
+        except Exception as e:                   # a broken or unexpected file: say so, don't stop
+            QMessageBox.warning(self, "Couldn't Open the File", "%s\n\n%s" % (os.path.basename(path), e))
+            return
+        data = {"cells": {ref_name(r, c): t for r, c, t in got["cells"]},
+                "format": {ref_name(r, c): f for r, c, f in got["fmt"]},
+                "widths": {col_name(int(c)): w for c, w in got["widths"].items()},
+                "heights": {str(int(r) + 1): h for r, h in got["heights"].items()}}
+        name = re.sub(r"\.(xlsx|csv|txt)$", "", os.path.basename(path), flags=re.I).strip() or got.get("name") or "Opened"
+        self.new_list(name, data)
+        self.last_folder = os.path.dirname(path)
+        msg = "Opened “%s” as the list “%s”" % (os.path.basename(path), self.list["name"])
+        if got.get("skipped"):
+            msg += " (%d cells beyond Z or row %d left out)" % (got["skipped"], ROWS)
+        self.status.setText(msg)
+
+    # ---------------------------------------------------------------- the % button (1.8.0)
+    def percent_button(self):
+        """Typing a sum: it goes in, shown as a percentage. Two cells chosen (A1 then B1): the next empty cell gets
+        the first as a percentage of the second. One cell (or more): switches between 0.25 and 25%."""
+        r, c = self.table.currentRow(), self.table.currentColumn()
+        ed = self.delegate.editor if self.table.state() == QAbstractItemView.State.EditingState else None
+        line = ed if ed is not None else (self.formula if self.formula.hasFocus() and self.formula_editing() else None)
+        if line is not None:
+            if not line.text().strip():
+                return
+            if ed is not None:
+                self.finish_typing()
+            else:
+                self.commit(r, c, self.formula.text())
+                self.table.setFocus()
+            self.set_fmt_many({(r, c): dict(self.fmt.get((r, c), {}), pct=True)})
+            return
+        rs = self.table.selectedRanges()
+        r1, c1, r2, c2 = self.chosen()
+        across, down = r1 == r2 and c2 == c1 + 1, c1 == c2 and r2 == r1 + 1
+        if across or down:
+            # the first chosen (where the choosing began) is the one taken as a percentage of the other
+            pair = [(r1, c1), (r2, c2)]
+            a = getattr(self, "anchor_cell", None)
+            first = a if a in pair else pair[0]
+            second = pair[1] if first == pair[0] else pair[0]
+            tr, tc = (r1, c2 + 1) if across else (r2 + 1, c1)
+            while tr < ROWS and tc < COLS and self.sheet.raw.get((tr, tc)):
+                if across:
+                    tc += 1
+                else:
+                    tr += 1
+            if tr >= ROWS or tc >= COLS:
+                return
+            step = {(tr, tc): self.sheet.raw.get((tr, tc), ""), ("f", tr, tc): dict(self.fmt.get((tr, tc), {}))}
+            self.sheet.set(tr, tc, "=%s/%s" % (ref_name(*first), ref_name(*second)))
+            self.fmt[(tr, tc)] = dict(self.fmt.get((tr, tc), {}), pct=True)
+            self.undo_stack.append(step)
+            self.redo_stack.clear()
+            self.refresh_cells([(tr, tc)])
+            self.table.clearSelection()
+            self.table.setCurrentCell(tr, tc)
+            self.selection_moved()
+            self.save_soon()
+            self.status.setText("%s as a percentage of %s" % (ref_name(*first), ref_name(*second)))
+            return
+        cells = self.chosen_cells()
+        make = not all(self.fmt.get(rc, {}).get("pct") for rc in cells)
+        self.set_fmt_many({rc: dict(self.fmt.get(rc, {}), pct=make) for rc in cells})
+
+    # ---------------------------------------------------------------- printing at 14 point (1.8.0)
+    def print_html(self):
+        import datetime
+        keys = set(self.sheet.raw) | set(self.fmt)
+        max_r = max((r for r, c in keys), default=-1)
+        max_c = max((c for r, c in keys), default=-1)
+
+        def esc(t):
+            return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        hh = self.table.horizontalHeader()
+        rows = []
+        for r in range(max_r + 1):
+            tds = []
+            for c in range(max_c + 1):
+                it, f = self.table.item(r, c), self.fmt.get((r, c), {})
+                text = it.text() if it is not None else ""
+                attrs = ' width="%d"' % int(hh.sectionSize(c) * 1.2) if r == 0 else ""
+                if f.get("bg"):
+                    attrs += ' bgcolor="#%s"' % SHADE_RGB[f["bg"]]
+                if it is not None and it.textAlignment() & Qt.AlignmentFlag.AlignRight:
+                    attrs += ' align="right"'
+                cell = "<b>%s</b>" % esc(text) if f.get("b") else esc(text)
+                if text.startswith("#") and it is not None and formula_body(self.sheet.raw.get((r, c), "")) is not None:
+                    cell = '<font color="#C0392B">%s</font>' % cell
+                tds.append("<td nowrap%s>%s</td>" % (attrs, cell or "&nbsp;"))
+            rows.append("<tr>%s</tr>" % "".join(tds))
+        when = datetime.datetime.now().strftime("%-d %b %Y, %H:%M")
+        table = ('<table border="1" cellspacing="0" cellpadding="5" style="border-collapse: collapse; border-color: #999;">%s</table>'
+                 % "".join(rows)) if rows else "<p>(This list is empty.)</p>"
+        return ('<html><body style="font-family: Inter, Arial, sans-serif; font-size: 14pt;">'
+                '<p style="font-size: 16pt; font-weight: bold; margin: 0;">%s</p>'
+                '<p style="font-size: 10pt; color: #555; margin-top: 2pt;">Ross Calc · %s</p>%s</body></html>'
+                % (esc(self.list["name"]), esc(when), table))
+
+    def print_list(self):
+        from PyQt6.QtGui import QTextDocument
+        from PyQt6.QtPrintSupport import QPrinter, QPrintDialog
+        self.finish_typing()
+        doc = QTextDocument()
+        f = QFont("Inter")
+        f.setPointSizeF(14)
+        doc.setDefaultFont(f)
+        doc.setHtml(self.print_html())
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setDocName(self.list["name"])
+        printer.setOutputFileName("")
+        dlg = QPrintDialog(printer, self)
+        dlg.setWindowTitle("Print “%s”" % self.list["name"])
+        if dlg.exec() != QPrintDialog.DialogCode.Accepted:
+            return
+        doc.print(printer)
+        self.status.setText("Sent to the printer" if not printer.outputFileName() else "Saved " + os.path.basename(printer.outputFileName()))
 
     NARROW = 480          # under this the formula line (with B and shade) moves to a second row
 
@@ -1880,7 +2695,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         if narrow == self.bar2.isVisible():
             return
         had_focus = self.formula.hasFocus()
-        moving = (self.b_bold, self.b_shade, self.formula)      # these go to the second row
+        moving = (self.b_pct, self.b_bold, self.b_shade, self.formula)      # these go to the second row
         if narrow:
             for wdg in moving:
                 self.bar_layout.removeWidget(wdg)
@@ -1912,7 +2727,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         self.bar_layout.setContentsMargins(4 if on else 6, 5, 4 if on else 6, 5)
         self.bar2_layout.setContentsMargins(4 if on else 6, 0, 4 if on else 6, 5)
         self.sep.setVisible(not on)
-        for b in (self.b_fx, self.b_sum, self.b_eq, self.b_bold, self.b_shade, self.b_pin, self.b_more):
+        for b in (self.b_fx, self.b_pct, self.b_sum, self.b_eq, self.b_bold, self.b_shade, self.b_pin, self.b_more):
             b.setStyleSheet("QToolButton { padding: 1px 1px; }" if on else "")
 
     def closeEvent(self, e):
