@@ -191,3 +191,14 @@ dialog .lrow.cur .lname { border-color: var(--blue); background: var(--sel); fon
 dialog .lrow .lbtn { padding: 6px 10px; }
 dialog .row.left { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; }
 dialog input.wide { width: min(320px, 70vw); }
+
+/* 1.8.1: Find (Ctrl+F) */
+#findbar { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 6px; background: var(--ui); }
+#findbar[hidden] { display: none; }
+#findtext { flex: 1 1 auto; min-width: 40px; font: inherit; color: var(--ink); background: var(--cell); border: 1px solid var(--field);
+  border-radius: 10px; padding: 4px 8px; height: calc(var(--pt) * 2); outline: none; }
+#findtext:focus { border-color: var(--blue); }
+#findcount { color: var(--muted); font-size: calc(var(--pt) - 2px); white-space: nowrap; min-width: 3.5em; text-align: center; }
+#findbar .tool { font-size: calc(var(--pt) + 2px); min-width: 28px; }
+#grid td.found { box-shadow: inset 0 0 0 2px #E0A800; }
+#grid td.found.cur { box-shadow: inset 0 0 0 2px var(--bluedark), inset 0 0 0 4px #E0A800; }

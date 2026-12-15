@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/ross-calc.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="calc.css?v=1.8.0">
+<link rel="stylesheet" href="calc.css?v=1.8.1">
 </head>
 <body>
 <div id="app" class="app">
@@ -29,6 +29,13 @@
     <button id="b-float" class="tool" title="Float: Ross Calc in its own small window, on top of other windows" hidden>&#x29C9;</button>
     <button id="b-more" class="tool" title="More">&#x22EE;</button>
   </div>
+  <div id="findbar" hidden>
+    <input id="findtext" type="search" placeholder="Find" aria-label="Find" spellcheck="false" autocomplete="off" enterkeyhint="search">
+    <span id="findcount"></span>
+    <button id="find-prev" class="tool" title="Previous (Shift+Enter)">&#x2191;</button>
+    <button id="find-next" class="tool" title="Next (Enter)">&#x2193;</button>
+    <button id="find-close" class="tool" title="Close (Esc)">&#x2715;</button>
+  </div>
   <div id="gridwrap" tabindex="0" aria-label="Cells">
     <table id="grid"><colgroup></colgroup><thead></thead><tbody></tbody></table>
     <input id="celledit" spellcheck="false" autocomplete="off" autocapitalize="off" hidden>
@@ -36,7 +43,7 @@
   </div>
   <div id="opbar" aria-label="Quick signs">
     <button id="b-list" class="listchip" title="Lists: open another, make a new one, save, rename, delete (Ctrl+O)">&#x25A4; <span>My List</span> &#x25BE;</button>
-    <!-- 1.8.0: the signs drawn as shapes, so ÷ can't turn into + where a font lacks its dots -->
+    <!-- 1.8.1: the signs drawn as shapes, so ÷ can't turn into + where a font lacks its dots -->
     <button class="op" data-op="×" title="Times (also x or *)" aria-label="Times"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
     <button class="op" data-op="÷" title="Divided by (also /)" aria-label="Divided by"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><circle cx="12" cy="6.2" r="1.9"/><circle cx="12" cy="17.8" r="1.9"/></svg></button>
     <button class="op" data-op="+" title="Plus" aria-label="Plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -46,6 +53,6 @@
   <dialog id="dialog"></dialog>
 </div>
 <div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
-<script type="module" src="app.js?v=1.8.0"></script>
+<script type="module" src="app.js?v=1.8.1"></script>
 </body>
 </html>

@@ -230,8 +230,9 @@ function findBody(text) {
     toks.some(([k], i) => k === "name" && toks[i + 1] && toks[i + 1][0] === "op" && toks[i + 1][1] === "(");
   if (!sums) return null;
   // without =, cell names joined only by dashes (Q1-Q2, A4-A5) could be a heading; a number, a function, or
-  // + × ÷ (B2×B3, A1+A2) makes it a sum (1.7.0)
-  if (!toks.some(([k, v]) => k === "num" || k === "name" || (k === "op" && "+*/^".includes(v)))) return null;
+  // 1.8.1: cell names alone (Q1+Q2, W1-W2, A4-A5) could be a heading, so a number or a function makes it a sum;
+  // for a sum of cells alone, start with = (the × ÷ + − buttons do that themselves)
+  if (!toks.some(([k]) => k === "num" || k === "name")) return null;
   try { new Parser(DRY, toks).run(); }
   catch (e) {
     if (!(e instanceof CalcError) || ["#ERR", "#NAME?", "#REF!", "#VALUE!"].includes(e.code)) return null;
@@ -422,6 +423,42 @@ function isTotal(sheet, r, c, dir) {
     return a && (dir === "col" ? a[1] === c && a[3] === c : a[0] === r && a[2] === r);
   });
 }
+// 1.8.1: does this cell's formula take in (tr, tc), straight or through other cells? (=A9 at the top of a column
+// whose total is A9: then the total must leave it out, or it would add itself: #CYCLE!)
+function refersTo(sheet, r, c, tr, tc, seen = new Set()) {
+  const k = r * 100 + c;
+  if (seen.has(k)) return false;
+  seen.add(k);
+  const raw = sheet.get(r, c);
+  const body = raw ? formulaBody(raw) : null;
+  if (body === null) return false;
+  let toks;
+  try { toks = tokenize(body); } catch (e) { return false; }
+  for (const [kind, v] of toks) {
+    if (kind === "ref") {
+      const p = parseRef(v);
+      if (!p) continue;
+      if (p[0] === tr && p[1] === tc) return true;
+      if (refersTo(sheet, p[0], p[1], tr, tc, seen)) return true;
+    } else if (kind === "area") {
+      const a = parseArea(v);
+      if (!a) continue;
+      if (tr >= a[0] && tr <= a[2] && tc >= a[1] && tc <= a[3]) return true;
+      for (const key of sheet.raw.keys()) {
+        const rr = Math.floor(key / 100), cc = key % 100;
+        if (rr >= a[0] && rr <= a[2] && cc >= a[1] && cc <= a[3] && refersTo(sheet, rr, cc, tr, tc, seen)) return true;
+      }
+    }
+  }
+  return false;
+}
+// 1.8.1: the heading at the top of a column (or the start of a row) is never counted, even when it looks like a
+// number: a year (2026) or a percentage (50%). Words are left out anyway; an ordinary amount (25, £80) is counted.
+function looksLikeHeading(sheet, r, c) {
+  const raw = sheet.get(r, c).trim();
+  if (!raw || formulaBody(raw) !== null) return false;
+  return /^(19|20)\d\d$/.test(raw) || /%$/.test(raw);
+}
 // 1.8.0: four ways: "up" (also "col"), "down", "left" (also "row"), "right"; counted from the far end towards the cell,
 // so a total already there starts the count again (the numbers between it and this cell are the ones taken)
 const WAYS = { col: "up", row: "left" };
@@ -434,9 +471,15 @@ export function scan(sheet, r, c, dir) {
   let i = toward > 0 ? 0 : size - 1;
   let far = -1, count = 0, before = null;
   const td = vertical ? "col" : "row";
+  let firstFilled = true;                                           // the heading, when counting up or leftwards
   for (; toward > 0 ? i < here : i > here; i += toward) {
     const [rr, cc] = vertical ? [i, c] : [r, i];
-    if (isTotal(sheet, rr, cc, td)) { if (count) before = { far, count, end: i - toward }; far = -1; count = 0; continue; }
+    if (!sheet.get(rr, cc)) continue;
+    if (toward > 0 && firstFilled) { firstFilled = false; if (looksLikeHeading(sheet, rr, cc)) continue; }
+    if (isTotal(sheet, rr, cc, td) || refersTo(sheet, rr, cc, r, c)) {
+      if (count) before = { far, count, end: i - toward };
+      far = -1; count = 0; continue;
+    }
     if (isNumberAt(sheet, rr, cc)) { if (far < 0) far = i; count++; }
   }
   let end = near;

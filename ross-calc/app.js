@@ -1,15 +1,15 @@
-// Ross Calc (web) 1.8.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.0";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.0";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.1";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.1";
 
-const VERSION = "1.8.0";
+const VERSION = "1.8.1";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.8.0: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.8.1: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -24,7 +24,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const S = {
   sheet: new Sheet(), fmt: new Map(), widths: new Array(COLS).fill(STD_W), heights: new Map(),
   dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null,
-  list: { id: "", name: "My List" },          // 1.8.0: the named list in this window
+  list: { id: "", name: "My List" },          // 1.8.1: the named list in this window
 };
 const key = (r, c) => r * 100 + c;
 const cells = [];                   // cells[r][c]: the <td>
@@ -130,7 +130,7 @@ function renderCell(r, c) {
   const td = cells[r][c];
   let [text, isNum, err] = S.sheet.shown(r, c);
   const f = S.fmt.get(key(r, c)) || {};
-  if (f.pct && isNum) {                          // 1.8.0: shown as a percentage
+  if (f.pct && isNum) {                          // 1.8.1: shown as a percentage
     try { const v = S.sheet.value(r, c); if (typeof v === "number") text = showPercent(v); } catch (e) { /* shown as is */ }
   }
   if (td.textContent !== text) td.textContent = text;
@@ -323,7 +323,7 @@ function startEdit(text = null, mode = "edit") {
   maybeSuggest(editor);
 }
 
-// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.8.0)
+// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.8.1)
 // = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max…): the
 // formulas it can stand for here, each with what it comes to. Tap one; Enter takes the first only for = or a whole
 // word (so a label such as "Maximum" or "Address" is never turned into a sum); ↓ ↑ choose; Esc puts them away.
@@ -410,7 +410,7 @@ function endEdit(save, dr = 0, dc = 0) {
   const { r, c } = S.editing;
   const text = editor.value;
   if (save && (dr || dc) && S.lastPointer === "touch") {
-    // 1.8.0, on a tablet: the next cell is ready to type in, and the keyboard stays up
+    // 1.8.1, on a tablet: the next cell is ready to type in, and the keyboard stays up
     S.editing = null;
     S.point = null;
     clearPointed();
@@ -640,7 +640,7 @@ gridwrap.addEventListener("pointerup", (e) => {
     const [r1, c1, r2, c2] = area();
     const single = r1 === r2 && c1 === c2;
     if (single && S.cur[0] === r && S.cur[1] === c) startEdit(null, "edit");   // a second tap: type in it
-    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.8.0: an empty cell: type at once
+    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.8.1: an empty cell: type at once
     else { select(r, c); gridwrap.focus({ preventScroll: true }); }
     return;
   }
@@ -839,6 +839,8 @@ app.addEventListener("keydown", (e) => {
   else if (e.altKey && (k === "=" || e.code === "Equal")) { e.preventDefault(); autoSum(); }
   else if (k === "F1") { e.preventDefault(); help(); }
   else if (ctrl && !e.shiftKey && (k === "o" || k === "O")) { e.preventDefault(); listsDialog(); }
+  else if (ctrl && !e.shiftKey && (k === "f" || k === "F")) { e.preventDefault(); openFind(); }
+  else if (k === "F3" && e.target !== findtext) { e.preventDefault(); if (findbar.hidden) openFind(); else findStep(e.shiftKey ? -1 : 1); }
   else if (ctrl && e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveAsList(); }
   else if (ctrl && !e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveXLSX(); }
   else if (ctrl && !e.shiftKey && (k === "p" || k === "P")) { e.preventDefault(); printList(); }
@@ -1087,6 +1089,7 @@ function moreMenu() {
     { label: "Open a File\u2026 (XLSX or CSV)", act: openFile },
     { label: "Save as XLSX (for LibreOffice or Excel)", key: "Ctrl+S", act: saveXLSX },
     { label: "Print\u2026 (printer or PDF)", key: "Ctrl+P", act: printList },
+    { label: "Find\u2026", key: "Ctrl+F", act: openFind },
     "-",
     { label: "Undo", key: "Ctrl+Z", act: undo },
     { label: "Redo", key: "Ctrl+Y", act: redo },
@@ -1175,6 +1178,7 @@ function help() {
       "Shortcut words: now (date and time), today (date); addr, addl, addu (or adda), addb: add every number to the\n" +
       "   right, left, above, below. % : A1 then B1, tap % for A1 as a percentage of B1; or % a sum, or a number.\n" +
       "Lists (⋮ ▸ Lists, or tap the list's name at the bottom): New, Open, Save As, Rename, Delete; each saves itself.\n" +
+      "Find: Ctrl+F (or ⋮ ▸ Find); Enter for the next one, Esc to close.\n" +
       "Save as XLSX (Ctrl+S) for LibreOffice or Excel; Open a File reads XLSX or CSV as a new list. Print: Ctrl+P.\n" +
       "Σ (Alt+=): add up the numbers above (or to the left); with several cells chosen, totals go below them.\n" +
       "Choose several cells: drag across them (Shift+click), or on a tablet tap the first and press and hold the last.\n" +
@@ -1313,7 +1317,7 @@ function save() {
 
 function load() {
   const set = store.get(SETTINGS);
-  const old = store.get(STORE);                     // before 1.8.0: one sheet
+  const old = store.get(STORE);                     // before 1.8.1: one sheet
   const st = set || old || {};
   S.dark = !!st.dark;
   if (Number.isFinite(st.text_size)) S.pt = Math.max(11, Math.min(26, st.text_size));
@@ -1349,6 +1353,7 @@ function showList() {
   requestAnimationFrame(() => ensureVisible(...S.cur));
 }
 function openList(id) {
+  if (!findbar.hidden) closeFind();
   if (S.editing) endEdit(true);
   save();
   const e = readIndex().lists.find((l) => l.id === id);
@@ -1370,6 +1375,7 @@ function clearShown() {                             // empties the grid of the o
   shown.clear();
 }
 function newList(name, data = null) {
+  if (!findbar.hidden) closeFind();
   if (S.editing) endEdit(true);
   save();
   clearShown();
@@ -1531,6 +1537,66 @@ window.RossCalcOpenFile = (name, base64) => {         // the tablet app hands a 
   return openBytes(name, bytes);
 };
 
+// ------------------------------------------------------------------ Find (1.8.1): Ctrl+F
+// Looks in what the cells show and in what was typed (formulas too), capitals or not. Enter: the next one;
+// Shift+Enter: the one before; Esc: close. Every match is outlined in amber.
+const findbar = $("findbar"), findtext = $("findtext"), findcount = $("findcount");
+let findHits = [], findAt = -1;
+function openFind() {
+  if (S.editing) endEdit(true);
+  findbar.hidden = false;
+  findtext.focus();
+  findtext.select();
+  runFind(false);
+}
+function closeFind() {
+  findbar.hidden = true;
+  for (const [r, c] of findHits) cells[r][c].classList.remove("found");
+  findHits = [];
+  findAt = -1;
+  findcount.textContent = "";
+  gridwrap.focus({ preventScroll: true });
+}
+function runFind(jump = true) {
+  for (const [r, c] of findHits) cells[r][c].classList.remove("found");
+  findHits = [];
+  findAt = -1;
+  const q = findtext.value.trim().toLowerCase();
+  if (!q) { findcount.textContent = ""; return; }
+  const keys = [...S.sheet.raw.keys()].sort((a, b) => a - b);
+  for (const k of keys) {
+    const r = Math.floor(k / 100), c = k % 100;
+    const shownText = cells[r][c].textContent.toLowerCase(), raw = S.sheet.get(r, c).toLowerCase();
+    if (shownText.includes(q) || raw.includes(q)) findHits.push([r, c]);
+  }
+  for (const [r, c] of findHits) cells[r][c].classList.add("found");
+  if (!findHits.length) { findcount.textContent = "none"; return; }
+  // the first one from where you are
+  const here = S.cur[0] * 100 + S.cur[1];
+  findAt = findHits.findIndex(([r, c]) => r * 100 + c >= here);
+  if (findAt < 0) findAt = 0;
+  showFind(jump);
+}
+function showFind(jump = true) {
+  findcount.textContent = `${findAt + 1} of ${findHits.length}`;
+  if (jump) { const [r, c] = findHits[findAt]; select(r, c); }
+}
+function findStep(d) {
+  if (!findHits.length) { runFind(); return; }
+  findAt = (findAt + d + findHits.length) % findHits.length;
+  showFind(true);
+}
+findtext.addEventListener("input", () => runFind(true));
+findtext.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+  else if (e.key === "Escape") { e.preventDefault(); closeFind(); }
+  else if (e.key === "F3") { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+});
+$("find-next").addEventListener("click", () => findStep(1));
+$("find-prev").addEventListener("click", () => findStep(-1));
+$("find-close").addEventListener("click", closeFind);
+for (const id of ["find-next", "find-prev", "find-close"]) $(id).addEventListener("mousedown", (e) => e.preventDefault());
+
 // ------------------------------------------------------------------ the % button (1.8.0)
 // Typing a sum: it goes in, shown as a percentage. Two cells chosen (A1 then B1): the next empty cell gets the first
 // as a percentage of the second. One cell (or more): switches between 0.25 and 25%.
@@ -1651,7 +1717,7 @@ paintSelection();
 requestAnimationFrame(() => { ensureVisible(...S.cur); gridwrap.focus({ preventScroll: true }); });
 window.RossCalc = { S, select, commit, startEdit, endEdit, autoSum, toggleBold, setShade, toggleDark, fillDown, undo, redo,
   clearSelected, textSize, fit, standard, pasteText, save, area, percentButton, listsDialog, newList, openList, saveAsList,
-  renameList, deleteList, saveXLSX, openBytes, printHTML, printList, readIndex };
+  renameList, deleteList, saveXLSX, openBytes, printHTML, printList, readIndex, openFind, closeFind, findStep };
 
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.RossCalcAndroid)
   navigator.serviceWorker.register("sw.js").catch(() => { /* works without the offline copy too */ });

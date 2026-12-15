@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -183,8 +183,9 @@ def formula_body(text):
     if not sums:
         return None
     # without =, cell names joined only by dashes (Q1-Q2, A4-A5) could be a heading; a number, a function, or
-    # + x / (B2xB3, A1+A2) makes it a sum (1.7.0)
-    if not any(k in ("num", "name") or (k == "op" and v in "+*/^") for k, v in toks):
+    # 1.8.1: cell names alone (Q1+Q2, W1-W2, A4-A5) could be a heading, so a number or a function makes it a sum;
+    # for a sum of cells alone, start with = (the x / + - buttons do that themselves)
+    if not any(k in ("num", "name") for k, v in toks):
         return None
     try:
         Parser(_Dry(), toks).run()
@@ -593,6 +594,49 @@ def _is_total(sheet, r, c, direction):
     return False
 
 
+def _refers_to(sheet, r, c, tr, tc, seen=None):
+    """1.8.1: does this cell's formula take in (tr, tc), straight or through other cells? (=A9 at the top of a column
+    whose total is A9: then the total must leave it out, or it would add itself: #CYCLE!)"""
+    seen = set() if seen is None else seen
+    if (r, c) in seen:
+        return False
+    seen.add((r, c))
+    raw = sheet.raw.get((r, c), "")
+    body = formula_body(raw) if raw else None
+    if body is None:
+        return False
+    try:
+        toks = tokenize(body)
+    except CalcError:
+        return False
+    for kind, v in toks:
+        if kind == "ref":
+            p = parse_ref(v)
+            if p is None:
+                continue
+            if p == (tr, tc) or _refers_to(sheet, p[0], p[1], tr, tc, seen):
+                return True
+        elif kind == "area":
+            a = parse_area(v)
+            if a is None:
+                continue
+            if a[0] <= tr <= a[2] and a[1] <= tc <= a[3]:
+                return True
+            for (rr, cc) in list(sheet.raw):
+                if a[0] <= rr <= a[2] and a[1] <= cc <= a[3] and _refers_to(sheet, rr, cc, tr, tc, seen):
+                    return True
+    return False
+
+
+def _looks_like_heading(sheet, r, c):
+    """1.8.1: the heading at the top of a column (or the start of a row) is never counted, even when it looks like
+    a number: a year (2026) or a percentage (50%). Words are left out anyway; an amount (25, £80) is counted."""
+    raw = sheet.raw.get((r, c), "").strip()
+    if not raw or formula_body(raw) is not None:
+        return False
+    return bool(re.fullmatch(r"(19|20)\d\d", raw)) or raw.endswith("%")
+
+
 def scan(sheet, r, c, direction):
     """Every number above ("up", also "col"), below ("down"), to the left ("left", also "row") or to the right
     ("right"), however many empty cells or headings lie between: (range, count), or None. Counted from the far end
@@ -605,9 +649,18 @@ def scan(sheet, r, c, direction):
     far, count, before = -1, 0, None
     td = "col" if vertical else "row"
     i = 0 if toward > 0 else size - 1
+    first_filled = True                                    # the heading, when counting up or leftwards
     while (i < here) if toward > 0 else (i > here):
         rr, cc = (i, c) if vertical else (r, i)
-        if _is_total(sheet, rr, cc, td):
+        if not sheet.raw.get((rr, cc)):
+            i += toward
+            continue
+        if toward > 0 and first_filled:
+            first_filled = False
+            if _looks_like_heading(sheet, rr, cc):
+                i += toward
+                continue
+        if _is_total(sheet, rr, cc, td) or _refers_to(sheet, rr, cc, r, c):
             if count:
                 before = (far, count, i - toward)
             far, count = -1, 0
@@ -1086,6 +1139,11 @@ class CellDelegate(QStyledItemDelegate):
     def paint(self, p, opt, index):
         super().paint(p, opt, index)
         t = self.win.table
+        if (index.row(), index.column()) in getattr(self.win, "find_set", ()):     # 1.8.1: Find's matches, in amber
+            p.save()
+            p.setPen(QPen(QColor("#E0A800"), 2))
+            p.drawRect(opt.rect.adjusted(2, 2, -2, -2) if index == t.currentIndex() else opt.rect.adjusted(1, 1, -1, -1))
+            p.restore()
         if index == t.currentIndex():
             p.save()
             p.setPen(QPen(QColor(self.win.c["bluedark"]), 2))
@@ -1245,6 +1303,8 @@ class Window(QMainWindow):
         mm.addAction("Save as CSV\u2026", self.save_csv)
         a = mm.addAction("Print\u2026 (printer or PDF)", self.print_list)
         a.setShortcut(QKeySequence("Ctrl+P"))
+        a = mm.addAction("Find\u2026", self.open_find)
+        a.setShortcut(QKeySequence("Ctrl+F"))
         mm.addSeparator()
         self.a_undo = mm.addAction("Undo", self.undo)
         self.a_undo.setShortcut(QKeySequence.StandardKey.Undo)
@@ -1282,6 +1342,37 @@ class Window(QMainWindow):
         self.bar2_layout.setContentsMargins(6, 0, 6, 5)
         self.bar2.hide()
         lay.addWidget(self.bar2)
+        # 1.8.1: Find (Ctrl+F): a line under the bar
+        self.findbar = QWidget()
+        self.findbar.setObjectName("bar2")
+        fl = QHBoxLayout(self.findbar)
+        fl.setContentsMargins(6, 0, 6, 5)
+        fl.setSpacing(4)
+        self.findtext = QLineEdit()
+        self.findtext.setObjectName("formula")
+        self.findtext.setPlaceholderText("Find")
+        self.findtext.setClearButtonEnabled(True)
+        self.findtext.textChanged.connect(lambda *_: self.run_find(True))
+        self.findtext.returnPressed.connect(lambda: self.find_step(-1 if QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier else 1))
+        self.findtext.installEventFilter(self)
+        self.findcount = QLabel("")
+        self.findcount.setMinimumWidth(52)
+        self.findcount.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        fl.addWidget(self.findtext, 1)
+        fl.addWidget(self.findcount)
+        for text, tip, fn in (("\u2191", "Previous (Shift+Enter)", lambda: self.find_step(-1)),
+                              ("\u2193", "Next (Enter)", lambda: self.find_step(1)),
+                              ("\u2715", "Close (Esc)", self.close_find)):
+            b = QToolButton()
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setAutoRaise(True)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.clicked.connect(fn)
+            fl.addWidget(b)
+        self.findbar.hide()
+        self.find_hits, self.find_set, self.find_at = [], set(), -1
+        lay.addWidget(self.findbar)
 
         self.table = Grid(self)
         self.table.setObjectName("grid")
@@ -1359,7 +1450,9 @@ class Window(QMainWindow):
         for keys, slot in (("Ctrl+T", self.toggle_on_top), ("Ctrl+B", self.toggle_bold), ("Alt+=", self.auto_sum), ("Ctrl+C", self.copy),
                            ("Ctrl+X", self.cut), ("Ctrl+V", self.paste), ("Ctrl+=", lambda: self.text_size(1)),
                            ("Ctrl++", lambda: self.text_size(1)), ("Ctrl+-", lambda: self.text_size(-1)),
-                           ("Ctrl+L", self.focus_namebox), ("F1", self.show_help)):
+                           ("Ctrl+L", self.focus_namebox), ("F1", self.show_help),
+                           ("F3", lambda: self.open_find() if not self.findbar.isVisible() else self.find_step(1)),
+                           ("Shift+F3", lambda: self.find_step(-1))):
             sc = QShortcut(QKeySequence(keys), self)
             sc.activated.connect(slot)
 
@@ -1896,6 +1989,13 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         return self.formula.text() != self.sheet.raw.get((r, c), "")
 
     def eventFilter(self, obj, e):
+        if obj is getattr(self, "findtext", None) and e.type() == QEvent.Type.KeyPress:
+            if e.key() == Qt.Key.Key_Escape:
+                self.close_find()
+                return True
+            if e.key() == Qt.Key.Key_F3:
+                self.find_step(-1 if e.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1)
+                return True
         if obj is self.formula and e.type() == QEvent.Type.KeyPress and e.key() == Qt.Key.Key_Escape and self.suggest:
             self.hide_suggest()
             return True
@@ -2191,6 +2291,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "📌 or Ctrl+T: keep the window on top of other windows\n"
             "Ctrl+= / Ctrl+−: larger or smaller text\n"
             "Ctrl+B: bold; \u25a7: shade the chosen cells (\u22ee \u2192 Clear Bold and Shade to undo them)\n"
+            "Find: Ctrl+F (or \u22ee \u25b8 Find); Enter for the next one, Esc to close.\n"
             "Ctrl+Shift+D: dark mode (also in the ⋮ menu)\n\n"
             "Everything is kept, also after closing, until you clear it."))
 
@@ -2352,6 +2453,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             self.delegate.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.NoHint)
 
     def open_list(self, lid):
+        if self.findbar.isVisible():
+            self.close_find()
         self.finish_typing()
         self.save()
         e = next((l for l in self.read_index()["lists"] if l.get("id") == lid), None)
@@ -2363,6 +2466,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         self.status.setText("Opened “%s”" % e["name"])
 
     def new_list(self, name, data=None):
+        if self.findbar.isVisible():
+            self.close_find()
         self.finish_typing()
         self.save()
         self.list = {"id": self.new_id(), "name": self.unique_name(name)}
@@ -2583,6 +2688,56 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         if got.get("skipped"):
             msg += " (%d cells beyond Z or row %d left out)" % (got["skipped"], ROWS)
         self.status.setText(msg)
+
+    # ---------------------------------------------------------------- Find (1.8.1): Ctrl+F
+    def open_find(self):
+        self.finish_typing()
+        self.findbar.show()
+        self.findtext.setFocus()
+        self.findtext.selectAll()
+        self.run_find(False)
+
+    def close_find(self):
+        self.findbar.hide()
+        self.find_hits, self.find_set, self.find_at = [], set(), -1
+        self.findcount.setText("")
+        self.table.viewport().update()
+        self.table.setFocus()
+
+    def run_find(self, jump=True):
+        q = self.findtext.text().strip().lower()
+        self.find_hits, self.find_at = [], -1
+        if q:
+            for (r, c) in sorted(self.sheet.raw):
+                if q in self.shown_text(r, c).lower() or q in self.sheet.raw[(r, c)].lower():
+                    self.find_hits.append((r, c))
+        self.find_set = set(self.find_hits)
+        self.table.viewport().update()
+        if not q:
+            self.findcount.setText("")
+            return
+        if not self.find_hits:
+            self.findcount.setText("none")
+            return
+        here = (max(0, self.table.currentRow()), max(0, self.table.currentColumn()))
+        self.find_at = next((i for i, h in enumerate(self.find_hits) if h >= here), 0)
+        self.show_find(jump)
+
+    def show_find(self, jump=True):
+        self.findcount.setText("%d of %d" % (self.find_at + 1, len(self.find_hits)))
+        if jump:
+            r, c = self.find_hits[self.find_at]
+            self.table.clearSelection()
+            self.table.setCurrentCell(r, c)
+            self.table.scrollToItem(self.table.item(r, c) or QTableWidgetItem())
+            self.selection_moved()
+
+    def find_step(self, d):
+        if not self.find_hits:
+            self.run_find(True)
+            return
+        self.find_at = (self.find_at + d) % len(self.find_hits)
+        self.show_find(True)
 
     # ---------------------------------------------------------------- the % button (1.8.0)
     def percent_button(self):
