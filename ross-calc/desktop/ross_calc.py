@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.8.1"
+VERSION = "1.8.2"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -1295,12 +1295,15 @@ class Window(QMainWindow):
         mm = QMenu(self.b_more)
         a = mm.addAction("Lists\u2026 (open, new, rename, delete)", self.lists_dialog)
         a.setShortcut(QKeySequence("Ctrl+O"))
-        a = mm.addAction("Save As\u2026 (a copy under a new name)", self.save_as_list)
+        # 1.8.2: Save writes over the list's own file; Save As picks a new one (which then is the list's file)
+        self.a_save = mm.addAction("Save", self.save_to_file)
+        self.a_save.setShortcut(QKeySequence("Ctrl+S"))
+        a = mm.addAction("Save As\u2026 (to a new file: XLSX or CSV)", self.save_as_file)
         a.setShortcut(QKeySequence("Ctrl+Shift+S"))
         mm.addAction("Open a File\u2026 (XLSX or CSV)", self.open_file)
-        a = mm.addAction("Save as XLSX\u2026 (for LibreOffice or Excel)", self.save_xlsx)
-        a.setShortcut(QKeySequence("Ctrl+S"))
-        mm.addAction("Save as CSV\u2026", self.save_csv)
+        mm.addAction("Save a CSV Copy\u2026 (what the cells show)", self.save_csv)
+        mm.addAction("Duplicate List\u2026", self.duplicate_list)
+        mm.aboutToShow.connect(self.name_save_action)
         a = mm.addAction("Print\u2026 (printer or PDF)", self.print_list)
         a.setShortcut(QKeySequence("Ctrl+P"))
         a = mm.addAction("Find\u2026", self.open_find)
@@ -2341,7 +2344,16 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "format": {ref_name(r, c): f for (r, c), f in sorted(self.fmt.items())},
             "heights": {str(r + 1): h for r, h in sorted(self.heights.items())},
             "current": ref_name(max(0, self.table.currentRow()), max(0, self.table.currentColumn())),
+            "file": self.list.get("file"), "saved": self.list.get("saved", ""),   # 1.8.2: its file, and what it held then
         }
+
+    def content_sig(self):
+        d = self.list_data()
+        return json.dumps([d["cells"], d["format"], d["widths"], d["heights"]], sort_keys=True)
+
+    def name_save_action(self):
+        f = self.list.get("file")
+        self.a_save.setText("Save (to %s)" % os.path.basename(f) if f else "Save (asks where, the first time)")
 
     def apply_list_data(self, data):
         self.loading = True
@@ -2379,8 +2391,12 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         self.show_list_name()
 
     def show_list_name(self):
-        self.b_list.setText("▤ %s ▾" % self.list["name"])
-        self.setWindowTitle("%s – %s" % (self.list["name"], APP_NAME))
+        f = self.list.get("file")
+        dirty = bool(f) and self.list.get("saved") != self.content_sig()
+        self.b_list.setText("\u25a4 %s%s \u25be" % (self.list["name"], " \u2022" if dirty else ""))
+        self.b_list.setToolTip(("Saves to %s%s. Click for the Lists menu." % (f, " (changes not saved to it yet: Ctrl+S)" if dirty else ""))
+                               if f else "Lists: open another, make a new one, save, rename, delete (Ctrl+O)")
+        self.setWindowTitle("%s%s \u2013 %s" % ("\u2022 " if dirty else "", self.list["name"], APP_NAME))
 
     def save(self):
         settings = {
@@ -2390,6 +2406,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "text_size": self.pt, "dark": self.dark,
         }
         self._write_json(DATA_FILE, settings)
+        if hasattr(self, "b_list"):
+            self.show_list_name()
         if not self.list.get("id"):
             return
         if not self._write_json(self.list_path(self.list["id"]), self.list_data()):
@@ -2427,9 +2445,10 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
                 self._write_json(self.list_path(lid), old)
             self._write_json(LISTS_FILE, ix)
         e = next((l for l in ix["lists"] if l.get("id") == ix.get("current")), ix["lists"][0])
-        self.list = {"id": e["id"], "name": e["name"]}
+        d0 = self._read_json(self.list_path(e["id"])) or {}
+        self.list = {"id": e["id"], "name": e["name"], "file": d0.get("file"), "saved": d0.get("saved", "")}
         self.loading = False
-        self.apply_list_data(self._read_json(self.list_path(e["id"])))
+        self.apply_list_data(d0)
 
     @staticmethod
     def new_id():
@@ -2460,30 +2479,37 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         e = next((l for l in self.read_index()["lists"] if l.get("id") == lid), None)
         if not e:
             return
-        self.list = {"id": e["id"], "name": e["name"]}
-        self.apply_list_data(self._read_json(self.list_path(lid)))
+        d0 = self._read_json(self.list_path(lid)) or {}
+        self.list = {"id": e["id"], "name": e["name"], "file": d0.get("file"), "saved": d0.get("saved", "")}
+        self.apply_list_data(d0)
         self.save()
         self.status.setText("Opened “%s”" % e["name"])
 
-    def new_list(self, name, data=None):
+    def new_list(self, name, data=None, file=None):
         if self.findbar.isVisible():
             self.close_find()
         self.finish_typing()
         self.save()
-        self.list = {"id": self.new_id(), "name": self.unique_name(name)}
+        self.list = {"id": self.new_id(), "name": self.unique_name(name), "file": file, "saved": ""}
         self.apply_list_data(data)
+        if file:
+            self.list["saved"] = self.content_sig()      # just opened from it: nothing to save yet
+            self.show_list_name()
         self.save()
 
     def ask_name(self, title, label, value):
         text, ok = QInputDialog.getText(self, title, label, QLineEdit.EchoMode.Normal, value)
         return text.strip() if ok and text.strip() else None
 
-    def save_as_list(self):
-        name = self.ask_name("Save As", "A name for the copy of this list:", self.unique_name(self.list["name"] + " copy"))
+    def duplicate_list(self):
+        """1.8.2: (was Save As) a copy of the list, under a new name"""
+        name = self.ask_name("Duplicate List", "A name for the copy of this list:", self.unique_name(self.list["name"] + " copy"))
         if name:
             self.finish_typing()
-            self.new_list(name, self.list_data())
-            self.status.setText("Saved a copy as “%s”" % self.list["name"])
+            data = self.list_data()
+            data.pop("file", None)
+            self.new_list(name, data)
+            self.status.setText("Made a copy: \u201c%s\u201d" % self.list["name"])
 
     def rename_list(self, lid):
         ix = self.read_index()
@@ -2595,9 +2621,10 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             return go
 
         lw.itemDoubleClicked.connect(lambda *_: do_open())
-        buttons = [("Open", do_open), ("New List…", do_new), ("Save As…", later(self.save_as_list)),
+        buttons = [("Open", do_open), ("New List…", do_new), ("Duplicate\u2026", later(self.duplicate_list)),
                    ("Rename…", do_rename), ("Delete…", do_delete), ("Open a File…", later(self.open_file)),
-                   ("Save as XLSX…", later(self.save_xlsx)), ("Save as CSV…", later(self.save_csv)), ("Close", d.reject)]
+                   ("Save", later(self.save_to_file)), ("Save As\u2026", later(self.save_as_file)),
+                   ("CSV Copy\u2026", later(self.save_csv)), ("Close", d.reject)]
         for i, (label, fn) in enumerate(buttons):
             b = QPushButton(label)
             b.clicked.connect(fn)
@@ -2613,29 +2640,76 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             folder = os.path.expanduser("~")
         return os.path.join(folder, base + ext)
 
-    def save_xlsx(self):
-        from PyQt6.QtWidgets import QFileDialog
-        self.finish_typing()
-        path, _ = QFileDialog.getSaveFileName(self, "Save as XLSX", self._file_name(".xlsx"), "Spreadsheet (*.xlsx)")
-        if not path:
-            return
-        if not path.lower().endswith(".xlsx"):
-            path += ".xlsx"
-        hh = self.table.horizontalHeader()
-        try:
+    def write_file(self, path):
+        """The list into its file: XLSX keeps everything; a CSV keeps formulas as typed (=SUM(B2:B5))."""
+        import csv
+        if path.lower().endswith(".csv"):
+            rows = [r for (r, c) in self.sheet.raw]
+            cols = [c for (r, c) in self.sheet.raw]
+            tmp = path + ".part"
+            with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.writer(f)
+                for r in range(max(rows) + 1 if rows else 0):
+                    row = []
+                    for c in range(max(cols) + 1):
+                        raw = self.sheet.raw.get((r, c), "")
+                        body = formula_body(raw) if raw else None
+                        row.append("=" + body.replace(";", ",") if body is not None else self.shown_text(r, c))
+                    w.writerow(row)
+            os.replace(tmp, path)
+        else:
+            hh = self.table.horizontalHeader()
             write_xlsx(path, self.list["name"], self.sheet, self.fmt, [hh.sectionSize(c) for c in range(COLS)],
                        self.heights, STD_W)
+
+    def save_to_file(self):
+        """1.8.2: Save (Ctrl+S): writes over the list's own file without asking; the first time, asks where."""
+        self.finish_typing()
+        path = self.list.get("file")
+        if not path:
+            return self.save_as_file()
+        try:
+            self.write_file(path)
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't Save", "%s\n\n%s\n\nChoose where to save it." % (path, e.strerror))
+            return self.save_as_file()
+        self.list["saved"] = self.content_sig()
+        self.save()
+        self.show_list_name()
+        self.status.setText("Saved to " + os.path.basename(path))
+
+    def save_as_file(self):
+        """1.8.2: Save As (Ctrl+Shift+S): a new file (XLSX or CSV), which from then on is the list's file."""
+        from PyQt6.QtWidgets import QFileDialog
+        self.finish_typing()
+        cur = self.list.get("file")
+        start = cur if cur else self._file_name(".xlsx")
+        path, chosen = QFileDialog.getSaveFileName(self, "Save As", start, "Spreadsheet (*.xlsx);;CSV (*.csv)",
+                                                   "CSV (*.csv)" if cur and cur.lower().endswith(".csv") else "Spreadsheet (*.xlsx)")
+        if not path:
+            return
+        if not re.search(r"\.(xlsx|csv)$", path, re.I):
+            path += ".csv" if chosen.startswith("CSV") else ".xlsx"
+        try:
+            self.write_file(path)
         except OSError as e:
             QMessageBox.warning(self, "Couldn't Save", "%s\n\n%s" % (path, e.strerror))
             return
         self.last_folder = os.path.dirname(path)
-        self.status.setText("Saved " + os.path.basename(path))
+        self.list["file"] = path
+        self.list["saved"] = self.content_sig()
+        self.save()
+        self.show_list_name()
+        self.status.setText("Saved to %s \u2014 Ctrl+S saves to it from now on" % os.path.basename(path))
+
+    def save_xlsx(self):            # (kept for anything that still calls it)
+        self.save_to_file()
 
     def save_csv(self):
         from PyQt6.QtWidgets import QFileDialog
         import csv
         self.finish_typing()
-        path, _ = QFileDialog.getSaveFileName(self, "Save as CSV", self._file_name(".csv"), "CSV (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, "Save a CSV Copy", self._file_name(".csv"), "CSV (*.csv)")
         if not path:
             return
         if not path.lower().endswith(".csv"):
@@ -2682,7 +2756,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
                 "widths": {col_name(int(c)): w for c, w in got["widths"].items()},
                 "heights": {str(int(r) + 1): h for r, h in got["heights"].items()}}
         name = re.sub(r"\.(xlsx|csv|txt)$", "", os.path.basename(path), flags=re.I).strip() or got.get("name") or "Opened"
-        self.new_list(name, data)
+        self.new_list(name, data, file=os.path.abspath(path) if not path.lower().endswith(".txt") else None)
         self.last_folder = os.path.dirname(path)
         msg = "Opened “%s” as the list “%s”" % (os.path.basename(path), self.list["name"])
         if got.get("skipped"):

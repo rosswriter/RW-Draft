@@ -16,9 +16,12 @@ What it does:
   it (40 becomes 40+; an empty cell starts with =), ready for a number or a tap on a cell. x works as × (4x5, A1xB1).
 - On the tablet: one tap on an empty cell opens the keyboard, and after Enter the next cell is ready to type in.
 - Named lists ("Anthropic credit", "Gas & electricity"…): the Lists menu (tap the list's name at the bottom, or
-  Ctrl+O) opens, makes, copies (Save As), renames and deletes them; each saves itself as you type.
-- Files: Save as XLSX (Ctrl+S) keeps formulas, bold, shading, percentages, £ amounts and column widths, and opens in
-  LibreOffice, Excel and Google Sheets; Open a File reads XLSX or CSV as a new list; Save as CSV for anything else.
+  Ctrl+O) opens, makes, copies (Duplicate), renames and deletes them; each saves itself as you type.
+- Files: Save (Ctrl+S) writes straight over the list's own file, asking where only the first time; Save As
+  (Ctrl+Shift+S) saves to a new XLSX or CSV file, which then becomes the list's file. A dot on the list's name shows
+  unsaved changes. XLSX keeps formulas, bold, shading, percentages, £ amounts and column widths, and opens in
+  LibreOffice, Excel and Google Sheets; Open a File reads XLSX or CSV, and Save then writes back to that file;
+  Save a CSV Copy writes what the cells show.
 - Shortcut words: `now` (date and time, e.g. Nov 5, 14.30), `today` (Nov 5); `addr`, `addl`, `addu` (or `adda`),
   `addb`: add every number to the right, left, above, below.
 - % on the top bar: choose A1 then B1 and tap % for A1 as a percentage of B1; or tap % while typing a sum, or on a number.
@@ -43,7 +46,7 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
 ## The desktop package
 
     sh ross-calc/desktop/build-deb.sh OUT-DIR
-    sudo apt install ./OUT-DIR/ross-calc_1.8.1_all.deb
+    sudo apt install ./OUT-DIR/ross-calc_1.8.2_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
 

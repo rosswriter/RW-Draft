@@ -1,15 +1,15 @@
-// Ross Calc (web) 1.8.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.2: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.1";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.1";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.2";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.2";
 
-const VERSION = "1.8.1";
+const VERSION = "1.8.2";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.8.1: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -24,7 +24,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const S = {
   sheet: new Sheet(), fmt: new Map(), widths: new Array(COLS).fill(STD_W), heights: new Map(),
   dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null,
-  list: { id: "", name: "My List" },          // 1.8.1: the named list in this window
+  list: { id: "", name: "My List" },          // 1.8.2: the named list in this window
 };
 const key = (r, c) => r * 100 + c;
 const cells = [];                   // cells[r][c]: the <td>
@@ -130,7 +130,7 @@ function renderCell(r, c) {
   const td = cells[r][c];
   let [text, isNum, err] = S.sheet.shown(r, c);
   const f = S.fmt.get(key(r, c)) || {};
-  if (f.pct && isNum) {                          // 1.8.1: shown as a percentage
+  if (f.pct && isNum) {                          // 1.8.2: shown as a percentage
     try { const v = S.sheet.value(r, c); if (typeof v === "number") text = showPercent(v); } catch (e) { /* shown as is */ }
   }
   if (td.textContent !== text) td.textContent = text;
@@ -323,7 +323,7 @@ function startEdit(text = null, mode = "edit") {
   maybeSuggest(editor);
 }
 
-// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.8.1)
+// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.8.2)
 // = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max…): the
 // formulas it can stand for here, each with what it comes to. Tap one; Enter takes the first only for = or a whole
 // word (so a label such as "Maximum" or "Address" is never turned into a sum); ↓ ↑ choose; Esc puts them away.
@@ -410,7 +410,7 @@ function endEdit(save, dr = 0, dc = 0) {
   const { r, c } = S.editing;
   const text = editor.value;
   if (save && (dr || dc) && S.lastPointer === "touch") {
-    // 1.8.1, on a tablet: the next cell is ready to type in, and the keyboard stays up
+    // 1.8.2, on a tablet: the next cell is ready to type in, and the keyboard stays up
     S.editing = null;
     S.point = null;
     clearPointed();
@@ -640,7 +640,7 @@ gridwrap.addEventListener("pointerup", (e) => {
     const [r1, c1, r2, c2] = area();
     const single = r1 === r2 && c1 === c2;
     if (single && S.cur[0] === r && S.cur[1] === c) startEdit(null, "edit");   // a second tap: type in it
-    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.8.1: an empty cell: type at once
+    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.8.2: an empty cell: type at once
     else { select(r, c); gridwrap.focus({ preventScroll: true }); }
     return;
   }
@@ -841,8 +841,8 @@ app.addEventListener("keydown", (e) => {
   else if (ctrl && !e.shiftKey && (k === "o" || k === "O")) { e.preventDefault(); listsDialog(); }
   else if (ctrl && !e.shiftKey && (k === "f" || k === "F")) { e.preventDefault(); openFind(); }
   else if (k === "F3" && e.target !== findtext) { e.preventDefault(); if (findbar.hidden) openFind(); else findStep(e.shiftKey ? -1 : 1); }
-  else if (ctrl && e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveAsList(); }
-  else if (ctrl && !e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveXLSX(); }
+  else if (ctrl && e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveAsFile(); }
+  else if (ctrl && !e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveToFile(); }
   else if (ctrl && !e.shiftKey && (k === "p" || k === "P")) { e.preventDefault(); printList(); }
 });
 
@@ -1085,9 +1085,9 @@ function shadeMenu(x, y, anchor) {
 function moreMenu() {
   const items = [
     { label: "Lists\u2026 (open, new, rename, delete)", key: "Ctrl+O", act: listsDialog },
-    { label: "Save As\u2026 (a copy under a new name)", key: "Ctrl+Shift+S", act: saveAsList },
+    { label: S.list.file ? `Save (to ${S.list.file.name})` : "Save (asks where, the first time)", key: "Ctrl+S", act: saveToFile },
+    { label: "Save As\u2026 (to a new file: XLSX or CSV)", key: "Ctrl+Shift+S", act: saveAsFile },
     { label: "Open a File\u2026 (XLSX or CSV)", act: openFile },
-    { label: "Save as XLSX (for LibreOffice or Excel)", key: "Ctrl+S", act: saveXLSX },
     { label: "Print\u2026 (printer or PDF)", key: "Ctrl+P", act: printList },
     { label: "Find\u2026", key: "Ctrl+F", act: openFind },
     "-",
@@ -1106,7 +1106,7 @@ function moreMenu() {
     { label: "Smaller Text", key: "Ctrl+−", act: () => textSize(-1) },
   ];
   if (canFloat()) items.push({ label: floatWin ? "Bring Back from Floating" : "Float (on top of other windows)", act: toggleFloat });
-  items.push("-", { label: "Save as CSV", act: saveCSV },
+  items.push("-", { label: "Save a CSV Copy\u2026 (what the cells show)", act: saveCSV },
     { label: "How to Use It", key: "F1", act: help });
   showMenu(0, 0, items, $("b-more"));
 }
@@ -1179,7 +1179,7 @@ function help() {
       "   right, left, above, below. % : A1 then B1, tap % for A1 as a percentage of B1; or % a sum, or a number.\n" +
       "Lists (⋮ ▸ Lists, or tap the list's name at the bottom): New, Open, Save As, Rename, Delete; each saves itself.\n" +
       "Find: Ctrl+F (or ⋮ ▸ Find); Enter for the next one, Esc to close.\n" +
-      "Save as XLSX (Ctrl+S) for LibreOffice or Excel; Open a File reads XLSX or CSV as a new list. Print: Ctrl+P.\n" +
+      "Save (Ctrl+S) writes over the list's own file; Save As (Ctrl+Shift+S) picks a new one (XLSX or CSV); Open a File reads XLSX or CSV as a new list. Print: Ctrl+P.\n" +
       "Σ (Alt+=): add up the numbers above (or to the left); with several cells chosen, totals go below them.\n" +
       "Choose several cells: drag across them (Shift+click), or on a tablet tap the first and press and hold the last.\n" +
       "Ctrl+D fill down, Ctrl+R fill right (formulas follow: A1 becomes A2).\n" +
@@ -1263,7 +1263,13 @@ function listData() {
     heights: Object.fromEntries([...S.heights].sort((a, b) => a[0] - b[0]).map(([r, h]) => [String(r + 1), h])),
     format: Object.fromEntries([...S.fmt].sort((a, b) => a[0] - b[0]).map(([k, f]) => [refName(Math.floor(k / 100), k % 100), f])),
     current: refName(...S.cur),
+    file: S.list.file || null, saved: S.list.saved || "",     // 1.8.2: the file it saves to, and what it held then
   };
+}
+// what the list holds, to tell whether it has changed since it was last saved to its file
+function contentSig() {
+  const d = listData();
+  return JSON.stringify([d.cells, d.format, d.widths, d.heights]);
 }
 function applyListData(data) {
   S.sheet = new Sheet();
@@ -1304,6 +1310,7 @@ let saveTimer = 0;
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); }
 function save() {
   clearTimeout(saveTimer);
+  showListName();
   store.set(SETTINGS, { dark: S.dark, text_size: S.pt });
   if (!S.list.id) return;
   if (!store.set(LISTKEY(S.list.id), listData())) return;
@@ -1317,7 +1324,7 @@ function save() {
 
 function load() {
   const set = store.get(SETTINGS);
-  const old = store.get(STORE);                     // before 1.8.1: one sheet
+  const old = store.get(STORE);                     // before 1.8.0: one sheet
   const st = set || old || {};
   S.dark = !!st.dark;
   if (Number.isFinite(st.text_size)) S.pt = Math.max(11, Math.min(26, st.text_size));
@@ -1330,14 +1337,20 @@ function load() {
   }
   const want = new URLSearchParams(location.search).get("list");
   const e = ix.lists.find((l) => l.id === want) || ix.lists.find((l) => l.id === ix.current) || ix.lists[0];
-  S.list = { id: e.id, name: e.name };
-  applyListData(store.get(LISTKEY(e.id)));
+  const d0 = store.get(LISTKEY(e.id));
+  S.list = { id: e.id, name: e.name, file: (d0 && d0.file) || null, saved: (d0 && d0.saved) || "" };
+  applyListData(d0);
   showListName();
 }
 
 function showListName() {
   const chip = $("b-list");
-  if (chip) chip.querySelector("span").textContent = S.list.name;
+  const f = S.list.file, dirty = !!f && S.list.saved !== contentSig();
+  if (chip) {
+    chip.querySelector("span").textContent = S.list.name + (dirty ? " \u2022" : "");
+    chip.title = f ? `Saves to ${f.name}${dirty ? " (changes not saved to it yet: Ctrl+S)" : ""}. Tap for the Lists menu.`
+      : "Lists: open another, make a new one, save, rename, delete (Ctrl+O)";
+  }
   document.title = S.list.name + " – Ross Calc";
 }
 function uniqueName(name) {
@@ -1359,8 +1372,9 @@ function openList(id) {
   const e = readIndex().lists.find((l) => l.id === id);
   if (!e) return;
   clearShown();
-  S.list = { id: e.id, name: e.name };
-  applyListData(store.get(LISTKEY(e.id)));
+  const d0 = store.get(LISTKEY(e.id));
+  S.list = { id: e.id, name: e.name, file: (d0 && d0.file) || null, saved: (d0 && d0.saved) || "" };
+  applyListData(d0);
   showList();
   save();
   status.textContent = "Opened “" + e.name + "”";
@@ -1374,22 +1388,23 @@ function clearShown() {                             // empties the grid of the o
   }
   shown.clear();
 }
-function newList(name, data = null) {
+function newList(name, data = null, file = null) {
   if (!findbar.hidden) closeFind();
   if (S.editing) endEdit(true);
   save();
   clearShown();
-  S.list = { id: newId(), name: uniqueName(name) };
+  S.list = { id: newId(), name: uniqueName(name), file, saved: "" };
   applyListData(data);
+  if (file) S.list.saved = contentSig();            // just opened from it: nothing to save yet
   showList();
   save();
 }
-async function saveAsList() {
-  const name = await askText("Save As", "A name for the copy of this list:", uniqueName(S.list.name + " copy"));
+async function duplicateList() {                   // 1.8.2: (was Save As) a copy of the list, under a new name
+  const name = await askText("Duplicate List", "A name for the copy of this list:", uniqueName(S.list.name + " copy"));
   if (!name) return;
   const data = listData();
   newList(name.trim(), data);
-  status.textContent = "Saved a copy as “" + S.list.name + "”";
+  status.textContent = "Made a copy: \u201c" + S.list.name + "\u201d";
 }
 async function renameList(id) {
   const ix = readIndex(), e = ix.lists.find((l) => l.id === id);
@@ -1428,8 +1443,9 @@ function listsDialog() {
   openDialog((d, done) => {
     const draw = () => {
       d.innerHTML = `<h2>Lists</h2><div class="lists"></div>
-        <div class="row left"><button class="new">New List</button><button class="saveas">Save As…</button></div>
-        <div class="row left"><button class="open">Open a File…</button><button class="xlsx">Save as XLSX</button><button class="csv">Save as CSV</button></div>
+        <div class="row left"><button class="new">New List</button><button class="dup">Duplicate\u2026</button><button class="open">Open a File\u2026</button></div>
+        <div class="row left"><button class="save">Save</button><button class="saveas">Save As\u2026</button><button class="csv">CSV Copy\u2026</button></div>
+        <p class="filenote"></p>
         <div class="row"><button class="go close">Close</button></div>`;
       const box = d.querySelector(".lists");
       const ix = readIndex();
@@ -1457,10 +1473,13 @@ function listsDialog() {
         const nm = await askText("New List", "A name for the new list:", uniqueName("List " + (readIndex().lists.length + 1)));
         if (nm && nm.trim()) newList(nm.trim());
       };
-      d.querySelector(".saveas").onclick = () => { d.close(); saveAsList(); };
+      d.querySelector(".dup").onclick = () => { d.close(); duplicateList(); };
       d.querySelector(".open").onclick = () => { done(true); openFile(); };
-      d.querySelector(".xlsx").onclick = () => { done(true); saveXLSX(); };
+      d.querySelector(".save").onclick = () => { done(true); saveToFile(); };
+      d.querySelector(".saveas").onclick = () => { done(true); saveAsFile(); };
       d.querySelector(".csv").onclick = () => { done(true); saveCSV(); };
+      d.querySelector(".filenote").textContent = S.list.file ? `\u201c${S.list.name}\u201d saves to ${S.list.file.name}`
+        : `\u201c${S.list.name}\u201d has no file yet: Save asks where.`;
       d.querySelector(".close").onclick = () => done(true);
     };
     draw();
@@ -1495,12 +1514,165 @@ async function saveBytes(name, mime, bytes) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
-async function saveXLSX() {
-  if (S.editing) endEdit(true);
-  const bytes = await writeXLSX({ name: S.list.name, sheet: S.sheet, fmt: S.fmt, widths: S.widths, heights: S.heights, stdWidth: STD_W });
-  await saveBytes(safeFile(S.list.name) + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
+// 1.8.2: each list remembers its file. Save (Ctrl+S) writes over it without asking; Save As (Ctrl+Shift+S) asks for
+// a new one (XLSX, or CSV), which from then on is the list's file. Where the file is kept:
+//   "handle"  Chrome or Edge on a computer: the file itself (allowed once per visit, when asked)
+//   "android" the tablet app: the file itself, through the app
+//   "copy"    other browsers: a new copy is downloaded each time (they can't write over a file)
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const fileType = (name) => (/\.csv$/i.test(name) ? "csv" : "xlsx");
+let idbP = null;
+function idb() {
+  if (!idbP) idbP = new Promise((res) => {
+    try {
+      const r = indexedDB.open("ross-calc", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("files");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return idbP;
 }
-function openFile() {
+async function idbDo(mode, fn) {
+  const db = await idb();
+  if (!db) return null;
+  return new Promise((res) => {
+    try {
+      const tx = db.transaction("files", mode), st = tx.objectStore("files");
+      const rq = fn(st);
+      rq.onsuccess = () => res(rq.result ?? null);
+      rq.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+const keepHandle = (id, h) => idbDo("readwrite", (st) => st.put(h, id));
+const getHandle = (id) => idbDo("readonly", (st) => st.get(id));
+
+// the list as the file's bytes: XLSX keeps everything; a list's own CSV keeps formulas as typed (=SUM(B2:B5))
+async function fileBytes(type) {
+  if (type === "csv") return new TextEncoder().encode("﻿" + csvText(true));
+  return writeXLSX({ name: S.list.name, sheet: S.sheet, fmt: S.fmt, widths: S.widths, heights: S.heights, stdWidth: STD_W });
+}
+function csvText(formulas) {
+  let maxR = -1, maxC = -1;
+  for (const [r, c] of S.sheet.entries()) { maxR = Math.max(maxR, r); maxC = Math.max(maxC, c); }
+  const q = (v) => (/[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  const lines = [];
+  for (let r = 0; r <= maxR; r++) {
+    const row = [];
+    for (let c = 0; c <= maxC; c++) {
+      const raw = S.sheet.get(r, c), body = raw ? formulaBody(raw) : null;
+      row.push(q(formulas && body !== null ? "=" + body.replace(/;/g, ",") : S.sheet.shown(r, c)[0]));
+    }
+    lines.push(row.join(","));
+  }
+  return lines.join("\r\n") + "\r\n";
+}
+function savedNow(msg) {
+  S.list.saved = contentSig();
+  save();
+  status.textContent = msg;
+}
+async function saveToFile() {
+  if (S.editing) endEdit(true);
+  const f = S.list.file;
+  if (!f) return saveAsFile();
+  const type = f.type || fileType(f.name), mime = type === "csv" ? "text/csv" : XLSX_MIME;
+  const bytes = await fileBytes(type);
+  if (f.where === "android" && window.RossCalcAndroid && window.RossCalcAndroid.writeUri) {
+    if (window.RossCalcAndroid.writeUri(f.uri, b64(bytes))) return savedNow("Saved to " + f.name);
+    status.textContent = `Couldn't write to ${f.name} (moved or deleted?): choose where to save it.`;
+    return saveAsFile();
+  }
+  if (f.where === "handle") {
+    const h = await getHandle(S.list.id);
+    if (h) {
+      try {
+        let ok = (await h.queryPermission({ mode: "readwrite" })) === "granted";
+        if (!ok) ok = (await h.requestPermission({ mode: "readwrite" })) === "granted";
+        if (ok) {
+          const w = await h.createWritable();
+          await w.write(bytes);
+          await w.close();
+          return savedNow("Saved to " + f.name);
+        }
+      } catch (e) { /* asked where, below */ }
+    }
+    status.textContent = `Couldn't write to ${f.name}: choose where to save it.`;
+    return saveAsFile();
+  }
+  // a browser that can't write over a file: a fresh copy, under the same name
+  downloadBytes(f.name, mime, bytes);
+  savedNow(`Saved a new copy of ${f.name} (this browser can't write over a file)`);
+}
+async function saveAsFile() {
+  if (S.editing) endEdit(true);
+  const suggested = safeFile(S.list.name) + "." + ((S.list.file && S.list.file.type) || "xlsx");
+  if (window.RossCalcAndroid && window.RossCalcAndroid.saveFileBase64) {
+    // the app asks where; once written, it tells the page (RossCalcSaved) and that file becomes the list's
+    pendingSave = { id: S.list.id };
+    const type = fileType(suggested);
+    window.RossCalcAndroid.saveFileBase64(suggested, type === "csv" ? "text/csv" : XLSX_MIME, b64(await fileBytes(type)));
+    return;
+  }
+  const w = doc().defaultView;
+  if (w.showSaveFilePicker) {
+    let h;
+    try {
+      h = await w.showSaveFilePicker({ suggestedName: suggested, types: [
+        { description: "Spreadsheet (XLSX)", accept: { [XLSX_MIME]: [".xlsx"] } },
+        { description: "CSV", accept: { "text/csv": [".csv"] } }] });
+    } catch (e) { if (e.name === "AbortError") return; h = null; }
+    if (h) {
+      const type = fileType(h.name);
+      const wr = await h.createWritable();
+      await wr.write(await fileBytes(type));
+      await wr.close();
+      await keepHandle(S.list.id, h);
+      S.list.file = { name: h.name, type, where: "handle" };
+      return savedNow("Saved to " + h.name + " — Ctrl+S saves to it from now on");
+    }
+  }
+  const name = await askText("Save As", "A name for the file (.xlsx, or .csv):", suggested);
+  if (!name) return;
+  const file = /\.(xlsx|csv)$/i.test(name) ? name : name + ".xlsx", type = fileType(file);
+  downloadBytes(file, type === "csv" ? "text/csv" : XLSX_MIME, await fileBytes(type));
+  S.list.file = { name: file, type, where: "copy" };
+  savedNow("Saved " + file + " (to Downloads)");
+}
+let pendingSave = null;
+window.RossCalcSaved = (uri, name) => {               // the tablet app: written, here is where
+  if (!pendingSave || pendingSave.id !== S.list.id) return;
+  pendingSave = null;
+  S.list.file = { name, type: fileType(name), where: "android", uri };
+  savedNow("Saved to " + name + " — Ctrl+S saves to it from now on");
+};
+function downloadBytes(name, mime, bytes) {
+  const a = doc().createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  a.download = name;
+  doc().body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+async function saveXLSX() { return saveToFile(); }  // (kept for anything that still calls it)
+
+async function openFile() {
+  if (window.RossCalcAndroid && window.RossCalcAndroid.openFile) { window.RossCalcAndroid.openFile(); return; }
+  const w = doc().defaultView;
+  if (w.showOpenFilePicker) {
+    let h;
+    try {
+      [h] = await w.showOpenFilePicker({ types: [{ description: "Spreadsheets", accept: {
+        [XLSX_MIME]: [".xlsx"], "text/csv": [".csv"], "text/plain": [".txt"] } }] });
+    } catch (e) { if (e.name === "AbortError") return; h = null; }
+    if (h) {
+      const f = await h.getFile();
+      if (await openBytes(f.name, new Uint8Array(await f.arrayBuffer()), { name: f.name, type: fileType(f.name), where: "handle" }))
+        await keepHandle(S.list.id, h);
+      return;
+    }
+  }
   const inp = doc().createElement("input");
   inp.type = "file";
   inp.accept = ".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain";
@@ -1508,13 +1680,13 @@ function openFile() {
   inp.onchange = async () => {
     const f = inp.files && inp.files[0];
     inp.remove();
-    if (f) await openBytes(f.name, new Uint8Array(await f.arrayBuffer()));
+    if (f) await openBytes(f.name, new Uint8Array(await f.arrayBuffer()), { name: f.name, type: fileType(f.name), where: "copy" });
   };
   doc().body.append(inp);
   inp.click();
 }
-// a file's contents (from the file picker, or the tablet app) -> a new list named after the file
-async function openBytes(fileName, bytes) {
+// a file's contents -> a new list named after the file, which saves back to it (Ctrl+S)
+async function openBytes(fileName, bytes, file = null) {
   try {
     const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
     const got = isZip ? await readXLSX(bytes) : readCSV(new TextDecoder().decode(bytes));
@@ -1524,17 +1696,19 @@ async function openBytes(fileName, bytes) {
     for (const [c, w] of Object.entries(got.widths)) data.widths[colName(+c)] = w;
     for (const [r, h] of Object.entries(got.heights)) data.heights[String(+r + 1)] = h;
     const name = fileName.replace(/\.(xlsx|csv|txt)$/i, "").trim() || got.name || "Opened";
-    newList(name, data);
+    newList(name, data, file && !/\.txt$/i.test(fileName) ? file : null);
     status.textContent = `Opened “${fileName}” as the list “${S.list.name}”` +
       (got.skipped ? ` (${got.skipped} cell${got.skipped === 1 ? "" : "s"} beyond Z or row ${ROWS} left out)` : "");
+    return true;
   } catch (e) {
     confirmBox("Couldn't Open the File", fileName, String(e.message || e), "OK");
+    return false;
   }
 }
-window.RossCalcOpenFile = (name, base64) => {         // the tablet app hands a chosen file here
+window.RossCalcOpenFile = (name, base64, uri, writable) => {   // the tablet app hands a chosen file here
   const bin = atob(base64), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return openBytes(name, bytes);
+  return openBytes(name, bytes, uri && writable ? { name, type: fileType(name), where: "android", uri } : { name, type: fileType(name), where: "copy" });
 };
 
 // ------------------------------------------------------------------ Find (1.8.1): Ctrl+F
@@ -1716,8 +1890,8 @@ refresh();
 paintSelection();
 requestAnimationFrame(() => { ensureVisible(...S.cur); gridwrap.focus({ preventScroll: true }); });
 window.RossCalc = { S, select, commit, startEdit, endEdit, autoSum, toggleBold, setShade, toggleDark, fillDown, undo, redo,
-  clearSelected, textSize, fit, standard, pasteText, save, area, percentButton, listsDialog, newList, openList, saveAsList,
-  renameList, deleteList, saveXLSX, openBytes, printHTML, printList, readIndex, openFind, closeFind, findStep };
+  clearSelected, textSize, fit, standard, pasteText, save, area, percentButton, listsDialog, newList, openList,
+  renameList, deleteList, saveXLSX, saveToFile, saveAsFile, duplicateList, contentSig, openBytes, printHTML, printList, readIndex, openFind, closeFind, findStep };
 
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.RossCalcAndroid)
   navigator.serviceWorker.register("sw.js").catch(() => { /* works without the offline copy too */ });
