@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/ross-calc.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="calc.css?v=1.6.1">
+<link rel="stylesheet" href="calc.css?v=1.7.0">
 </head>
 <body>
 <div id="app" class="app">
@@ -33,10 +33,16 @@
     <input id="celledit" spellcheck="false" autocomplete="off" autocapitalize="off" hidden>
     <div id="suggest" role="listbox" hidden></div>
   </div>
+  <div id="opbar" aria-label="Quick signs">
+    <button class="op" data-op="×" title="Times (also x or *)">&times;</button>
+    <button class="op" data-op="÷" title="Divided by (also /)">&divide;</button>
+    <button class="op" data-op="+" title="Plus">+</button>
+    <button class="op" data-op="-" title="Minus">&minus;</button>
+  </div>
   <div id="status"></div>
   <dialog id="dialog"></dialog>
 </div>
 <div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
-<script type="module" src="app.js?v=1.6.1"></script>
+<script type="module" src="app.js?v=1.7.0"></script>
 </body>
 </html>

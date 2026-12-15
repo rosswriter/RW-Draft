@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -147,7 +147,7 @@ PHONE_LIKE = re.compile(r"\+?0\d{2,}[\s-]\d.*|\+\d{6,}.*|\(?0\d{2,}\)?\s*\d{3,}.
 
 def normalise(body):
     t = body.replace("\u00d7", "*").replace("\u00f7", "/").replace("\u2212", "-")
-    t = re.sub(r"(?<=[\d)%])\s*[xX]\s*(?=[\d(.\u00a3$\u20ac])", "*", t)      # 4x5, 4 x 5
+    t = re.sub(r"(?<=[\d)%])\s*[xX]\s*(?=[\d(.\u00a3$\u20ac]|\$?[A-Za-z]\$?\d)", "*", t)      # 4x5, A1xB1, A1 x 3
     t = re.sub(r"[\u00a3$\u20ac](?=\s*[\d.])", "", t)                         # £40 -> 40
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)                                # 1,250 -> 1250
     return t
@@ -179,8 +179,9 @@ def formula_body(text):
         any(k == "name" and i + 1 < len(toks) and toks[i + 1] == ("op", "(") for i, (k, v) in enumerate(toks))
     if not sums:
         return None
-    # without =, cell names alone (Q1-Q2, A4-A5) could be a heading: a number or a function makes it a sum
-    if not any(k == "num" for k, v in toks) and not any(k == "name" for k, v in toks):
+    # without =, cell names joined only by dashes (Q1-Q2, A4-A5) could be a heading; a number, a function, or
+    # + x / (B2xB3, A1+A2) makes it a sum (1.7.0)
+    if not any(k in ("num", "name") or (k == "op" and v in "+*/^") for k, v in toks):
         return None
     try:
         Parser(_Dry(), toks).run()
@@ -931,6 +932,23 @@ class Window(QMainWindow):
         self.table.horizontalHeader().sectionResized.connect(lambda *_: self.save_soon())
         lay.addWidget(self.table, 1)
 
+        # 1.7.0: the quick signs at the bottom: x / + - (shown as × ÷ + −)
+        opbar = QWidget()
+        opbar.setObjectName("opbar")
+        ol = QHBoxLayout(opbar)
+        ol.setContentsMargins(8, 8, 8, 4)
+        ol.setSpacing(8)
+        for sign, op, tip in (("\u00d7", "\u00d7", "Times (also x or *)"), ("\u00f7", "\u00f7", "Divided by (also /)"),
+                              ("+", "+", "Plus"), ("\u2212", "-", "Minus")):
+            b = QPushButton(sign)
+            b.setObjectName("op")
+            b.setToolTip(tip)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setMinimumWidth(40)
+            b.clicked.connect(lambda _=False, op=op: self.insert_op(op))
+            ol.addWidget(b, 1)
+        lay.addWidget(opbar)
         self.status = QLabel()
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)   # long hints don't hold the window wide
         self.status.setObjectName("status")
@@ -1007,6 +1025,10 @@ QTableCornerButton::section { background: %(head)s; border: none; border-right: 
 QLabel#status { background: %(ui)s; color: %(muted)s; border-top: 1px solid %(line)s; padding: 3px 8px;
   font-size: %(small)gpt; }
 QMenu { background: %(ui)s; color: %(ink)s; border: 1px solid %(line)s; }
+#opbar { background: %(ui)s; }
+QPushButton#op { color: #fff; font-size: %(big)gpt; font-weight: 700; min-height: 34px; border: none; border-radius: 10px;
+  border-bottom: 3px solid #1d5aa3; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #4b95ec, stop:1 #2a6fc0); }
+QPushButton#op:pressed { border-bottom: 1px solid #1d5aa3; margin-top: 2px; }
 #suggestbox { background: %(ui)s; border: 1px solid %(line)s; border-radius: 8px; }
 #suggestbox QPushButton { text-align: left; color: %(ink)s; background: transparent; border: none; border-radius: 6px;
   padding: 4px 10px; font-size: %(pt)gpt; }
@@ -1413,6 +1435,38 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         ed.setCursorPosition(pos + len(ins))
         self.point = None
 
+    def insert_op(self, op):
+        """1.7.0: typing: the sign goes in where you are. Not typing: the cell opens with its contents and the sign
+        after them (40 becomes 40+); an empty cell starts with =, ready for a number or a click on a cell."""
+        ed = self.active_line()
+        if ed is None:
+            r, c = self.table.currentRow(), self.table.currentColumn()
+            if r < 0:
+                return
+            raw = self.sheet.raw.get((r, c), "")
+            self.typing_started = True
+            self.table.setFocus()
+            self.table.edit(self.table.currentIndex())
+            ed = self.delegate.editor
+            if ed is None:
+                return
+            ed.setText(raw + op if raw else "=")
+            ed.setCursorPosition(len(ed.text()))
+            self.editor_typed(ed.text())
+            self.point = None
+            return
+        t, pos = ed.text(), ed.cursorPosition()
+        if ed.hasSelectedText():
+            a = ed.selectionStart()
+            t, pos = t[:a] + t[a + len(ed.selectedText()):], a
+        ed.setText(t[:pos] + op + t[pos:])
+        ed.setCursorPosition(pos + len(op))
+        ed.setFocus()
+        self.point = None
+        self.hide_suggest()
+        if ed is not self.formula:
+            self.formula.setText(ed.text())
+
     def active_line(self):
         if self.delegate.editor is not None and self.table.state() == QAbstractItemView.State.EditingState:
             return self.delegate.editor
@@ -1710,6 +1764,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "   above, the row to the left), avgcol, avgrow, maxcol, maxrow, mincol, minrow, countcol, countrow.\n"
             "   \"add col\", \"average row\" work too; from three letters a list shows what each comes to.\n"
             "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n"
+            "× ÷ + − at the bottom put the sign in (40 becomes 40+; an empty cell starts with =). x works as × too.\n"
             "Σ (Alt+=): add up the numbers above (or to the left). With several cells chosen,\n"
             "   their totals go just below them.\n"
             "Ctrl+D: fill down (copies the top cell, formulas follow: A1 becomes A2)\n"

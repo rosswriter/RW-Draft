@@ -202,7 +202,7 @@ const PHONE_LIKE = /^(\+?0\d{2,}[\s-]\d.*|\+\d{6,}.*|\(?0\d{2,}\)?\s*\d{3,}.*)$/
 
 export function normalise(body) {
   return body.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
-    .replace(/(?<=[\d)%])\s*[xX]\s*(?=[\d(.£$€])/g, "*")
+    .replace(/(?<=[\d)%])\s*[xX]\s*(?=[\d(.£$€]|\$?[A-Za-z]\$?\d)/g, "*")      // 4x5, A1xB1, A1 x 3
     .replace(/[£$€](?=\s*[\d.])/g, "")
     .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "");
 }
@@ -229,8 +229,9 @@ function findBody(text) {
   const sums = toks.slice(1).some(([k, v]) => k === "op" && "+-*/^".includes(v)) ||
     toks.some(([k], i) => k === "name" && toks[i + 1] && toks[i + 1][0] === "op" && toks[i + 1][1] === "(");
   if (!sums) return null;
-  // without =, cell names alone (Q1-Q2, A4-A5) could be a heading: a number or a function makes it a sum
-  if (!toks.some(([k]) => k === "num" || k === "name")) return null;
+  // without =, cell names joined only by dashes (Q1-Q2, A4-A5) could be a heading; a number, a function, or
+  // + × ÷ (B2×B3, A1+A2) makes it a sum (1.7.0)
+  if (!toks.some(([k, v]) => k === "num" || k === "name" || (k === "op" && "+*/^".includes(v)))) return null;
   try { new Parser(DRY, toks).run(); }
   catch (e) {
     if (!(e instanceof CalcError) || ["#ERR", "#NAME?", "#REF!", "#VALUE!"].includes(e.code)) return null;

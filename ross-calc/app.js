@@ -1,14 +1,14 @@
-// Ross Calc (web) 1.6.1: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.7.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview } from "./engine.js?v=1.6.1";
+  preview } from "./engine.js?v=1.7.0";
 
-const VERSION = "1.6.1";
+const VERSION = "1.7.0";
 const STORE = "ross-calc";
-const STD_W = 84;               // 1.6.1: smaller, to suit a calculator-sized window
+const STD_W = 84;               // 1.7.0: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
   ["pink", "Pink", "#F9D5DF"], ["orange", "Orange", "#FDDDB8"], ["grey", "Grey", "#E4E4E4"]];
 const SHADE_KEYS = SHADES.map((s) => s[0]);
@@ -316,7 +316,7 @@ function startEdit(text = null, mode = "edit") {
   maybeSuggest(editor);
 }
 
-// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.6.1)
+// ------------------------------------------------------------------ suggestions under the cell (1.5.0, 1.7.0)
 // = in an empty cell under a column of numbers: =SUM of them. A word as it is typed (addcol, avg row, max…): the
 // formulas it can stand for here, each with what it comes to. Tap one; Enter takes the first only for = or a whole
 // word (so a label such as "Maximum" or "Address" is never turned into a sum); ↓ ↑ choose; Esc puts them away.
@@ -402,6 +402,24 @@ function endEdit(save, dr = 0, dc = 0) {
   if (!S.editing) return;
   const { r, c } = S.editing;
   const text = editor.value;
+  if (save && (dr || dc) && S.lastPointer === "touch") {
+    // 1.7.0, on a tablet: the next cell is ready to type in, and the keyboard stays up
+    S.editing = null;
+    S.point = null;
+    clearPointed();
+    hideSuggest();
+    commit(r, c, text);
+    select(r + dr, c + dc);
+    const [nr, nc] = S.cur;
+    S.editing = { r: nr, c: nc, mode: "edit" };
+    placeEditor();
+    editor.value = S.sheet.get(nr, nc);
+    formula.value = editor.value;
+    const n = editor.value.length;
+    editor.setSelectionRange(n, n);
+    updateBar();
+    return;
+  }
   S.editing = null;
   S.point = null;
   clearPointed();
@@ -534,6 +552,7 @@ let drag = null;     // {kind: "cells"|"point"|"cols"|"rows"|"colsize"|"rowsize"
 let touch = null;    // a finger on a cell: a tap chooses, a drag scrolls
 
 gridwrap.addEventListener("pointerdown", (e) => {
+  S.lastPointer = e.pointerType;
   const t = e.target;
   if (e.button !== 0) return;
   if (t === editor) return;
@@ -614,6 +633,7 @@ gridwrap.addEventListener("pointerup", (e) => {
     const [r1, c1, r2, c2] = area();
     const single = r1 === r2 && c1 === c2;
     if (single && S.cur[0] === r && S.cur[1] === c) startEdit(null, "edit");   // a second tap: type in it
+    else if (!S.sheet.get(r, c)) { select(r, c); startEdit(null, "edit"); }    // 1.7.0: an empty cell: type at once
     else { select(r, c); gridwrap.focus({ preventScroll: true }); }
     return;
   }
@@ -921,6 +941,33 @@ function startFormula() {
   maybeSuggest(formula);
 }
 
+// ------------------------------------------------------------------ the quick signs × ÷ + − (1.7.0)
+// Typing: the sign goes in where you are. Not typing: the cell opens with its contents and the sign after them
+// (40 becomes 40+), ready for the next number or a tap on a cell.
+function insertOp(op) {
+  let ed = activeLine();
+  if (!ed && doc().activeElement === formula) ed = formula;
+  if (!ed) {
+    const raw = S.sheet.get(...S.cur);
+    startEdit(raw ? raw + op : "=", "edit");      // an empty cell: =, ready for a number or a tap on a cell
+    S.point = null;
+    return;
+  }
+  const t = ed.value, a = ed.selectionStart ?? t.length, b = ed.selectionEnd ?? a;
+  ed.value = t.slice(0, a) + op + t.slice(b);
+  ed.setSelectionRange(a + op.length, a + op.length);
+  ed.focus({ preventScroll: true });
+  S.point = null;
+  clearPointed();
+  hideSuggest();
+  if (ed === editor) formula.value = editor.value;
+}
+for (const b of document.querySelectorAll("#opbar .op")) {
+  b.addEventListener("mousedown", (e) => e.preventDefault());       // the typing keeps its place (and keyboard)
+  b.addEventListener("pointerdown", (e) => { S.lastPointer = e.pointerType; });
+  b.addEventListener("click", () => insertOp(b.dataset.op));
+}
+
 // ------------------------------------------------------------------ bold, shade, clear, fill
 function toggleBold() {
   const ch = chosenCells();
@@ -1100,6 +1147,8 @@ function help() {
       "   avgcol, avgrow, maxcol, maxrow, mincol, minrow, countcol, countrow. \"add col\", \"average row\" work too;\n" +
       "   from three letters a list shows what each comes to: tap one.\n" +
       "A bracket left open is closed for you: =SUM(B2:B5 becomes =SUM(B2:B5).\n\n" +
+      "× ÷ + − at the bottom put the sign in (40 becomes 40+; an empty cell starts with =): then type a number, or tap a cell.\n" +
+      "x works as × too (4x5, A1xB1); A1+B1 and B2×B3 need no =.\n" +
       "Σ (Alt+=): add up the numbers above (or to the left); with several cells chosen, totals go below them.\n" +
       "Choose several cells: drag across them (Shift+click), or on a tablet tap the first and press and hold the last.\n" +
       "Ctrl+D fill down, Ctrl+R fill right (formulas follow: A1 becomes A2).\n" +
@@ -1199,7 +1248,7 @@ function load() {
   }
   S.dark = !!data.dark;
   if (Number.isFinite(data.text_size)) S.pt = Math.max(11, Math.min(26, data.text_size));
-  if (data.app === "Ross Calc 1.6.1" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
+  if (data.app === "Ross Calc 1.7.0" && data.text_size === 15) S.pt = 14;     // the old standard size: the new one
   const cur = parseRef(data.current || "A1");
   if (cur) { S.cur = cur; S.anchor = cur; }
 }
@@ -1232,6 +1281,7 @@ function fitWindow() {
 }
 
 // ------------------------------------------------------------------ start
+if (window.RossCalcAndroid) document.body.classList.add("in-app");     // the app's window has rounded corners too
 fitWindow();
 build();
 load();
