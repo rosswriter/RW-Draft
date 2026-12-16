@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.2: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.3: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.2";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.2";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.3";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.3";
 
-const VERSION = "1.8.2";
+const VERSION = "1.8.3";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -1351,7 +1351,7 @@ function showListName() {
     chip.title = f ? `Saves to ${f.name}${dirty ? " (changes not saved to it yet: Ctrl+S)" : ""}. Tap for the Lists menu.`
       : "Lists: open another, make a new one, save, rename, delete (Ctrl+O)";
   }
-  document.title = S.list.name + " – Ross Calc";
+  document.title = (dirty ? "\u2022 " : "") + (f && f.name ? f.name : S.list.name) + " – Ross Calc";   // 1.8.3: the file's name
 }
 function uniqueName(name) {
   const names = new Set(readIndex().lists.map((l) => l.name.toLowerCase()));

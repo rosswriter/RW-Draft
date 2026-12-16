@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 
 from PyQt6.QtCore import QPointF, QByteArray, QEvent, QItemSelectionModel, QModelIndex, QSize, Qt, QTimer
@@ -18,7 +19,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.8.2"
+VERSION = "1.8.3"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -1206,8 +1207,9 @@ class Grid(QTableWidget):
 
 
 class Window(QMainWindow):
-    def __init__(self):
+    def __init__(self, fresh=False):
         super().__init__()
+        self.fresh = fresh              # 1.8.3: a new window (Ctrl+N): a list of its own, not the other window's
         self.setWindowTitle(APP_NAME)
         self.sheet = Sheet()
         self.undo_stack, self.redo_stack = [], []
@@ -1293,6 +1295,8 @@ class Window(QMainWindow):
         self.b_pin.setCheckable(True)
         self.b_more = tool("⋮", "More", name="more")
         mm = QMenu(self.b_more)
+        a = mm.addAction("New Window", self.new_window)             # 1.8.3
+        a.setShortcut(QKeySequence("Ctrl+N"))
         a = mm.addAction("Lists\u2026 (open, new, rename, delete)", self.lists_dialog)
         a.setShortcut(QKeySequence("Ctrl+O"))
         # 1.8.2: Save writes over the list's own file; Save As picks a new one (which then is the list's file)
@@ -1466,6 +1470,8 @@ class Window(QMainWindow):
         self.pt = 11.0
         self.list = {"id": "", "name": "My List"}
         self.load()
+        if self.fresh:
+            self.start_fresh()
         self.loading = False
         self.apply_style()
         self.selection_moved()
@@ -2396,7 +2402,9 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         self.b_list.setText("\u25a4 %s%s \u25be" % (self.list["name"], " \u2022" if dirty else ""))
         self.b_list.setToolTip(("Saves to %s%s. Click for the Lists menu." % (f, " (changes not saved to it yet: Ctrl+S)" if dirty else ""))
                                if f else "Lists: open another, make a new one, save, rename, delete (Ctrl+O)")
-        self.setWindowTitle("%s%s \u2013 %s" % ("\u2022 " if dirty else "", self.list["name"], APP_NAME))
+        # 1.8.3: the file's name in the top bar (the list's own, until it's saved to a file)
+        shown = os.path.basename(f) if f else self.list["name"]
+        self.setWindowTitle("%s%s \u2013 %s" % ("\u2022 " if dirty else "", shown, APP_NAME))
 
     def save(self):
         settings = {
@@ -2959,6 +2967,41 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         for b in (self.b_fx, self.b_pct, self.b_sum, self.b_eq, self.b_bold, self.b_shade, self.b_pin, self.b_more):
             b.setStyleSheet("QToolButton { padding: 1px 1px; }" if on else "")
 
+    # ---------------------------------------------------------------- 1.8.3: another window (Ctrl+N)
+    def new_window(self):
+        """Ross Calc again, in a window of its own, with a new list (so the two never write over each other)."""
+        self.finish_typing()
+        self.save()
+        g = self.geometry()
+        try:
+            subprocess.Popen([sys.executable, os.path.abspath(__file__), "--new", "--at=%d,%d" % (g.x() + 36, g.y() + 36)],
+                             start_new_session=True, stdin=subprocess.DEVNULL)
+            self.status.setText("A new window, with a list of its own")
+        except OSError as e:
+            self.status.setText("Couldn't open a new window: %s" % e.strerror)
+
+    def start_fresh(self):
+        self.new_list("New List")
+        self.status.setText("A new window: Ctrl+O for your other lists, Open a File for a file")
+
+    def forget_if_empty(self):
+        """A new window closed without anything typed in it: its empty list isn't kept."""
+        if not self.fresh or self.sheet.raw or self.list.get("file") or not self.list.get("id"):
+            return
+        lid = self.list["id"]
+        ix = self.read_index()
+        rest = [l for l in ix["lists"] if l.get("id") != lid]
+        if not rest:
+            return
+        ix["lists"] = rest
+        if ix.get("current") == lid:
+            ix["current"] = max(rest, key=lambda l: l.get("updated", 0)).get("id")
+        self._write_json(LISTS_FILE, ix)
+        try:
+            os.remove(self.list_path(lid))
+        except OSError:
+            pass
+
     def closeEvent(self, e):
         ed = self.delegate.editor
         if ed is not None and self.table.state() == QAbstractItemView.State.EditingState:
@@ -2967,6 +3010,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             self.commit(self.table.currentRow(), self.table.currentColumn(), self.formula.text())
         self.saver.stop()
         self.save()
+        self.forget_if_empty()
         super().closeEvent(e)
 
 
@@ -2978,7 +3022,14 @@ def main(argv):
     app.setWindowIcon(QIcon.fromTheme("ross-calc"))
     if "Inter" in QFontDatabase.families():
         app.setFont(QFont("Inter", 10))
-    w = Window()
+    w = Window(fresh="--new" in argv)
+    at = next((a[5:] for a in argv if a.startswith("--at=")), None)
+    if at:                                          # a new window: a little below and right of the one it came from
+        try:
+            x, y = (int(v) for v in at.split(","))
+            w.move(x, y)
+        except ValueError:
+            pass
     w.show()
     return app.exec()
 

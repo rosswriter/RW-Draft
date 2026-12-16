@@ -1,7 +1,7 @@
 // Ross Calc 1.8.2: XLSX files (today's Excel format, which LibreOffice, Excel and Google Sheets open), written and
 // read here with no other library: a .xlsx is a zip of a few XML files. Formulas, bold, shading, percentages,
 // £/$/€ amounts, column widths and row heights go across; so do they come back.
-import { COLS, ROWS, colName, refName, parseRef, asNumber, formulaBody, shiftFormula, showNumber } from "./engine.js?v=1.8.2";
+import { COLS, ROWS, colName, refName, parseRef, asNumber, formulaBody, shiftFormula, showNumber } from "./engine.js?v=1.8.3";
 
 // ------------------------------------------------------------------ zip
 const CRC = (() => {

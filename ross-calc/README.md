@@ -17,6 +17,9 @@ What it does:
 - On the tablet: one tap on an empty cell opens the keyboard, and after Enter the next cell is ready to type in.
 - Named lists ("Anthropic credit", "Gas & electricity"…): the Lists menu (tap the list's name at the bottom, or
   Ctrl+O) opens, makes, copies (Duplicate), renames and deletes them; each saves itself as you type.
+- New Window (Ctrl+N, desktop): Ross Calc again in a window of its own, with a new list, so the two never write over
+  each other (an empty one isn't kept when you close it). The top bar shows the file's name, with a dot when there are
+  changes not saved to it yet (the list's name until it's saved to a file).
 - Files: Save (Ctrl+S) writes straight over the list's own file, asking where only the first time; Save As
   (Ctrl+Shift+S) saves to a new XLSX or CSV file, which then becomes the list's file. A dot on the list's name shows
   unsaved changes. XLSX keeps formulas, bold, shading, percentages, £ amounts and column widths, and opens in
@@ -46,7 +49,7 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
 ## The desktop package
 
     sh ross-calc/desktop/build-deb.sh OUT-DIR
-    sudo apt install ./OUT-DIR/ross-calc_1.8.2_all.deb
+    sudo apt install ./OUT-DIR/ross-calc_1.8.3_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
 
