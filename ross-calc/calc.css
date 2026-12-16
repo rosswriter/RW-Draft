@@ -195,10 +195,14 @@ dialog input.wide { width: min(320px, 70vw); }
 /* 1.8.1: Find (Ctrl+F) */
 #findbar { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 6px; background: var(--ui); }
 #findbar[hidden] { display: none; }
-#findtext { flex: 1 1 auto; min-width: 40px; font: inherit; color: var(--ink); background: var(--cell); border: 1px solid var(--field);
+#findtext { flex: 1 1 60px; min-width: 40px; font: inherit; color: var(--ink); background: var(--cell); border: 1px solid var(--field);
   border-radius: 10px; padding: 4px 8px; height: calc(var(--pt) * 2); outline: none; }
 #findtext:focus { border-color: var(--blue); }
 #findcount { color: var(--muted); font-size: calc(var(--pt) - 2px); white-space: nowrap; min-width: 3.5em; text-align: center; }
 #findbar .tool { font-size: calc(var(--pt) + 2px); min-width: 28px; }
+/* 1.8.4: Filter */
+#filtersel { flex: 0 1 auto; max-width: 52%; min-width: 64px; font: inherit; color: var(--ink); background: var(--cell);
+  border: 1px solid var(--field); border-radius: 6px; padding: 3px 4px; }
+#grid tr.filtered { display: none; }
 #grid td.found { box-shadow: inset 0 0 0 2px #E0A800; }
 #grid td.found.cur { box-shadow: inset 0 0 0 2px var(--bluedark), inset 0 0 0 4px #E0A800; }

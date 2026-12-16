@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.8.3"
+VERSION = "1.8.4"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -1367,6 +1367,25 @@ class Window(QMainWindow):
         self.findcount.setAlignment(Qt.AlignmentFlag.AlignCenter)
         fl.addWidget(self.findtext, 1)
         fl.addWidget(self.findcount)
+        # 1.8.4: Filter: a drop-down of the names in the left column (Amazon (6)...); one chosen: only its rows (and
+        # the heading row) shown, printed and totalled. Or the rows with what's typed in Find.
+        win = self
+
+        class FilterBox(QComboBox):
+            def showPopup(self):
+                win.fill_filter_box()                   # the names as they are now
+                super().showPopup()
+        self.filter_box = FilterBox()
+        self.filter_box.setObjectName("filterbox")
+        self.filter_box.setToolTip("Filter: show only the rows of one name in the left column (or with what's typed "
+                                   "in Find); Print then prints just those, with their total (Ctrl+Shift+F)")
+        self.filter_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.filter_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.filter_box.setMinimumContentsLength(7)
+        self.filter_box.addItem("All rows", None)
+        self.filter_box.activated.connect(self.filter_chosen)
+        self.filter_mode = None                         # None, "find", or ("name", column, name in small letters, name)
+        fl.addWidget(self.filter_box)
         for text, tip, fn in (("\u2191", "Previous (Shift+Enter)", lambda: self.find_step(-1)),
                               ("\u2193", "Next (Enter)", lambda: self.find_step(1)),
                               ("\u2715", "Close (Esc)", self.close_find)):
@@ -1459,7 +1478,8 @@ class Window(QMainWindow):
                            ("Ctrl++", lambda: self.text_size(1)), ("Ctrl+-", lambda: self.text_size(-1)),
                            ("Ctrl+L", self.focus_namebox), ("F1", self.show_help),
                            ("F3", lambda: self.open_find() if not self.findbar.isVisible() else self.find_step(1)),
-                           ("Shift+F3", lambda: self.find_step(-1))):
+                           ("Shift+F3", lambda: self.find_step(-1)),
+                           ("Ctrl+Shift+F", self.filter_key)):
             sc = QShortcut(QKeySequence(keys), self)
             sc.activated.connect(slot)
 
@@ -1512,6 +1532,7 @@ QLabel#sep { background: %(line)s; margin: 3px 3px; }
 QToolButton { color: %(tool)s; font-size: %(big)gpt; font-weight: 700; padding: 1px 5px; border-radius: 4px; }
 QToolButton:hover { background: %(hover)s; }
 QToolButton#pin:checked, QToolButton#bold:checked { background: %(sel)s; }
+QComboBox#filterbox { font-size: %(pt)gpt; }
 QToolButton#bold { font-family: serif; }
 QToolButton::menu-indicator { width: 0; image: none; }
 QTableWidget#grid { background: %(cell)s; gridline-color: %(grid)s; color: %(ink)s; border: none;
@@ -2301,6 +2322,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             "Ctrl+= / Ctrl+−: larger or smaller text\n"
             "Ctrl+B: bold; \u25a7: shade the chosen cells (\u22ee \u2192 Clear Bold and Shade to undo them)\n"
             "Find: Ctrl+F (or \u22ee \u25b8 Find); Enter for the next one, Esc to close.\n"
+            "Filter (Ctrl+Shift+F, or the list by Find): choose a name from the left column (Amazon...) to see only its "
+            "rows, with their total; Ctrl+P then prints just those. All rows: everything again.\n"
             "Ctrl+Shift+D: dark mode (also in the ⋮ menu)\n\n"
             "Everything is kept, also after closing, until you clear it."))
 
@@ -2308,6 +2331,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
     def save_soon(self):
         if not self.loading:
             self.saver.start()
+        if getattr(self, "filter_mode", None) is not None:   # 1.8.4: the rows shown, and their total, kept up to date
+            QTimer.singleShot(0, self.refilter)
 
     # ---------------------------------------------------------------- keeping it: named lists (1.8.0)
     # Each list ("Anthropic credit", "Gas & electricity"...) is kept in its own file and saves itself as you type;
@@ -2780,6 +2805,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         self.run_find(False)
 
     def close_find(self):
+        if self.filter_mode is not None:
+            self.set_filter_mode(None)                  # every row back
         self.findbar.hide()
         self.find_hits, self.find_set, self.find_at = [], set(), -1
         self.findcount.setText("")
@@ -2795,6 +2822,8 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
                     self.find_hits.append((r, c))
         self.find_set = set(self.find_hits)
         self.table.viewport().update()
+        if self.filter_mode == "find":
+            self.apply_filter()
         if not q:
             self.findcount.setText("")
             return
@@ -2806,7 +2835,11 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
         self.show_find(jump)
 
     def show_find(self, jump=True):
-        self.findcount.setText("%d of %d" % (self.find_at + 1, len(self.find_hits)))
+        if self.filter_mode is not None:
+            n = len(self.filter_rows())
+            self.findcount.setText("%d row%s" % (n, "" if n == 1 else "s"))
+        else:
+            self.findcount.setText("%d of %d" % (self.find_at + 1, len(self.find_hits)))
         if jump:
             r, c = self.find_hits[self.find_at]
             self.table.clearSelection()
@@ -2820,6 +2853,159 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             return
         self.find_at = (self.find_at + d) % len(self.find_hits)
         self.show_find(True)
+
+    # ---------------------------------------------------------------- Filter (1.8.4)
+    def filter_key(self):
+        if not self.findbar.isVisible():
+            self.open_find()
+        self.filter_box.showPopup()
+
+    def name_column(self):
+        """The left column of names: the first with words in it (not only numbers), below the heading."""
+        head = self.heading_row()
+        for c in range(COLS):
+            for (r, cc), raw in self.sheet.raw.items():
+                if cc == c and r != head and raw.strip() and as_number(raw) is None and formula_body(raw) is None:
+                    return c
+        return None
+
+    def fill_filter_box(self):
+        box = self.filter_box
+        box.blockSignals(True)
+        box.clear()
+        box.addItem("All rows", None)
+        q = self.findtext.text().strip()
+        if q:
+            box.addItem("Rows with \u201c%s\u201d" % q, "find")
+        c = self.name_column()
+        if c is not None:
+            head = self.heading_row()
+            counts, names = {}, {}
+            for (r, cc) in self.sheet.raw:
+                if cc != c or r == head:
+                    continue
+                t = self.shown_text(r, c).strip()
+                if not t or as_number(t) is not None:
+                    continue
+                k = t.lower()
+                counts[k] = counts.get(k, 0) + 1
+                names.setdefault(k, t)
+            if counts:
+                box.insertSeparator(box.count())
+                for k in sorted(counts, key=lambda k: names[k].lower()):
+                    box.addItem("%s (%d)" % (names[k], counts[k]), ("name", c, k, names[k]))
+        m = self.filter_mode
+        at = 0
+        for i in range(box.count()):
+            d = box.itemData(i)
+            if d is not None and (d == m or (isinstance(d, tuple) and isinstance(m, tuple) and d[1:3] == m[1:3])):
+                at = i
+        box.setCurrentIndex(at)
+        box.blockSignals(False)
+
+    def filter_chosen(self, i):
+        self.set_filter_mode(self.filter_box.itemData(i))
+
+    def set_filter_mode(self, mode):
+        self.filter_mode = mode
+        if mode is not None and not self.findbar.isVisible():
+            self.open_find()
+        self.apply_filter()
+        self.fill_filter_box()
+        if mode is not None:
+            n = len(self.filter_rows())
+            self.findcount.setText("%d row%s" % (n, "" if n == 1 else "s"))
+        elif self.find_hits:
+            self.show_find(False)
+        else:
+            self.findcount.setText("")
+        if mode is None:
+            self.status.setText("Every row shown again")
+
+    def heading_row(self):
+        """The first row with anything in it: the column headings (Item, Cost...), kept in view when filtering."""
+        return min((r for r, c in self.sheet.raw), default=None)
+
+    def filter_rows(self):
+        """The rows shown: the chosen name's in the left column, or those with what's typed in Find."""
+        head = self.heading_row()
+        m = self.filter_mode
+        if isinstance(m, tuple):
+            _, c, k, _ = m
+            return sorted(r for (r, cc) in self.sheet.raw if cc == c and r != head and self.shown_text(r, c).strip().lower() == k)
+        if m == "find":
+            return sorted({r for r, c in self.find_hits if r != head})
+        return []
+
+    def filter_label(self):
+        m = self.filter_mode
+        return m[3] if isinstance(m, tuple) else self.findtext.text().strip()
+
+    def filter_total(self):
+        """'Amazon: 6 rows · Cost £214.37' — each column with numbers in the rows shown, added up."""
+        rows = self.filter_rows()
+        head = self.heading_row()
+        parts = []
+        for c in range(COLS):
+            total, n, money, places = 0.0, 0, "", 0
+            for r in rows:
+                if not self.sheet.raw.get((r, c)):
+                    continue
+                try:
+                    v = self.sheet.value(r, c)
+                except CalcError:
+                    continue
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    continue
+                total += v
+                n += 1
+                shown = self.shown_text(r, c).strip()
+                if shown[:1] in "£$€":
+                    money = shown[0]
+                if "." in shown:
+                    places = max(places, min(2, len(shown.split(".")[-1].rstrip("%"))))
+            if not n:
+                continue
+            name = ""
+            if head is not None:
+                h = self.shown_text(head, c).strip()
+                if h and as_number(h) is None:
+                    name = h
+            num = ("%.2f" % total) if money else (("%%.%df" % places) % total if places else show_number(round(total, 10)))
+            if money and total < 0:
+                num = "-" + money + num[1:]
+            elif money:
+                num = money + num
+            parts.append("%s %s" % (name or col_name(c), num))
+        line = "%s: %d row%s" % (self.filter_label(), len(rows), "" if len(rows) == 1 else "s")
+        return line + "".join(" \u00b7 " + p for p in parts)
+
+    def apply_filter(self):
+        m = self.filter_mode
+        on = isinstance(m, tuple) or (m == "find" and bool(self.findtext.text().strip()))
+        keep = set(self.filter_rows())
+        head = self.heading_row()
+        if head is not None:
+            keep.add(head)
+        self.table.setUpdatesEnabled(False)
+        for r in range(ROWS):
+            hide = on and r not in keep
+            if self.table.isRowHidden(r) != hide:
+                self.table.setRowHidden(r, hide)
+        self.table.setUpdatesEnabled(True)
+        self.filtering = on
+        if on:
+            self.status.setText(self.filter_total())
+
+    def refilter(self):
+        if self.filter_mode is None:
+            return
+        if self.filter_mode == "find":
+            self.run_find(False)
+        else:
+            self.apply_filter()
+        n = len(self.filter_rows())
+        self.findcount.setText("%d row%s" % (n, "" if n == 1 else "s"))
 
     # ---------------------------------------------------------------- the % button (1.8.0)
     def percent_button(self):
@@ -2882,12 +3068,16 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
             return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         hh = self.table.horizontalHeader()
         rows = []
+        filtering = getattr(self, "filtering", False)
+        first = True
         for r in range(max_r + 1):
+            if filtering and self.table.isRowHidden(r):
+                continue                                # 1.8.4: filtered: just the rows shown
             tds = []
             for c in range(max_c + 1):
                 it, f = self.table.item(r, c), self.fmt.get((r, c), {})
                 text = it.text() if it is not None else ""
-                attrs = ' width="%d"' % int(hh.sectionSize(c) * 1.2) if r == 0 else ""
+                attrs = ' width="%d"' % int(hh.sectionSize(c) * 1.2) if first else ""
                 if f.get("bg"):
                     attrs += ' bgcolor="#%s"' % SHADE_RGB[f["bg"]]
                 if it is not None and it.textAlignment() & Qt.AlignmentFlag.AlignRight:
@@ -2897,13 +3087,16 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
                     cell = '<font color="#C0392B">%s</font>' % cell
                 tds.append("<td nowrap%s>%s</td>" % (attrs, cell or "&nbsp;"))
             rows.append("<tr>%s</tr>" % "".join(tds))
+            first = False
         when = datetime.datetime.now().strftime("%-d %b %Y, %H:%M")
+        note = ('<p style="font-size: 12pt; margin: 0 0 8pt;"><b>Filtered:</b> %s</p>' % esc(self.filter_total())
+                if filtering else "")
         table = ('<table border="1" cellspacing="0" cellpadding="5" style="border-collapse: collapse; border-color: #999;">%s</table>'
                  % "".join(rows)) if rows else "<p>(This list is empty.)</p>"
         return ('<html><body style="font-family: Inter, Arial, sans-serif; font-size: 14pt;">'
                 '<p style="font-size: 16pt; font-weight: bold; margin: 0;">%s</p>'
-                '<p style="font-size: 10pt; color: #555; margin-top: 2pt;">Ross Calc · %s</p>%s</body></html>'
-                % (esc(self.list["name"]), esc(when), table))
+                '<p style="font-size: 10pt; color: #555; margin-top: 2pt;">Ross Calc · %s</p>%s%s</body></html>'
+                % (esc(self.list["name"]), esc(when), note, table))
 
     def print_list(self):
         from PyQt6.QtGui import QTextDocument

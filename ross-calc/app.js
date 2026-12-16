@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.3: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.4: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.3";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.3";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.4";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.4";
 
-const VERSION = "1.8.3";
+const VERSION = "1.8.4";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -840,6 +840,7 @@ app.addEventListener("keydown", (e) => {
   else if (k === "F1") { e.preventDefault(); help(); }
   else if (ctrl && !e.shiftKey && (k === "o" || k === "O")) { e.preventDefault(); listsDialog(); }
   else if (ctrl && !e.shiftKey && (k === "f" || k === "F")) { e.preventDefault(); openFind(); }
+  else if (ctrl && e.shiftKey && (k === "f" || k === "F")) { e.preventDefault(); if (findbar.hidden) openFind(); fillFilter(); filtersel.focus(); try { filtersel.showPicker(); } catch (er) { /* (older browsers: focused) */ } }
   else if (k === "F3" && e.target !== findtext) { e.preventDefault(); if (findbar.hidden) openFind(); else findStep(e.shiftKey ? -1 : 1); }
   else if (ctrl && e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveAsFile(); }
   else if (ctrl && !e.shiftKey && (k === "s" || k === "S")) { e.preventDefault(); saveToFile(); }
@@ -1179,6 +1180,7 @@ function help() {
       "   right, left, above, below. % : A1 then B1, tap % for A1 as a percentage of B1; or % a sum, or a number.\n" +
       "Lists (⋮ ▸ Lists, or tap the list's name at the bottom): New, Open, Save As, Rename, Delete; each saves itself.\n" +
       "Find: Ctrl+F (or ⋮ ▸ Find); Enter for the next one, Esc to close.\n" +
+      "Filter (Ctrl+Shift+F, or the list by Find): choose a name from the left column (Amazon…) to see only its rows, with their total; Ctrl+P then prints just those. All rows: everything again.\n" +
       "Save (Ctrl+S) writes over the list's own file; Save As (Ctrl+Shift+S) picks a new one (XLSX or CSV); Open a File reads XLSX or CSV as a new list. Print: Ctrl+P.\n" +
       "Σ (Alt+=): add up the numbers above (or to the left); with several cells chosen, totals go below them.\n" +
       "Choose several cells: drag across them (Shift+click), or on a tablet tap the first and press and hold the last.\n" +
@@ -1307,7 +1309,10 @@ function applyListData(data) {
 }
 
 let saveTimer = 0;
-function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); }
+function saveSoon() {
+  clearTimeout(saveTimer); saveTimer = setTimeout(save, 300);
+  if (filterMode) setTimeout(refilter, 0);                    // 1.8.4: the rows shown, and their total, kept up to date
+}
 function save() {
   clearTimeout(saveTimer);
   showListName();
@@ -1719,11 +1724,13 @@ let findHits = [], findAt = -1;
 function openFind() {
   if (S.editing) endEdit(true);
   findbar.hidden = false;
+  fillFilter();
   findtext.focus();
   findtext.select();
   runFind(false);
 }
 function closeFind() {
+  if (filterMode) setFilter(null);                 // 1.8.4: every row back
   findbar.hidden = true;
   for (const [r, c] of findHits) cells[r][c].classList.remove("found");
   findHits = [];
@@ -1744,7 +1751,8 @@ function runFind(jump = true) {
     if (shownText.includes(q) || raw.includes(q)) findHits.push([r, c]);
   }
   for (const [r, c] of findHits) cells[r][c].classList.add("found");
-  if (!findHits.length) { findcount.textContent = "none"; return; }
+  if (filterMode === "find") applyFilter();
+  if (!findHits.length) { if (!filterMode) findcount.textContent = "none"; return; }
   // the first one from where you are
   const here = S.cur[0] * 100 + S.cur[1];
   findAt = findHits.findIndex(([r, c]) => r * 100 + c >= here);
@@ -1752,7 +1760,7 @@ function runFind(jump = true) {
   showFind(jump);
 }
 function showFind(jump = true) {
-  findcount.textContent = `${findAt + 1} of ${findHits.length}`;
+  findcount.textContent = filterMode ? rowsText(filterRows().length) : `${findAt + 1} of ${findHits.length}`;
   if (jump) { const [r, c] = findHits[findAt]; select(r, c); }
 }
 function findStep(d) {
@@ -1765,6 +1773,115 @@ findtext.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
   else if (e.key === "Escape") { e.preventDefault(); closeFind(); }
   else if (e.key === "F3") { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+});
+
+// ------------------------------------------------------------------ Filter (1.8.4)
+// A drop-down of the names in the left column ("Amazon (6)"); one chosen: only its rows (and the heading row) shown,
+// printed and totalled. Or the rows with what's typed in Find. All rows (or closing Find): everything again.
+const filtersel = $("filtersel");
+let filterMode = null;          // null, "find", or { c, k (the name in small letters), name }
+const rowsText = (n) => `${n} row${n === 1 ? "" : "s"}`;
+function headingRow() {
+  let h = null;
+  for (const k of S.sheet.raw.keys()) { const r = Math.floor(k / 100); if (h === null || r < h) h = r; }
+  return h;
+}
+function nameColumn() {
+  const head = headingRow();
+  for (let c = 0; c < COLS; c++)
+    for (const [k, raw] of S.sheet.raw)
+      if (k % 100 === c && Math.floor(k / 100) !== head && raw.trim() && asNumber(raw) === null && formulaBody(raw) === null) return c;
+  return null;
+}
+function fillFilter() {
+  const opts = [["", "All rows"]];
+  const q = findtext.value.trim();
+  if (q) opts.push(["find", `Rows with \u201c${q}\u201d`]);
+  const c = nameColumn(), names = new Map();
+  if (c !== null) {
+    const head = headingRow();
+    for (const k of S.sheet.raw.keys()) {
+      const r = Math.floor(k / 100);
+      if (k % 100 !== c || r === head) continue;
+      const t = cells[r][c].textContent.trim();
+      if (!t || asNumber(t) !== null) continue;
+      const lk = t.toLowerCase();
+      if (!names.has(lk)) names.set(lk, { name: t, n: 0 });
+      names.get(lk).n++;
+    }
+    [...names.entries()].sort((a, b) => a[1].name.toLowerCase().localeCompare(b[1].name.toLowerCase()))
+      .forEach(([lk, v]) => opts.push([`name:${c}:${lk}`, `${v.name} (${v.n})`]));
+  }
+  const cur = filterMode === "find" ? "find" : filterMode ? `name:${filterMode.c}:${filterMode.k}` : "";
+  filtersel.replaceChildren(...opts.map(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; return o; }));
+  filtersel.value = opts.some(([v]) => v === cur) ? cur : "";
+}
+function filterRows() {
+  const head = headingRow(), m = filterMode;
+  if (m && m !== "find") {
+    const out = [];
+    for (const k of S.sheet.raw.keys()) {
+      const r = Math.floor(k / 100);
+      if (k % 100 === m.c && r !== head && cells[r][m.c].textContent.trim().toLowerCase() === m.k) out.push(r);
+    }
+    return out.sort((a, b) => a - b);
+  }
+  if (m === "find") return [...new Set(findHits.map(([r]) => r))].filter((r) => r !== head).sort((a, b) => a - b);
+  return [];
+}
+function filterLabel() { return filterMode && filterMode !== "find" ? filterMode.name : findtext.value.trim(); }
+function filterTotal() {
+  const rows = filterRows(), head = headingRow(), parts = [];
+  for (let c = 0; c < COLS; c++) {
+    let total = 0, n = 0, money = "", places = 0;
+    for (const r of rows) {
+      if (!S.sheet.get(r, c)) continue;
+      let v;
+      try { v = S.sheet.value(r, c); } catch (e) { continue; }
+      if (typeof v !== "number" || !isFinite(v)) continue;
+      total += v; n++;
+      const shown = cells[r][c].textContent.trim();
+      if ("£$€".includes(shown[0]) && shown[0]) money = shown[0];
+      if (shown.includes(".")) places = Math.max(places, Math.min(2, shown.split(".").pop().replace(/%$/, "").length));
+    }
+    if (!n) continue;
+    let name = "";
+    if (head !== null) { const h = cells[head][c].textContent.trim(); if (h && asNumber(h) === null) name = h; }
+    let num = money ? Math.abs(total).toFixed(2) : places ? total.toFixed(places) : showNumber(Math.round(total * 1e10) / 1e10);
+    if (money) num = (total < 0 ? "-" : "") + money + num;
+    parts.push(`${name || colName(c)} ${num}`);
+  }
+  return `${filterLabel()}: ${rowsText(rows.length)}` + parts.map((p) => " \u00b7 " + p).join("");
+}
+let filtering = false;
+function applyFilter() {
+  const m = filterMode, on = !!(m && (m !== "find" || findtext.value.trim()));
+  const keep = new Set(filterRows()), head = headingRow();
+  if (head !== null) keep.add(head);
+  for (let r = 0; r < ROWS; r++) cells[r][0].parentElement.classList.toggle("filtered", on && !keep.has(r));
+  filtering = on;
+  if (on) status.textContent = filterTotal();
+}
+function setFilter(mode) {
+  filterMode = mode;
+  if (mode && findbar.hidden) openFind();
+  applyFilter();
+  fillFilter();
+  if (mode) findcount.textContent = rowsText(filterRows().length);
+  else { if (findHits.length) showFind(false); else findcount.textContent = ""; status.textContent = "Every row shown again"; }
+}
+function refilter() {
+  if (!filterMode) return;
+  if (filterMode === "find") runFind(false); else applyFilter();
+  findcount.textContent = rowsText(filterRows().length);
+}
+filtersel.addEventListener("focus", fillFilter);
+filtersel.addEventListener("mousedown", fillFilter);
+filtersel.addEventListener("change", () => {
+  const v = filtersel.value;
+  if (!v) setFilter(null);
+  else if (v === "find") setFilter("find");
+  else { const [, c, k] = v.match(/^name:(\d+):(.*)$/s); setFilter({ c: +c, k, name: filtersel.selectedOptions[0].textContent.replace(/ \(\d+\)$/, "") }); }
 });
 $("find-next").addEventListener("click", () => findStep(1));
 $("find-prev").addEventListener("click", () => findStep(-1));
@@ -1813,6 +1930,7 @@ function printHTML() {
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const rows = [];
   for (let r = 0; r <= maxR; r++) {
+    if (filtering && cells[r][0].parentElement.classList.contains("filtered")) continue;   // 1.8.4: just the rows shown
     const tds = [];
     for (let c = 0; c <= maxC; c++) {
       const td = cells[r][c], f = S.fmt.get(key(r, c)) || {};
@@ -1834,7 +1952,9 @@ body { font-family: Inter, "Helvetica Neue", Arial, sans-serif; font-size: 14pt;
 h1 { font-size: 16pt; margin: 0 0 2pt; } .when { font-size: 10pt; color: #555; margin: 0 0 10pt; }
 table { border-collapse: collapse; table-layout: fixed; }
 td { border: 1px solid #999; padding: 3pt 5pt; height: 1.25em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filtered { font-size: 12pt; margin: 0 0 8pt; }
 </style></head><body><h1>${esc(S.list.name)}</h1><div class="when">Ross Calc · ${esc(when)}</div>
+${filtering ? `<p class="filtered"><b>Filtered:</b> ${esc(filterTotal())}</p>` : ""}
 ${maxR < 0 ? "<p>(This list is empty.)</p>" : `<table><colgroup>${cols}</colgroup>${rows.join("")}</table>`}</body></html>`;
 }
 function printList() {

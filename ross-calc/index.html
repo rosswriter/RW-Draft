@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/ross-calc.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="calc.css?v=1.8.3">
+<link rel="stylesheet" href="calc.css?v=1.8.4">
 </head>
 <body>
 <div id="app" class="app">
@@ -32,6 +32,7 @@
   <div id="findbar" hidden>
     <input id="findtext" type="search" placeholder="Find" aria-label="Find" spellcheck="false" autocomplete="off" enterkeyhint="search">
     <span id="findcount"></span>
+    <select id="filtersel" title="Filter: show only the rows of one name in the left column (or with what's typed in Find); Print then prints just those, with their total (Ctrl+Shift+F)" aria-label="Filter"><option value="">All rows</option></select>
     <button id="find-prev" class="tool" title="Previous (Shift+Enter)">&#x2191;</button>
     <button id="find-next" class="tool" title="Next (Enter)">&#x2193;</button>
     <button id="find-close" class="tool" title="Close (Esc)">&#x2715;</button>
@@ -53,6 +54,6 @@
   <dialog id="dialog"></dialog>
 </div>
 <div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
-<script type="module" src="app.js?v=1.8.3"></script>
+<script type="module" src="app.js?v=1.8.4"></script>
 </body>
 </html>

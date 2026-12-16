@@ -17,6 +17,10 @@ What it does:
 - On the tablet: one tap on an empty cell opens the keyboard, and after Enter the next cell is ready to type in.
 - Named lists ("Anthropic credit", "Gas & electricity"…): the Lists menu (tap the list's name at the bottom, or
   Ctrl+O) opens, makes, copies (Duplicate), renames and deletes them; each saves itself as you type.
+- Filter (Ctrl+Shift+F, or the list beside Find): a drop-down of the names in the left column, each with its number of
+  rows (Amazon (6)); one chosen shows only its rows and the heading row, with their total underneath (Amazon: 6 rows ·
+  Cost £214.37), and Print then prints just those. It can also show the rows with what's typed in Find. All rows, or
+  closing Find, brings everything back; nothing in the list changes.
 - New Window (Ctrl+N, desktop): Ross Calc again in a window of its own, with a new list, so the two never write over
   each other (an empty one isn't kept when you close it). The top bar shows the file's name, with a dot when there are
   changes not saved to it yet (the list's name until it's saved to a file).
@@ -49,7 +53,7 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
 ## The desktop package
 
     sh ross-calc/desktop/build-deb.sh OUT-DIR
-    sudo apt install ./OUT-DIR/ross-calc_1.8.3_all.deb
+    sudo apt install ./OUT-DIR/ross-calc_1.8.4_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
 
