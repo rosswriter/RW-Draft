@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.6: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.7: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.6";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.6";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.7";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.7";
 
-const VERSION = "1.8.6";
+const VERSION = "1.8.7";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -488,8 +488,10 @@ formula.addEventListener("keydown", (e) => {
 });
 formula.addEventListener("focus", () => {
   if (S.editing) {                      // carry on in the long line
-    const t = editor.value;
-    const { r, c } = S.editing;
+    const { r, c, mode } = S.editing;
+    // 1.8.7: opened for typing over with nothing typed yet: the bar edits the entry itself, not an empty line
+    const t = mode === "enter" && editor.value === "" ? S.sheet.get(r, c) : editor.value;
+    editor.placeholder = formula.placeholder = "";
     S.editing = null;
     editor.hidden = true;
     S.cur = [r, c];
@@ -584,6 +586,8 @@ gridwrap.addEventListener("pointerdown", (e) => {
       return;
     }
     if (S.editing) endEdit(true);
+    // 1.8.7: a change made on the formula line is kept when another cell is tapped (not only with Enter)
+    else if (doc().activeElement === formula && formulaEdited()) commit(...S.cur, formula.value);
     if (e.pointerType === "touch") { touch = { x: e.clientX, y: e.clientY, r, c, id: e.pointerId }; return; }
     e.preventDefault();
     if (doc().activeElement !== gridwrap) gridwrap.focus({ preventScroll: true });
