@@ -7,16 +7,16 @@
 <meta name="description" content="Ross Calc for the phone: a calculator keypad over a tiny spreadsheet.">
 <meta name="theme-color" content="#26272B">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="../ross-calc/icons/ross-calc.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="../ross-calc/icons/icon-192.png">
+<link rel="icon" href="icons/rcphone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <!-- Ross Calc's own look, then the phone layout over it -->
 <link rel="stylesheet" href="../ross-calc/calc.css?v=1.8.9">
-<link rel="stylesheet" href="phone.css?v=1.1.0">
+<link rel="stylesheet" href="phone.css?v=1.2.0">
 </head>
 <body class="phone">
 <div id="app" class="app">
   <!-- the name, at the top like a brand -->
-  <div id="brand"><img src="../ross-calc/icons/ross-calc.svg" alt="" width="20" height="20"><span>Ross <b>Calc</b></span></div>
+  <div id="brand"><img src="icons/rcphone.svg" alt="" width="20" height="20"><span>Ross <b>Calc</b></span></div>
   <!-- the formula bar: where you are, what's in the cell, search, menu.
        Ross Calc's other bar buttons are kept (it looks for them) but not shown; their jobs are on the keys and in ⋮ -->
   <div id="bar">
@@ -60,10 +60,12 @@
       <button class="op" data-op="-" aria-label="Minus">&minus;</button>
       <button class="op" data-op="×" aria-label="Times">&times;</button>
       <button class="op" data-op="÷" aria-label="Divided by">&divide;</button>
+      <button class="pk fn" data-k="eq" aria-label="Equals sign: start or write a formula">=</button>
       <button class="pk fn" data-k="sum" aria-label="Add up">&Sigma;</button>
       <button class="pk fn" data-t="(" aria-label="Open bracket">(</button>
       <button class="pk fn" data-t=")" aria-label="Close bracket">)</button>
-      <button class="pk eq" data-k="eq" aria-label="Equals: finish the cell">=</button>
+      <button class="pk fn" data-k="pct" aria-label="Show as a percentage">%</button>
+      <button class="pk eq" data-k="enter" aria-label="Enter: finish the cell and go down">&#x21B5;</button>
     </div>
     <div class="pad">
       <button class="pk" data-t="1">1</button><button class="pk" data-t="2">2</button><button class="pk" data-t="3">3</button>
@@ -83,6 +85,6 @@
   <dialog id="dialog"></dialog>
 </div>
 <div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
-<script type="module" src="phone.js?v=1.1.0"></script>
+<script type="module" src="phone.js?v=1.2.0"></script>
 </body>
 </html>

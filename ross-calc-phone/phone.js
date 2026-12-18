@@ -1,7 +1,8 @@
-// Ross Calc Phone 1.1.0: Ross Calc with a calculator keypad, for the phone.
+// Ross Calc Phone 1.2.0: Ross Calc with a calculator keypad, for the phone.
 // The sums, lists, files, Find, filter, bold and shade are Ross Calc's own (../ross-calc/app.js, engine.js and
 // xlsx.js), loaded as they are; nothing here changes them. This file adds the phone's parts:
-// - the keys (1–9, 0, ., ⌫, + − × ÷, Σ, ( ), =), which type into the cell, so the phone's keyboard stays down;
+// - the keys (1–9, 0, ., ⌫, + − × ÷ =, Σ ( ) % ↵), which type into the cell, so the phone's keyboard stays down;
+//   = always types an = sign; ↵ finishes the cell and goes down (1.2.0);
 // - the phone's keyboard only for words: in column A (where the names go), or with ABC at the bottom;
 // - two columns across the screen (standard-width columns are drawn wider; a column you've sized keeps its size);
 // - the line above the keys, dragged up for bigger keys or down for more rows, or all the way to hide them (1.1.0);
@@ -9,8 +10,9 @@
 // Lists are kept under Ross Calc's own names, so on the same phone and browser both show the same lists; XLSX
 // and CSV files (Save, Open a File) open in Ross Calc on the laptop and tablet too.
 import "../ross-calc/app.js?v=1.8.9";
+import { ROWS } from "../ross-calc/engine.js?v=1.8.9";
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const RC = window.RossCalc;
 const S = RC.S;
 const $ = (id) => document.getElementById(id);
@@ -87,12 +89,18 @@ function backspace() {
 function enterKey(el) {
   el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
 }
-function equals() {
-  const ed = line();
-  if (ed) { enterKey(ed); return; }                // finish: the cell shows the answer, and the next one is ready
-  RC.startEdit("=", "edit");                       // nothing being typed: start a formula (under numbers: =SUM offered)
+function equals() {                                // 1.2.0: = is only ever the sign
+  if (line()) { typeText("="); return; }
+  RC.startEdit("=", "edit");                       // a chosen cell: start a formula (under numbers: =SUM offered)
   editor.dispatchEvent(new Event("input", { bubbles: true }));
 }
+function enter() {                                 // ↵: finish the cell and go down, ready for the next
+  const ed = line();
+  if (ed) { enterKey(ed); return; }
+  const [r, c] = S.cur;
+  RC.select(Math.min(r + 1, ROWS - 1), c);
+}
+function percent() { $("b-pct").click(); }         // Ross Calc's own %: the cell shown as a percentage
 for (const b of opbar.querySelectorAll("button")) {
   // the key never takes the focus, so the typing (and the cursor) stay where they are
   b.addEventListener("pointerdown", (e) => { S.lastPointer = e.pointerType; e.preventDefault(); });
@@ -102,6 +110,8 @@ for (const b of opbar.querySelectorAll("button")) {
     if (t) typeText(t);
     else if (k === "back") backspace();
     else if (k === "eq") equals();
+    else if (k === "enter") enter();
+    else if (k === "pct") percent();
     else if (k === "sum") RC.autoSum();
   });
 }
@@ -266,4 +276,4 @@ formula.addEventListener("focus", () => { if (keysOff() && !wantsWords()) showKe
 const retitle = () => { if (/ – Ross Calc$/.test(document.title)) document.title = document.title + " Phone"; };
 new MutationObserver(retitle).observe(document.querySelector("title"), { childList: true });
 retitle();
-window.RossCalcPhone = { VERSION, widen, setKeys, showKeys, typeText, backspace, equals, wantsWords };
+window.RossCalcPhone = { VERSION, widen, setKeys, showKeys, typeText, backspace, equals, enter, wantsWords };

@@ -1,7 +1,8 @@
 # Ross Calc Phone
 
 Ross Calc for the phone: the same tiny spreadsheet, with a calculator keypad instead of the phone's keyboard.
-Open `ross-calc-phone/` on this site in Chrome on the phone, then ⋮ ▸ Add to home screen. It works offline once opened.
+Open `ross-calc-phone/` on this site in Chrome on the phone, then ⋮ ▸ Add to home screen. On the home screen it is
+**RcPhone**, with its own icon (Ross Calc's tile with a phone in the corner), so it isn't confused with Ross Calc. It works offline once opened.
 
 From the top:
 
@@ -17,9 +18,12 @@ From the top:
 - **Hide keys** (on the line), or dragging the line all the way down, slides the keys away and the cells fill the
   screen. **Show keys**, or a swipe up, brings them back, as does starting to type in a number cell (in column A
   the phone's keyboard does the typing, so they stay away). It remembers which way you left them (1.1.0).
-- **The keys**: `+ − × ÷` as in Ross Calc (40 becomes 40+, an empty cell starts with =); Σ adds up the column above;
-  `( )`; = finishes the cell and moves down, ready for the next (in an empty cell = starts a formula, and under
-  numbers offers their SUM); `1–9 0 .`; ⌫ takes off the last character (hold it to keep going).
+- **The keys** (1.2.0): `+ − × ÷ =` on the first row, `Σ ( ) % ↵` on the second, then `1–9 0 .` and ⌫.
+  - `+ − × ÷` as in Ross Calc (40 becomes 40+, an empty cell starts with =).
+  - `=` always types an = sign; in a chosen cell it starts a formula (under numbers it offers their SUM).
+  - Σ adds up the column above; % shows the cell as a percentage, as Ross Calc's % does.
+  - ↵ finishes the cell and goes down, ready for the next.
+  - ⌫ takes off the last character (hold it to keep going).
 - **The status bar**: the list's name (tap it for Lists), what the chosen cells add up to, and **ABC**.
   - The phone's own keyboard comes up only for words: in column A, where the names go, or after tapping ABC.
 
