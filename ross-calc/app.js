@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.7: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.8: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.7";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.7";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.8";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.8";
 
-const VERSION = "1.8.7";
+const VERSION = "1.8.8";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -688,7 +688,7 @@ gridwrap.addEventListener("contextmenu", (e) => {
     }
     const [r1, c1, r2, c2] = area();
     if (r < r1 || r > r2 || c < c1 || c > c2) select(r, c);
-    cellMenu(e.clientX, e.clientY);
+    cellMenu(e.clientX, e.clientY, r, c);
   }
 });
 
@@ -793,8 +793,11 @@ function headerMenu(th, x, y) {
   ]);
 }
 
-function cellMenu(x, y) {
+function cellMenu(x, y, r = S.cur[0], c = S.cur[1]) {
   showMenu(x, y, [
+    // 1.8.8: the pressed cell's entry, ready to change (on a tablet: press and hold, then Edit)
+    { label: "Edit", key: "F2", act: () => { select(r, c); startEdit(null, "edit"); } },
+    "-",
     { label: "Cut", key: "Ctrl+X", act: () => copyCells(true) },
     { label: "Copy", key: "Ctrl+C", act: () => copyCells(false) },
     { label: "Paste", key: "Ctrl+V", act: pasteFromMenu },

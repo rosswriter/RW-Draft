@@ -24,7 +24,7 @@ What it does:
 - On a tablet, tapping a cell never empties it, even with the keyboard up (1.8.5, web and Android): a cell changes
   only when something is typed in it; Delete or the cell menu clears it. The entry stays in view as you choose the
   cell until a letter you type replaces it (1.8.6). The formula line at the top edits the entry, and a change made
-  there is kept when you tap another cell, as well as with Enter (1.8.7).
+  there is kept when you tap another cell, as well as with Enter (1.8.7). Press and hold a cell (or right-click it) for Edit, at the top of its menu (1.8.8).
 - New Window (Ctrl+N, desktop): Ross Calc again in a window of its own, with a new list, so the two never write over
   each other (an empty one isn't kept when you close it). The top bar shows the file's name, with a dot when there are
   changes not saved to it yet (the list's name until it's saved to a file).
