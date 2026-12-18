@@ -2,9 +2,9 @@
 // asked of the site first (for at most 2.5 s) so a new version arrives; the rest comes from the kept copy.
 // Its own cache names ("rcphone-"), so Ross Calc's and RW-Draft's offline copies never clear it, nor it theirs.
 const PREFIX = "rcphone-";
-const CACHE = PREFIX + "1.3.0";
-const RCV = "?v=1.9.0";                     // the Ross Calc it runs on
-const FILES = ["./", "index.html", "manifest.webmanifest", "phone.css?v=1.3.0", "phone.js?v=1.3.0",
+const CACHE = PREFIX + "1.4.0";
+const RCV = "?v=1.10.0";                     // the Ross Calc it runs on
+const FILES = ["./", "index.html", "manifest.webmanifest", "phone.css?v=1.4.0", "phone.js?v=1.4.0",
   "../ross-calc/calc.css" + RCV, "../ross-calc/app.js" + RCV, "../ross-calc/engine.js" + RCV, "../ross-calc/xlsx.js" + RCV,
   "icons/rcphone.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",
   "../fonts/inter-latin-400-normal.woff2", "../fonts/inter-latin-600-normal.woff2"];

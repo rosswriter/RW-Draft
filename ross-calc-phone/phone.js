@@ -1,4 +1,4 @@
-// Ross Calc Phone 1.3.0: Ross Calc with a calculator keypad, for the phone.
+// Ross Calc Phone 1.4.0: Ross Calc with a calculator keypad, for the phone.
 // The sums, lists, files, Find, filter, bold and shade are Ross Calc's own (../ross-calc/app.js, engine.js and
 // xlsx.js), loaded as they are; nothing here changes them. This file adds the phone's parts:
 // - the keys (1–9, 0, ., ⌫, + − × ÷ =, Σ ( ) % ↵), which type into the cell, so the phone's keyboard stays down;
@@ -10,10 +10,10 @@
 // - choosing cells (press and hold, then drag or tap) and a bar with Cut, Copy, Paste and Move (1.3.0).
 // Lists are kept under Ross Calc's own names, so on the same phone and browser both show the same lists; XLSX
 // and CSV files (Save, Open a File) open in Ross Calc on the laptop and tablet too.
-import "../ross-calc/app.js?v=1.9.0";
-import { ROWS } from "../ross-calc/engine.js?v=1.9.0";
+import "../ross-calc/app.js?v=1.10.0";
+import { ROWS } from "../ross-calc/engine.js?v=1.10.0";
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const RC = window.RossCalc;
 const S = RC.S;
 const $ = (id) => document.getElementById(id);
@@ -193,7 +193,8 @@ function placeEditor() {                           // the cell being typed in ma
   const td = grid.querySelector(`td[data-r="${S.editing.r}"][data-c="${S.editing.c}"]`);
   if (!td) return;
   editor.style.left = td.offsetLeft + "px";
-  editor.style.top = td.offsetTop + "px";
+  editor.style.top = (S.editing.r < S.freeze ? td.getBoundingClientRect().top - gridwrap.getBoundingClientRect().top
+    - gridwrap.clientTop + gridwrap.scrollTop : td.offsetTop) + "px";
   editor.style.width = Math.max(td.offsetWidth + 1, 90) + "px";
   editor.style.height = td.offsetHeight + 1 + "px";
 }

@@ -212,3 +212,8 @@ dialog input.wide { width: min(320px, 70vw); }
 
 /* 1.9.0: the cells being moved (Move…) */
 #grid td.moving { outline: 2px dashed #D9892B; outline-offset: -2px; }
+
+/* 1.10.0: frozen rows stay under the column letters; the rest scroll beneath them */
+#grid tr.frozen > td { position: sticky; z-index: 1; }
+#grid tr.frozen > th { position: sticky; z-index: 3; }
+#grid tr.frozenlast > td, #grid tr.frozenlast > th { border-bottom: 2px solid var(--blue); }

@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.9.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.10.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent, moveRefs } from "./engine.js?v=1.9.0";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.9.0";
+  preview, commandText, showPercent, moveRefs } from "./engine.js?v=1.10.0";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.10.0";
 
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -23,7 +23,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 const S = {
   sheet: new Sheet(), fmt: new Map(), widths: new Array(COLS).fill(STD_W), heights: new Map(),
-  dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null, moving: null,
+  dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null, moving: null, freeze: 0,
   list: { id: "", name: "My List" },          // 1.8.2: the named list in this window
 };
 const key = (r, c) => r * 100 + c;
@@ -112,6 +112,7 @@ function applySizes() {
     if (h) for (const el of cells[r][0].parentElement.children) el.style.height = h + "px";
     else for (const el of cells[r][0].parentElement.children) el.style.height = "";
   }
+  applyFreeze();
   if (S.editing) placeEditor();
 }
 
@@ -194,10 +195,53 @@ function selectArea(r1, c1, r2, c2) {
   ensureVisible(r1, c1);
 }
 
+// ------------------------------------------------------------------ frozen rows (1.10.0)
+// The top rows (headings) stay in place under the column letters while the rest scroll beneath them, with a
+// line under the last. ⋮ ▸ Freeze Top Row, or the cell menu's Freeze Rows Above Here; kept with the list and
+// in XLSX files (LibreOffice and Excel open them frozen too).
+let frozenRows = [];
+function frozenHeight() {
+  let h = 0;
+  for (let r = 0; r < S.freeze; r++) h += cells[r][0].parentElement.offsetHeight;
+  return h;
+}
+function applyFreeze() {
+  for (const tr of frozenRows) {
+    tr.classList.remove("frozen", "frozenlast");
+    for (const el of tr.children) el.style.top = "";
+  }
+  frozenRows = [];
+  if (!S.freeze) { grid.classList.remove("hasfrozen"); return; }
+  let top = grid.tHead.offsetHeight;
+  for (let r = 0; r < S.freeze && r < ROWS; r++) {
+    const tr = cells[r][0].parentElement;
+    tr.classList.add("frozen");
+    for (const el of tr.children) el.style.top = top + "px";
+    top += tr.offsetHeight;
+    frozenRows.push(tr);
+  }
+  frozenRows[frozenRows.length - 1].classList.add("frozenlast");
+  grid.classList.add("hasfrozen");
+}
+function setFreeze(n) {
+  if (S.editing) endEdit(true);
+  S.freeze = Math.max(0, Math.min(20, n | 0));
+  applyFreeze();
+  if (S.editing) placeEditor();
+  status.textContent = S.freeze ? (S.freeze === 1 ? "The top row stays in place" : `The top ${S.freeze} rows stay in place`)
+    + " (⋮ ▸ Freeze Top Row, or the cell menu, to undo it)" : "No rows frozen";
+  saveSoon();
+}
+const toggleFreeze = () => setFreeze(S.freeze ? 0 : 1);
+const freezeHere = () => setFreeze(S.cur[0]);
+// a frozen cell being typed in stays where it shows
+gridwrap.addEventListener("scroll", () => { if (S.editing && S.editing.r < S.freeze) placeEditor(); }, { passive: true });
+
 function ensureVisible(r, c) {
   const td = cells[r][c], w = gridwrap;
-  const headH = grid.tHead.offsetHeight, headW = Math.round(S.pt * 3);
-  if (td.offsetTop - headH < w.scrollTop) w.scrollTop = td.offsetTop - headH;
+  const headH = grid.tHead.offsetHeight + (r >= S.freeze ? frozenHeight() : 0), headW = Math.round(S.pt * 3);
+  if (r < S.freeze) { /* always in view */ }
+  else if (td.offsetTop - headH < w.scrollTop) w.scrollTop = td.offsetTop - headH;
   else if (td.offsetTop + td.offsetHeight > w.scrollTop + w.clientHeight) w.scrollTop = td.offsetTop + td.offsetHeight - w.clientHeight;
   if (td.offsetLeft - headW < w.scrollLeft) w.scrollLeft = td.offsetLeft - headW;
   else if (td.offsetLeft + td.offsetWidth > w.scrollLeft + w.clientWidth) w.scrollLeft = td.offsetLeft + td.offsetWidth - w.clientWidth;
@@ -329,7 +373,9 @@ const redo = () => { if (!S.editing) swap(S.redo, S.undo); };
 function placeEditor() {
   const [r, c] = [S.editing.r, S.editing.c], td = cells[r][c];
   editor.style.left = td.offsetLeft + "px";
-  editor.style.top = td.offsetTop + "px";
+  // a frozen row shows where it's stuck, not where it would be (1.10.0)
+  editor.style.top = (r < S.freeze ? td.getBoundingClientRect().top - gridwrap.getBoundingClientRect().top - gridwrap.clientTop
+    + gridwrap.scrollTop : td.offsetTop) + "px";
   editor.style.width = Math.max(td.offsetWidth + 1, 90) + "px";
   editor.style.height = td.offsetHeight + 1 + "px";
   editor.classList.toggle("b", !!(S.fmt.get(key(r, c)) || {}).b);
@@ -833,6 +879,9 @@ function cellMenu(x, y, r = S.cur[0], c = S.cur[1]) {
     { label: "Paste", key: "Ctrl+V", act: pasteFromMenu },
     { label: "Move\u2026", act: startMove },
     "-",
+    S.freeze ? { label: "Unfreeze the Top Rows", act: () => setFreeze(0) }
+      : S.cur[0] > 0 ? { label: S.cur[0] === 1 ? "Freeze the Top Row" : `Freeze Rows 1\u2013${S.cur[0]} (Above Here)`, act: freezeHere }
+      : { label: "Freeze the Top Row", act: () => setFreeze(1) },
     { label: "Bold", key: "Ctrl+B", act: toggleBold },
     { label: "Shade…", act: () => shadeMenu(x, y) },
     "-",
@@ -1214,6 +1263,7 @@ function moreMenu() {
     { label: "Clear Bold and Shade", act: clearFormatting },
     { label: "Clear All…", act: clearAll },
     "-",
+    { label: "Freeze Top Row", check: S.freeze > 0, act: toggleFreeze },
     { label: "Dark Mode", key: "Ctrl+Shift+D", check: S.dark, act: toggleDark },
     { label: "Larger Text", key: "Ctrl+=", act: () => textSize(1) },
     { label: "Smaller Text", key: "Ctrl+−", act: () => textSize(-1) },
@@ -1377,13 +1427,16 @@ function listData() {
     heights: Object.fromEntries([...S.heights].sort((a, b) => a[0] - b[0]).map(([r, h]) => [String(r + 1), h])),
     format: Object.fromEntries([...S.fmt].sort((a, b) => a[0] - b[0]).map(([k, f]) => [refName(Math.floor(k / 100), k % 100), f])),
     current: refName(...S.cur),
+    freeze: S.freeze || 0,                                    // 1.10.0: rows kept in place at the top
     file: S.list.file || null, saved: S.list.saved || "",     // 1.8.2: the file it saves to, and what it held then
   };
 }
 // what the list holds, to tell whether it has changed since it was last saved to its file
 function contentSig() {
   const d = listData();
-  return JSON.stringify([d.cells, d.format, d.widths, d.heights]);
+  const sig = [d.cells, d.format, d.widths, d.heights];
+  if (d.freeze) sig.push(d.freeze);                  // (so lists saved before 1.10.0 don't look changed)
+  return JSON.stringify(sig);
 }
 function applyListData(data) {
   S.sheet = new Sheet();
@@ -1394,7 +1447,9 @@ function applyListData(data) {
   S.redo = [];
   S.cur = [0, 0];
   S.anchor = [0, 0];
+  S.freeze = 0;
   if (!data) return;
+  if (Number.isFinite(data.freeze)) S.freeze = Math.max(0, Math.min(20, data.freeze | 0));
   for (const [name, text] of Object.entries(data.cells || {})) {
     const p = parseRef(name);
     if (p && typeof text === "string") S.sheet.set(p[0], p[1], text);
@@ -1668,7 +1723,7 @@ const getHandle = (id) => idbDo("readonly", (st) => st.get(id));
 // the list as the file's bytes: XLSX keeps everything; a list's own CSV keeps formulas as typed (=SUM(B2:B5))
 async function fileBytes(type) {
   if (type === "csv") return new TextEncoder().encode("﻿" + csvText(true));
-  return writeXLSX({ name: S.list.name, sheet: S.sheet, fmt: S.fmt, widths: S.widths, heights: S.heights, stdWidth: STD_W });
+  return writeXLSX({ name: S.list.name, sheet: S.sheet, fmt: S.fmt, widths: S.widths, heights: S.heights, stdWidth: STD_W, freeze: S.freeze });
 }
 function csvText(formulas) {
   let maxR = -1, maxC = -1;
@@ -1807,7 +1862,7 @@ async function openBytes(fileName, bytes, file = null) {
   try {
     const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
     const got = isZip ? await readXLSX(bytes) : readCSV(new TextDecoder().decode(bytes));
-    const data = { cells: {}, widths: {}, heights: {}, format: {} };
+    const data = { cells: {}, widths: {}, heights: {}, format: {}, freeze: got.freeze || 0 };
     for (const [r, c, raw] of got.cells) data.cells[refName(r, c)] = raw;
     for (const [r, c, f] of got.fmt) data.format[refName(r, c)] = JSON.parse(JSON.stringify(f));
     for (const [c, w] of Object.entries(got.widths)) data.widths[colName(+c)] = w;
@@ -2122,7 +2177,7 @@ refresh();
 paintSelection();
 requestAnimationFrame(() => { ensureVisible(...S.cur); gridwrap.focus({ preventScroll: true }); });
 window.RossCalc = { S, select, commit, startEdit, endEdit, autoSum, toggleBold, setShade, toggleDark, fillDown, undo, redo,
-  clearSelected, textSize, fit, standard, pasteText, save, area, copyCells, pasteFromMenu, startMove, cancelMove, moveTo, percentButton, listsDialog, newList, openList,
+  clearSelected, textSize, fit, standard, pasteText, save, area, copyCells, pasteFromMenu, startMove, cancelMove, moveTo, setFreeze, toggleFreeze, percentButton, listsDialog, newList, openList,
   renameList, deleteList, saveXLSX, saveToFile, saveAsFile, duplicateList, contentSig, openBytes, printHTML, printList, readIndex, openFind, closeFind, findStep };
 
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.RossCalcAndroid)

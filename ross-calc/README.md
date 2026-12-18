@@ -37,6 +37,9 @@ What it does:
   `addb`: add every number to the right, left, above, below.
 - A1+10% is A1 with 10% added and A1-10% is A1 with 10% taken off, as on a calculator (650+10% is 715) (1.8.9).
 - Cut, Copy and Paste (Ctrl+X, C, V, or the cell menu) bring the cells' bold, shade and % with them (1.9.0, web).
+- Freeze (1.10.0, web): ⋮ ▸ Freeze Top Row keeps the top row (the headings) in place, with a blue line under it,
+  while the rows below scroll beneath; the cell menu's Freeze Rows Above Here keeps more. It's kept with the list,
+  and in XLSX files, which LibreOffice and Excel then open frozen too (and a frozen file opens frozen here).
 - Move… (cell menu, 1.9.0, web): the chosen cells are marked with a dashed outline; click or tap where they should go
   (their top-left cell) and they move there with their bold and shade, leaving the old place empty. One Undo puts
   them back; Esc cancels. Formulas that point at the moved cells follow them, as in a spreadsheet (a total stays

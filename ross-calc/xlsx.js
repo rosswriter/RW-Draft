@@ -1,7 +1,7 @@
 // Ross Calc 1.8.2: XLSX files (today's Excel format, which LibreOffice, Excel and Google Sheets open), written and
 // read here with no other library: a .xlsx is a zip of a few XML files. Formulas, bold, shading, percentages,
 // £/$/€ amounts, column widths and row heights go across; so do they come back.
-import { COLS, ROWS, colName, refName, parseRef, asNumber, formulaBody, shiftFormula, showNumber } from "./engine.js?v=1.9.0";
+import { COLS, ROWS, colName, refName, parseRef, asNumber, formulaBody, shiftFormula, showNumber } from "./engine.js?v=1.10.0";
 
 // ------------------------------------------------------------------ zip
 const CRC = (() => {
@@ -154,7 +154,7 @@ export async function writeXLSX(list) {
   });
   const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheetFormatPr defaultRowHeight="15"/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${rowsXml.join("")}</sheetData></worksheet>`;
+${list.freeze ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${list.freeze}" topLeftCell="A${list.freeze + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : ""}<sheetFormatPr defaultRowHeight="15"/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${rowsXml.join("")}</sheetData></worksheet>`;
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmts.size ? `<numFmts count="${numFmts.size}">${[...numFmts].map(([code, id]) => `<numFmt numFmtId="${id}" formatCode="${esc(code)}"/>`).join("")}</numFmts>` : ""}
 <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
@@ -256,6 +256,10 @@ export async function readXLSX(bytes) {
     }
   }
   const ws = parseXml(get(sheetPath));
+  // 1.10.0: rows frozen at the top (a pane frozen below them)
+  let freeze = 0;
+  const pane = all(ws, "pane")[0];
+  if (pane && /^frozen/.test(pane.getAttribute("state") || "")) freeze = Math.max(0, Math.min(20, parseInt(pane.getAttribute("ySplit") || "0", 10) || 0));
   const cells = [], fmt = [], widths = {}, heights = {}, sharedF = new Map();
   let skipped = 0;
   const yes = (v) => v === "1" || v === "true";
@@ -312,7 +316,7 @@ export async function readXLSX(bytes) {
       if (style.b || style.bg || pct) fmt.push([r, cc, { b: style.b || undefined, bg: style.bg || undefined, pct: pct || undefined }]);
     }
   }
-  return { cells, fmt, widths, heights, name, skipped };
+  return { cells, fmt, widths, heights, name, skipped, freeze };
 }
 
 // ------------------------------------------------------------------ CSV

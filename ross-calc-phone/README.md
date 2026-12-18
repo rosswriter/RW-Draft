@@ -19,6 +19,9 @@ From the top:
   - Move: the keys slide away and the cells are marked in orange; tap where they should go (their top-left cell).
     Formulas pointing at them follow, so a total stays right. One Undo puts it all back; Cancel stops it.
   - These are Ross Calc's own (1.9.0), so Ross Calc has them too, on its cell menu.
+- **Freeze Top Row** (1.4.0, ⋮): the headings in row 1 stay in place, with a blue line under them, while the figures
+  scroll beneath. To keep more rows, choose the first row that should scroll, press and hold it, and Freeze Rows
+  Above Here from Ross Calc's cell menu (on the tablet or laptop). It's kept with the list, and in XLSX files.
 - **The line** above the keys: drag it up for bigger keys, down for more rows. It stays where you leave it;
   double-tap it to put it back.
 - **Hide keys** (on the line), or dragging the line all the way down, slides the keys away and the cells fill the
@@ -47,5 +50,5 @@ files), with Ross Calc's `calc.css`. This folder adds only the phone's layout (`
 keyboard, two columns, the line and search (`phone.js`), and its own offline copy (`sw.js`, cache `rcphone-`).
 Nothing here changes Ross Calc; a fix to the sums in `engine.js` reaches both.
 
-When Ross Calc's version changes (its `?v=1.9.0`), change it here too, in `index.html`, `phone.js` and `sw.js`,
+When Ross Calc's version changes (its `?v=1.10.0`), change it here too, in `index.html`, `phone.js` and `sw.js`,
 and raise this folder's own version, so the phone fetches the new code.
