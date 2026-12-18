@@ -1,4 +1,4 @@
-/* Ross Calc Phone 1.0.0: the phone layout, over Ross Calc's own calc.css. Only this folder's page uses it. */
+/* Ross Calc Phone 1.1.0: the phone layout, over Ross Calc's own calc.css. Only this folder's page uses it. */
 body.phone { height: 100dvh; }
 body.phone .app { height: 100dvh; }
 
@@ -24,7 +24,7 @@ body.phone #findbar { padding: 0 8px 6px; }
 body.phone #gridwrap { margin: 0 8px; flex: 1 1 0; min-height: 90px; -webkit-overflow-scrolling: touch; }
 
 /* the line between the grid and the keys */
-#split { flex: none; height: 18px; display: flex; align-items: center; justify-content: center; cursor: row-resize;
+#split { position: relative; flex: none; height: 34px; display: flex; align-items: center; justify-content: center; cursor: row-resize;
   touch-action: none; }
 #split i { display: block; width: 46px; height: 5px; border-radius: 3px; background: var(--field); }
 #split.drag i { background: var(--blue); }
@@ -81,3 +81,20 @@ body.phone #bar { padding-top: 6px; }
   border: 1px solid var(--grid); justify-content: center; color: var(--muted); font-size: 14px; }
 .menu .pshades .pswatch:hover { background-color: inherit; outline: 2px solid var(--blue); }
 .menu .pshades .pswatch.none { background: var(--cell); }
+
+/* 1.1.0: Hide keys / Show keys */
+#split .chev { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); height: 26px; padding: 0 12px;
+  display: flex; align-items: center; gap: 6px; border-radius: 13px; cursor: pointer; touch-action: none;
+  font: 600 12px/1 "Inter", system-ui, sans-serif; color: var(--bluedark); background: var(--sel); border: 1px solid var(--field); }
+.app.dark #split .chev { color: #A9C4F5; background: #2B3442; }
+#split .chev svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round;
+  stroke-linejoin: round; transition: transform .2s; }
+#split.going i { background: var(--err); }
+body.keys-off #opbar { display: none; }
+body.keys-off #split { height: 40px; margin: 6px 8px 4px; border: 1px solid var(--field); border-radius: 10px;
+  background: var(--sel); }
+.app.dark body.keys-off #split, body.keys-off .app.dark #split { background: #2B3442; }
+body.keys-off #split i { display: none; }
+body.keys-off #split .chev { position: static; transform: none; margin: auto; height: 100%; background: none; border: 0;
+  font-size: 14px; }
+body.keys-off #split .chev svg { transform: rotate(180deg); }

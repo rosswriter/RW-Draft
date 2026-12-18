@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="../ross-calc/icons/icon-192.png">
 <!-- Ross Calc's own look, then the phone layout over it -->
 <link rel="stylesheet" href="../ross-calc/calc.css?v=1.8.9">
-<link rel="stylesheet" href="phone.css?v=1.0.0">
+<link rel="stylesheet" href="phone.css?v=1.1.0">
 </head>
 <body class="phone">
 <div id="app" class="app">
@@ -51,7 +51,8 @@
     <div id="suggest" role="listbox" hidden></div>
   </div>
   <!-- drag this line up for bigger keys, down for more rows -->
-  <div id="split" role="separator" aria-orientation="horizontal" title="Drag up or down"><i></i></div>
+  <div id="split" role="separator" aria-orientation="horizontal" title="Drag up or down; all the way down hides the keys"><i></i>
+    <button id="p-hide" class="chev" aria-expanded="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg><span>Hide keys</span></button></div>
   <!-- the keys. Ross Calc puts its signs in through the .op buttons in #opbar; the rest are worked by phone.js -->
   <div id="opbar" aria-label="Keys">
     <div class="ops">
@@ -82,6 +83,6 @@
   <dialog id="dialog"></dialog>
 </div>
 <div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
-<script type="module" src="phone.js?v=1.0.0"></script>
+<script type="module" src="phone.js?v=1.1.0"></script>
 </body>
 </html>

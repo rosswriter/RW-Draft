@@ -1,16 +1,16 @@
-// Ross Calc Phone 1.0.0: Ross Calc with a calculator keypad, for the phone.
+// Ross Calc Phone 1.1.0: Ross Calc with a calculator keypad, for the phone.
 // The sums, lists, files, Find, filter, bold and shade are Ross Calc's own (../ross-calc/app.js, engine.js and
 // xlsx.js), loaded as they are; nothing here changes them. This file adds the phone's parts:
 // - the keys (1–9, 0, ., ⌫, + − × ÷, Σ, ( ), =), which type into the cell, so the phone's keyboard stays down;
 // - the phone's keyboard only for words: in column A (where the names go), or with ABC at the bottom;
 // - two columns across the screen (standard-width columns are drawn wider; a column you've sized keeps its size);
-// - the line above the keys, dragged up for bigger keys or down for more rows;
+// - the line above the keys, dragged up for bigger keys or down for more rows, or all the way to hide them (1.1.0);
 // - the search button.
 // Lists are kept under Ross Calc's own names, so on the same phone and browser both show the same lists; XLSX
 // and CSV files (Save, Open a File) open in Ross Calc on the laptop and tablet too.
 import "../ross-calc/app.js?v=1.8.9";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const RC = window.RossCalc;
 const S = RC.S;
 const $ = (id) => document.getElementById(id);
@@ -199,37 +199,71 @@ gridwrap.addEventListener("pointerdown", (e) => {
 }, true);
 widen();
 
-// ------------------------------------------------------------------ the line above the keys
-const split = $("split");
+// ------------------------------------------------------------------ the line above the keys: size, hide, show
+// Drag it up for bigger keys, down for more rows; all the way down (or Hide keys) slides the keys away, and the
+// cells fill the screen. Show keys, or a swipe up, brings them back; so does starting to type in a number cell.
+const split = $("split"), hideBtn = $("p-hide");
+const HIDDEN = "ross-calc-phone-hidden";
+let lastKeys = keep.get(KEYS);
 function setKeys(px) {
   const h = app.clientHeight;
   const v = Math.round(Math.max(170, Math.min(h * 0.72, px)));
   app.style.setProperty("--keys", v + "px");
   return v;
 }
-const savedKeys = keep.get(KEYS);
-if (Number.isFinite(savedKeys)) setKeys(savedKeys);
+function showKeys(on, remember = true) {
+  document.body.classList.toggle("keys-off", !on);
+  hideBtn.querySelector("span").textContent = on ? "Hide keys" : "Show keys";
+  hideBtn.setAttribute("aria-expanded", on ? "true" : "false");
+  if (remember) keep.set(HIDDEN, !on);
+  widenSoon();
+  if (on && S.editing) requestAnimationFrame(() => { placeEditor(); });
+}
+const keysOff = () => document.body.classList.contains("keys-off");
+if (Number.isFinite(lastKeys)) setKeys(lastKeys);
+if (keep.get(HIDDEN)) showKeys(false, false);
+
 let sp = null;
 split.addEventListener("pointerdown", (e) => {
   e.preventDefault();
-  sp = { y: e.clientY, h: opbar.getBoundingClientRect().height, id: e.pointerId };
+  sp = { y: e.clientY, h: keysOff() ? 0 : opbar.getBoundingClientRect().height, id: e.pointerId, moved: false };
   split.setPointerCapture(e.pointerId);
   split.classList.add("drag");
 });
-split.addEventListener("pointermove", (e) => { if (sp && e.pointerId === sp.id) setKeys(sp.h + (sp.y - e.clientY)); });
+split.addEventListener("pointermove", (e) => {
+  if (!sp || e.pointerId !== sp.id) return;
+  const dy = sp.y - e.clientY;
+  if (Math.abs(dy) > 8) sp.moved = true;
+  if (!sp.moved || keysOff()) return;
+  const want = sp.h + dy;
+  if (want >= 170) setKeys(want);
+  split.classList.toggle("going", want < 120);       // let go now and the keys slide away
+});
 const endSplit = (e) => {
   if (!sp || e.pointerId !== sp.id) return;
-  keep.set(KEYS, setKeys(sp.h + (sp.y - e.clientY)));
+  const dy = sp.y - e.clientY, { h, moved } = sp;
   sp = null;
-  split.classList.remove("drag");
+  split.classList.remove("drag", "going");
+  if (!moved) { showKeys(keysOff()); return; }       // a tap (on the line or the button): hide or show
+  if (keysOff()) { if (dy > 30) showKeys(true); return; }
+  if (h + dy < 120) {                                 // dragged all the way down: away, at the size they were
+    if (Number.isFinite(lastKeys)) setKeys(lastKeys); else app.style.removeProperty("--keys");
+    showKeys(false);
+    return;
+  }
+  lastKeys = setKeys(h + dy);
+  keep.set(KEYS, lastKeys);
   widenSoon();
 };
 split.addEventListener("pointerup", endSplit);
-split.addEventListener("pointercancel", endSplit);
-split.addEventListener("dblclick", () => { app.style.removeProperty("--keys"); keep.set(KEYS, null); });
+split.addEventListener("pointercancel", (e) => { if (sp && e.pointerId === sp.id) { sp = null; split.classList.remove("drag", "going"); } });
+split.addEventListener("dblclick", () => { if (keysOff()) return; app.style.removeProperty("--keys"); keep.set(KEYS, null); });
+// typing in a number cell with the keys away: they come back (in column A the phone's keyboard does the typing)
+editor.addEventListener("focus", () => { if (keysOff() && !wantsWords()) showKeys(true); });
+formula.addEventListener("focus", () => { if (keysOff() && !wantsWords()) showKeys(true); });
 
 // the title in the phone's app list
 const retitle = () => { if (/ – Ross Calc$/.test(document.title)) document.title = document.title + " Phone"; };
 new MutationObserver(retitle).observe(document.querySelector("title"), { childList: true });
 retitle();
-window.RossCalcPhone = { VERSION, widen, setKeys, typeText, backspace, equals, wantsWords };
+window.RossCalcPhone = { VERSION, widen, setKeys, showKeys, typeText, backspace, equals, wantsWords };

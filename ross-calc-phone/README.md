@@ -14,6 +14,9 @@ From the top:
   its size. Tap a cell to choose it, tap again (or an empty one once) to type in it; press and hold for its menu.
 - **The line** above the keys: drag it up for bigger keys, down for more rows. It stays where you leave it;
   double-tap it to put it back.
+- **Hide keys** (on the line), or dragging the line all the way down, slides the keys away and the cells fill the
+  screen. **Show keys**, or a swipe up, brings them back, as does starting to type in a number cell (in column A
+  the phone's keyboard does the typing, so they stay away). It remembers which way you left them (1.1.0).
 - **The keys**: `+ − × ÷` as in Ross Calc (40 becomes 40+, an empty cell starts with =); Σ adds up the column above;
   `( )`; = finishes the cell and moves down, ready for the next (in an empty cell = starts a formula, and under
   numbers offers their SUM); `1–9 0 .`; ⌫ takes off the last character (hold it to keep going).
