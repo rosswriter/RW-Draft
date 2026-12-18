@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (QPushButton, QSizePolicy, QAbstractItemView, QAppli
                              QToolButton, QVBoxLayout, QWidget)
 
 APP_NAME = "Ross Calc"
-VERSION = "1.8.4"
+VERSION = "1.8.9"
 COLS = 26            # A to Z
 ROWS = 200
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-calc")
@@ -294,6 +294,14 @@ class Parser:
         v = self.term()
         while self.peek() in (("op", "+"), ("op", "-")):
             op = self.take()[1]
+            # 1.8.9: A1+10% is A1 with 10% added, A1-10% is A1 with 10% taken off (as on a calculator)
+            k, val = self.peek()
+            after = self.t[self.i + 1] if self.i + 1 < len(self.t) else None
+            if k == "num" and val.endswith("%") and (after is None or (after[0] == "op" and after[1] in "+-),;")):
+                self.take()
+                p = float(val[:-1]) / 100
+                v = num(v) + num(v) * p if op == "+" else num(v) - num(v) * p
+                continue
             w = self.term()
             v = num(v) + num(w) if op == "+" else num(v) - num(w)
         return v
@@ -2297,7 +2305,7 @@ QMenu::separator { height: 1px; background: %(line)s; margin: 4px 6px; }
     def show_help(self):
         QMessageBox.information(self, "How to Use Ross Calc", (
             "Type in a cell and press Enter (down) or Tab (across).\n"
-            "Numbers can have £, commas or % (£1,250.50, 15%).\n\n"
+            "Numbers can have £, commas or % (£1,250.50, 15%). A1+10% is A1 with 10% added; A1-10% takes 10% off.\n\n"
             "Type a sum straight in: 40+50 shows 90 (the = is optional).\n"
             "   4x5, 12×3, 100÷4 and £40+£12.50 work too.\n"
             "   =A1+B1-C1        add and take away\n"

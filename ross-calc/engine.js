@@ -131,7 +131,16 @@ class Parser {
   expr() {
     let v = this.term();
     while (this.is("+") || this.is("-")) {
-      const op = this.take()[1], w = this.term();
+      const op = this.take()[1];
+      // 1.8.9: A1+10% is A1 with 10% added, A1-10% is A1 with 10% taken off (as on a calculator)
+      const [k, val] = this.peek(), after = this.t[this.i + 1];
+      if (k === "num" && val.endsWith("%") && (!after || (after[0] === "op" && "+-),;".includes(after[1])))) {
+        this.take();
+        const p = parseFloat(val) / 100;
+        v = op === "+" ? num(v) + num(v) * p : num(v) - num(v) * p;
+        continue;
+      }
+      const w = this.term();
       v = op === "+" ? num(v) + num(w) : num(v) - num(w);
     }
     return v;

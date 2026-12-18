@@ -35,6 +35,7 @@ What it does:
   Save a CSV Copy writes what the cells show.
 - Shortcut words: `now` (date and time, e.g. Nov 5, 14.30), `today` (Nov 5); `addr`, `addl`, `addu` (or `adda`),
   `addb`: add every number to the right, left, above, below.
+- A1+10% is A1 with 10% added and A1-10% is A1 with 10% taken off, as on a calculator (650+10% is 715) (1.8.9).
 - % on the top bar: choose A1 then B1 and tap % for A1 as a percentage of B1; or tap % while typing a sum, or on a number.
 - Print (Ctrl+P), at 14 point, to a printer or as a PDF.
 - Find (Ctrl+F): what the cells show and what was typed (formulas too); Enter for the next one, Esc to close.
@@ -57,7 +58,7 @@ The sums are worked out by the same rules in both: `engine.js` here and the firs
 ## The desktop package
 
     sh ross-calc/desktop/build-deb.sh OUT-DIR
-    sudo apt install ./OUT-DIR/ross-calc_1.8.4_all.deb
+    sudo apt install ./OUT-DIR/ross-calc_1.8.9_all.deb
 
 Then Applications ▸ Ross Calc, or `ross-calc`.
 

@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.8: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.9: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.8";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.8";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.9";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.9";
 
-const VERSION = "1.8.8";
+const VERSION = "1.8.9";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -1176,7 +1176,7 @@ function help() {
     d.innerHTML = `<h2>How to Use Ross Calc</h2><pre></pre><div class="row"><button class="go">OK</button></div>`;
     d.querySelector("pre").textContent =
       "Type in a cell and press Enter (down) or Tab (across). On a tablet: tap a cell, tap it again to type.\n" +
-      "Numbers can have £, commas or % (£1,250.50, 15%).\n\n" +
+      "Numbers can have £, commas or % (£1,250.50, 15%). A1+10% is A1 with 10% added; A1-10% takes 10% off.\n\n" +
       "Type a sum straight in: 40+50 shows 90 (the = is optional).\n" +
       "   4x5, 12×3, 100÷4 and £40+£12.50 work too.\n" +
       "   =A1+B1-C1        add and take away cells\n" +
