@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.5: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.6: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.5";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.5";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.6";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.6";
 
-const VERSION = "1.8.5";
+const VERSION = "1.8.6";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -317,6 +317,9 @@ function startEdit(text = null, mode = "edit") {
   editor.hidden = false;
   editor.value = text === null ? S.sheet.get(r, c) : text;
   formula.value = editor.value;
+  // 1.8.6: opened for typing over with nothing typed yet (a tablet keyboard's key comes in before its letter):
+  // the entry stays in view, in the cell and on the formula line, until a letter replaces it
+  editor.placeholder = formula.placeholder = mode === "enter" && text === "" ? S.sheet.get(r, c) : "";
   editor.focus({ preventScroll: true });
   const n = editor.value.length;
   editor.setSelectionRange(n, n);
@@ -409,6 +412,7 @@ function endEdit(save, dr = 0, dc = 0) {
   if (!S.editing) return;
   const { r, c, mode } = S.editing;
   const text = editor.value;
+  editor.placeholder = formula.placeholder = "";
   // 1.8.5: typing over a cell that ends with nothing typed keeps the cell as it was (a tablet keyboard can send a
   // stray key as a filled cell is tapped; that must never wipe it). Delete, or the cell menu, still clears a cell.
   if (mode === "enter" && text === "") save = false;

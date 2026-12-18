@@ -22,7 +22,8 @@ What it does:
   Cost £214.37), and Print then prints just those. It can also show the rows with what's typed in Find. All rows, or
   closing Find, brings everything back; nothing in the list changes.
 - On a tablet, tapping a cell never empties it, even with the keyboard up (1.8.5, web and Android): a cell changes
-  only when something is typed in it; Delete or the cell menu clears it.
+  only when something is typed in it; Delete or the cell menu clears it. The entry stays in view as you choose the
+  cell until a letter you type replaces it (1.8.6).
 - New Window (Ctrl+N, desktop): Ross Calc again in a window of its own, with a new list, so the two never write over
   each other (an empty one isn't kept when you close it). The top bar shows the file's name, with a dot when there are
   changes not saved to it yet (the list's name until it's saved to a file).
