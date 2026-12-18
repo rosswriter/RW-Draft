@@ -1,0 +1,38 @@
+# Ross Calc Phone
+
+Ross Calc for the phone: the same tiny spreadsheet, with a calculator keypad instead of the phone's keyboard.
+Open `ross-calc-phone/` on this site in Chrome on the phone, then ⋮ ▸ Add to home screen. It works offline once opened.
+
+From the top:
+
+- **Ross Calc**, the name.
+- **The formula bar**: where you are (B5), what's in the cell (`40+50`), the search button, and ⋮.
+  - Search opens Find, with the name filter beside it (show only Amazon's rows, with their total).
+  - ⋮ has Bold and the shades at the top, then Ross Calc's own menu: Lists, Save, Open a File, Print, Undo,
+    Fill, Clear, Dark Mode, text size.
+- **The cells**: two columns across the screen; swipe sideways for the rest. A column you've sized yourself keeps
+  its size. Tap a cell to choose it, tap again (or an empty one once) to type in it; press and hold for its menu.
+- **The line** above the keys: drag it up for bigger keys, down for more rows. It stays where you leave it;
+  double-tap it to put it back.
+- **The keys**: `+ − × ÷` as in Ross Calc (40 becomes 40+, an empty cell starts with =); Σ adds up the column above;
+  `( )`; = finishes the cell and moves down, ready for the next (in an empty cell = starts a formula, and under
+  numbers offers their SUM); `1–9 0 .`; ⌫ takes off the last character (hold it to keep going).
+- **The status bar**: the list's name (tap it for Lists), what the chosen cells add up to, and **ABC**.
+  - The phone's own keyboard comes up only for words: in column A, where the names go, or after tapping ABC.
+
+## The same sheets as Ross Calc
+
+- On the same phone and browser, Ross Calc Phone and Ross Calc (`ross-calc/`) show the same lists: they are kept
+  under Ross Calc's own names.
+- Between devices, use files: Save (⋮ ▸ Save, or Save As for XLSX or CSV) to a folder that syncs, such as Google
+  Drive, and Open a File on the other device. XLSX keeps formulas, bold, shading and column widths.
+
+## How it's made
+
+It runs Ross Calc's own code from `../ross-calc/`, unchanged: `app.js`, `engine.js` (the sums) and `xlsx.js` (the
+files), with Ross Calc's `calc.css`. This folder adds only the phone's layout (`index.html`, `phone.css`), the keys,
+keyboard, two columns, the line and search (`phone.js`), and its own offline copy (`sw.js`, cache `rcphone-`).
+Nothing here changes Ross Calc; a fix to the sums in `engine.js` reaches both.
+
+When Ross Calc's version changes (its `?v=1.8.9`), change it here too, in `index.html`, `phone.js` and `sw.js`,
+and raise this folder's own version, so the phone fetches the new code.

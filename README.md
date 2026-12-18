@@ -43,3 +43,6 @@ desktop/test_desktop.py /usr/share/rw-draft OUT-DIR`.
 
 `ross-calc/` holds Ross Calc, a tiny spreadsheet for quick sums: a web app (open `ross-calc/` on this site; installable
 and offline, like RW-Draft) and the Debian desktop program (`ross-calc/desktop/`). See `ross-calc/README.md`.
+
+`ross-calc-phone/` holds Ross Calc Phone: Ross Calc with a calculator keypad, for the phone. It runs Ross Calc's own
+code unchanged and shows the same lists. See `ross-calc-phone/README.md`.

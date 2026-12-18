@@ -1,0 +1,17 @@
+{
+  "name": "Ross Calc Phone",
+  "short_name": "Ross Calc",
+  "description": "Ross Calc for the phone: a calculator keypad over a tiny spreadsheet.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#26272B",
+  "theme_color": "#26272B",
+  "icons": [
+    { "src": "../ross-calc/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "../ross-calc/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "../ross-calc/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "../ross-calc/icons/ross-calc.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
