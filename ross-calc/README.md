@@ -36,6 +36,11 @@ What it does:
 - Shortcut words: `now` (date and time, e.g. Nov 5, 14.30), `today` (Nov 5); `addr`, `addl`, `addu` (or `adda`),
   `addb`: add every number to the right, left, above, below.
 - A1+10% is A1 with 10% added and A1-10% is A1 with 10% taken off, as on a calculator (650+10% is 715) (1.8.9).
+- Cut, Copy and Paste (Ctrl+X, C, V, or the cell menu) bring the cells' bold, shade and % with them (1.9.0, web).
+- Move… (cell menu, 1.9.0, web): the chosen cells are marked with a dashed outline; click or tap where they should go
+  (their top-left cell) and they move there with their bold and shade, leaving the old place empty. One Undo puts
+  them back; Esc cancels. Formulas that point at the moved cells follow them, as in a spreadsheet (a total stays
+  the total of the same amounts).
 - % on the top bar: choose A1 then B1 and tap % for A1 as a percentage of B1; or tap % while typing a sum, or on a number.
 - Print (Ctrl+P), at 14 point, to a printer or as a PDF.
 - Find (Ctrl+F): what the cells show and what was typed (formulas too); Enter for the next one, Esc to close.

@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.9: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.9.0: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.9";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.9";
+  preview, commandText, showPercent, moveRefs } from "./engine.js?v=1.9.0";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.9.0";
 
-const VERSION = "1.8.9";
+const VERSION = "1.9.0";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -23,7 +23,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 const S = {
   sheet: new Sheet(), fmt: new Map(), widths: new Array(COLS).fill(STD_W), heights: new Map(),
-  dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null,
+  dark: false, pt: 14, cur: [0, 0], anchor: [0, 0], undo: [], redo: [], editing: null, point: null, copied: null, moving: null,
   list: { id: "", name: "My List" },          // 1.8.2: the named list in this window
 };
 const key = (r, c) => r * 100 + c;
@@ -268,6 +268,34 @@ function setFormats(changes) {       // [[r, c, {b, bg}]] as one step
     if (JSON.stringify(old) !== JSON.stringify(nf)) {
       step.push({ k: "fmt", r, c, v: { ...old } });
       if (nf.b || nf.bg || nf.pct) S.fmt.set(k, nf); else S.fmt.delete(k);
+    }
+  }
+  if (!step.length) return;
+  S.undo.push(step);
+  S.redo = [];
+  refresh(step.map((s) => [s.r, s.c]));
+  updateBar();
+  saveSoon();
+}
+
+// 1.9.0: contents and formats as one step (a move, or a paste that brings its bold and shade):
+// [[r, c, text, fmt]]; text or fmt left undefined is not changed
+function setCells(changes) {
+  const step = [];
+  for (const [r, c, text, f] of changes) {
+    if (text !== undefined) {
+      const old = S.sheet.get(r, c);
+      if (old !== text) { step.push({ k: "raw", r, c, v: old }); S.sheet.set(r, c, text); }
+    }
+    if (f !== undefined) {
+      const k = key(r, c), old = S.fmt.get(k) || {}, nf = {};
+      if (f.b) nf.b = true;
+      if (f.bg) nf.bg = f.bg;
+      if (f.pct) nf.pct = true;
+      if (JSON.stringify(old) !== JSON.stringify(nf)) {
+        step.push({ k: "fmt", r, c, v: { ...old } });
+        if (nf.b || nf.bg || nf.pct) S.fmt.set(k, nf); else S.fmt.delete(k);
+      }
     }
   }
   if (!step.length) return;
@@ -590,6 +618,7 @@ gridwrap.addEventListener("pointerdown", (e) => {
     else if (doc().activeElement === formula && formulaEdited()) commit(...S.cur, formula.value);
     if (e.pointerType === "touch") { touch = { x: e.clientX, y: e.clientY, r, c, id: e.pointerId }; return; }
     e.preventDefault();
+    if (S.moving) { moveTo(r, c); return; }       // 1.9.0: Move…, then a click where they go
     if (doc().activeElement !== gridwrap) gridwrap.focus({ preventScroll: true });
     select(r, c, e.shiftKey);
     drag = { kind: "cells" };
@@ -648,6 +677,7 @@ gridwrap.addEventListener("pointerup", (e) => {
   if (touch && e.pointerId === touch.id) {
     const { r, c } = touch;
     touch = null;
+    if (S.moving) { moveTo(r, c); return; }        // 1.9.0: Move…, then a tap where they go
     const [r1, c1, r2, c2] = area();
     const single = r1 === r2 && c1 === c2;
     if (single && S.cur[0] === r && S.cur[1] === c) startEdit(null, "edit");   // a second tap: type in it
@@ -801,6 +831,7 @@ function cellMenu(x, y, r = S.cur[0], c = S.cur[1]) {
     { label: "Cut", key: "Ctrl+X", act: () => copyCells(true) },
     { label: "Copy", key: "Ctrl+C", act: () => copyCells(false) },
     { label: "Paste", key: "Ctrl+V", act: pasteFromMenu },
+    { label: "Move\u2026", act: startMove },
     "-",
     { label: "Bold", key: "Ctrl+B", act: toggleBold },
     { label: "Shade…", act: () => shadeMenu(x, y) },
@@ -872,9 +903,13 @@ function tsv() {
   return lines.join("\n");
 }
 function remember(text) {
-  const [r1, c1, r2, c2] = area(), raw = [];
-  for (let r = r1; r <= r2; r++) { const row = []; for (let c = c1; c <= c2; c++) row.push(S.sheet.get(r, c)); raw.push(row); }
-  S.copied = { text, r1, c1, raw };
+  const [r1, c1, r2, c2] = area(), raw = [], fmt = [];
+  for (let r = r1; r <= r2; r++) {
+    const row = [], frow = [];
+    for (let c = c1; c <= c2; c++) { row.push(S.sheet.get(r, c)); frow.push({ ...(S.fmt.get(key(r, c)) || {}) }); }
+    raw.push(row); fmt.push(frow);
+  }
+  S.copied = { text, r1, c1, raw, fmt };       // 1.9.0: bold, shade and % go with it
 }
 gridwrap.addEventListener("copy", (e) => { if (e.target !== gridwrap) return; e.preventDefault(); const t = tsv(); e.clipboardData.setData("text/plain", t); remember(t); });
 gridwrap.addEventListener("cut", (e) => { if (e.target !== gridwrap) return; e.preventDefault(); const t = tsv(); e.clipboardData.setData("text/plain", t); remember(t); clearSelected(); });
@@ -902,8 +937,10 @@ function pasteText(text) {
       const r = r0 + dr, c = c0 + dc;
       if (r >= ROWS || c >= COLS) continue;
       const sr = own.r1 + (dr % h), sc = own.c1 + (dc % w);
-      changes.push([r, c, shiftFormula(own.raw[dr % h][dc % w], r - sr, c - sc)]);
+      changes.push([r, c, shiftFormula(own.raw[dr % h][dc % w], r - sr, c - sc), own.fmt ? own.fmt[dr % h][dc % w] : undefined]);
     }
+    setCells(changes);                           // 1.9.0: contents and their bold and shade, one Undo
+    return;
   } else {
     text.replace(/\r/g, "").replace(/\n$/, "").split("\n").forEach((line, i) => line.split("\t").forEach((v, j) => {
       if (r0 + i < ROWS && c0 + j < COLS) changes.push([r0 + i, c0 + j, v.trim()]);
@@ -911,6 +948,67 @@ function pasteText(text) {
   }
   setMany(changes);
 }
+
+// ------------------------------------------------------------------ moving cells (1.9.0)
+// Move…: the chosen cells are marked; the next click (or tap) on a cell moves them there, that cell
+// becoming their top-left. Contents, bold, shade and % go with them, and the old place is emptied, as one
+// Undo. Formulas that point into the moved cells follow them, as in a spreadsheet. Esc cancels.
+let movePainted = [];
+function paintMove() {
+  for (const td of movePainted) td.classList.remove("moving");
+  movePainted = [];
+  if (!S.moving) return;
+  const { r1, c1, r2, c2 } = S.moving;
+  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) { cells[r][c].classList.add("moving"); movePainted.push(cells[r][c]); }
+}
+function moveEvent() { doc().dispatchEvent(new CustomEvent("rosscalc:move", { detail: { moving: !!S.moving } })); }
+function startMove() {
+  if (S.editing) endEdit(true);
+  const [r1, c1, r2, c2] = area();
+  S.moving = { r1, c1, r2, c2 };
+  paintMove();
+  status.textContent = (S.lastPointer === "touch" ? "Tap" : "Click") + " where they should go (their top-left cell). Esc cancels.";
+  moveEvent();
+}
+function cancelMove() {
+  if (!S.moving) return;
+  S.moving = null;
+  paintMove();
+  updateBar();
+  moveEvent();
+}
+function moveTo(tr, tc) {
+  if (!S.moving) return;
+  const { r1, c1, r2, c2 } = S.moving, h = r2 - r1 + 1, w = c2 - c1 + 1;
+  S.moving = null;
+  paintMove();
+  tr = Math.max(0, Math.min(ROWS - h, tr));
+  tc = Math.max(0, Math.min(COLS - w, tc));
+  if (tr !== r1 || tc !== c1) {
+    const to = new Map();
+    for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) {
+      to.set(key(tr + dr, tc + dc), [tr + dr, tc + dc, S.sheet.get(r1 + dr, c1 + dc), { ...(S.fmt.get(key(r1 + dr, c1 + dc)) || {}) }]);
+    }
+    const changes = [];
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (!to.has(key(r, c))) changes.push([r, c, "", {}]);
+    // formulas that point into the moved cells follow them (a total stays the total of the same cells)
+    const dr = tr - r1, dc = tc - c1, follow = (t) => (t ? moveRefs(t, r1, c1, r2, c2, dr, dc) : t);
+    for (const v of to.values()) v[2] = follow(v[2]);
+    for (const k of [...S.sheet.raw.keys()]) {
+      const r = Math.floor(k / 100), c = k % 100;
+      if (to.has(k) || (r >= r1 && r <= r2 && c >= c1 && c <= c2)) continue;
+      const t = S.sheet.get(r, c), nt = follow(t);
+      if (nt !== t) changes.push([r, c, nt, undefined]);
+    }
+    setCells(changes.concat([...to.values()]));
+  }
+  S.anchor = [tr, tc];
+  S.cur = [tr + h - 1, tc + w - 1];
+  paintSelection();
+  ensureVisible(tr, tc);
+  moveEvent();
+}
+doc().addEventListener("keydown", (e) => { if (e.key === "Escape" && S.moving) { e.preventDefault(); e.stopPropagation(); cancelMove(); } }, true);
 
 // ------------------------------------------------------------------ Σ, fx, =
 function isNumberCell(r, c) {
@@ -2024,7 +2122,7 @@ refresh();
 paintSelection();
 requestAnimationFrame(() => { ensureVisible(...S.cur); gridwrap.focus({ preventScroll: true }); });
 window.RossCalc = { S, select, commit, startEdit, endEdit, autoSum, toggleBold, setShade, toggleDark, fillDown, undo, redo,
-  clearSelected, textSize, fit, standard, pasteText, save, area, percentButton, listsDialog, newList, openList,
+  clearSelected, textSize, fit, standard, pasteText, save, area, copyCells, pasteFromMenu, startMove, cancelMove, moveTo, percentButton, listsDialog, newList, openList,
   renameList, deleteList, saveXLSX, saveToFile, saveAsFile, duplicateList, contentSig, openBytes, printHTML, printList, readIndex, openFind, closeFind, findStep };
 
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.RossCalcAndroid)

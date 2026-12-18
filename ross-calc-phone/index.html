@@ -10,8 +10,8 @@
 <link rel="icon" href="icons/rcphone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <!-- Ross Calc's own look, then the phone layout over it -->
-<link rel="stylesheet" href="../ross-calc/calc.css?v=1.8.9">
-<link rel="stylesheet" href="phone.css?v=1.2.0">
+<link rel="stylesheet" href="../ross-calc/calc.css?v=1.9.0">
+<link rel="stylesheet" href="phone.css?v=1.3.0">
 </head>
 <body class="phone">
 <div id="app" class="app">
@@ -50,6 +50,12 @@
     <input id="celledit" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="none" hidden>
     <div id="suggest" role="listbox" hidden></div>
   </div>
+  <!-- 1.3.0: chosen cells: Cut, Copy, Paste, Move (press and hold a cell to start choosing) -->
+  <div id="selbar" hidden>
+    <span class="n" id="sel-n"></span>
+    <button data-a="cut">Cut</button><button data-a="copy">Copy</button><button data-a="paste">Paste</button>
+    <button data-a="move" class="go">Move</button><button data-a="close" class="x" aria-label="Close">&#x2715;</button>
+  </div>
   <!-- drag this line up for bigger keys, down for more rows -->
   <div id="split" role="separator" aria-orientation="horizontal" title="Drag up or down; all the way down hides the keys"><i></i>
     <button id="p-hide" class="chev" aria-expanded="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg><span>Hide keys</span></button></div>
@@ -85,6 +91,6 @@
   <dialog id="dialog"></dialog>
 </div>
 <div id="floating"><div>Ross Calc is floating in its own window.</div><button id="b-back">Bring It Back</button></div>
-<script type="module" src="phone.js?v=1.2.0"></script>
+<script type="module" src="phone.js?v=1.3.0"></script>
 </body>
 </html>

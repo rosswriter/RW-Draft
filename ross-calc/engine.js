@@ -335,6 +335,25 @@ export function shiftFormula(text, dr, dc) {
   return (text.trim().startsWith("=") ? "=" : "") + out;
 }
 
+// 1.9.0: cells r1..r2, c1..c2 moved dr rows down and dc across: every name in a formula that points into
+// them follows them (B3 becomes B13), $ or not, as in a spreadsheet; other names stay. Whole columns (A:B) stay.
+export function moveRefs(text, r1, c1, r2, c2, dr, dc) {
+  const body = formulaBody(text);
+  if (body === null || (dr === 0 && dc === 0)) return text;
+  let changed = false;
+  const out = body.replace(SHIFTABLE, (m, d1, col, d2, row) => {
+    if (!col) return m;
+    const c = col.toUpperCase().charCodeAt(0) - 65, r = parseInt(row, 10) - 1;
+    if (r < r1 || r > r2 || c < c1 || c > c2) return m;
+    const nc = c + dc, nr = r + dr;
+    if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) return m;
+    changed = true;
+    return d1 + colName(nc) + d2 + (nr + 1);
+  });
+  if (!changed) return text;
+  return (text.trim().startsWith("=") ? "=" : "") + out;
+}
+
 const POINT_AFTER = "=+-*/^(,;:";
 
 // while typing a formula, may a tap on a cell put its name in? (after = + - * / ( and so on)

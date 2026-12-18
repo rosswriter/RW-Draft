@@ -1,4 +1,4 @@
-/* Ross Calc Phone 1.2.0: the phone layout, over Ross Calc's own calc.css. Only this folder's page uses it. */
+/* Ross Calc Phone 1.3.0: the phone layout, over Ross Calc's own calc.css. Only this folder's page uses it. */
 body.phone { height: 100dvh; }
 body.phone .app { height: 100dvh; }
 
@@ -98,3 +98,21 @@ body.keys-off #split i { display: none; }
 body.keys-off #split .chev { position: static; transform: none; margin: auto; height: 100%; background: none; border: 0;
   font-size: 14px; }
 body.keys-off #split .chev svg { transform: rotate(180deg); }
+
+/* 1.3.0: the bar for chosen cells */
+#selbar { flex: none; display: flex; align-items: center; gap: 6px; margin: 6px 8px 0; padding: 6px 8px; border-radius: 12px;
+  background: var(--sel); border: 1px solid var(--blue); font: 600 13px/1 "Inter", system-ui, sans-serif; color: var(--ink); }
+#selbar[hidden] { display: none; }
+.app.dark #selbar { background: #2B3442; border-color: #5B8DEF; color: #D6D9DE; }
+#selbar .n { margin-right: auto; padding-left: 4px; font-weight: 400; color: var(--bluedark); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app.dark #selbar .n { color: #A9C4F5; }
+#selbar button { flex: none; height: 34px; padding: 0 11px; border-radius: 9px; border: 0; cursor: pointer; touch-action: manipulation;
+  font: 600 13px/1 "Inter", system-ui, sans-serif; color: var(--ink); background: var(--cell); }
+.app.dark #selbar button { background: #3A4558; color: #fff; }
+#selbar button.go, .app.dark #selbar button.go { background: var(--blue); color: #fff; }
+#selbar button.x, .app.dark #selbar button.x { background: none; color: var(--bluedark); padding: 0 6px; font-size: 16px; }
+.app.dark #selbar button.x { color: #A9C4F5; }
+#selbar.moving { border-color: #D9892B; }
+#selbar.moving .n { color: var(--ink); }
+.app.dark #selbar.moving .n { color: #fff; }

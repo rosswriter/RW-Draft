@@ -209,3 +209,6 @@ dialog input.wide { width: min(320px, 70vw); }
 
 /* 1.8.6: the entry stays in view while a tablet keyboard's first letter is on its way */
 #celledit::placeholder, #formula::placeholder { color: inherit; opacity: 1; }
+
+/* 1.9.0: the cells being moved (Move…) */
+#grid td.moving { outline: 2px dashed #D9892B; outline-offset: -2px; }

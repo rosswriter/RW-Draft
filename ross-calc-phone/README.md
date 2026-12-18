@@ -12,7 +12,13 @@ From the top:
   - ⋮ has Bold and the shades at the top, then Ross Calc's own menu: Lists, Save, Open a File, Print, Undo,
     Fill, Clear, Dark Mode, text size.
 - **The cells**: two columns across the screen; swipe sideways for the rest. A column you've sized yourself keeps
-  its size. Tap a cell to choose it, tap again (or an empty one once) to type in it; press and hold for its menu.
+  its size. Tap a cell to choose it, tap again (or an empty one once) to type in it.
+- **Choosing cells, Cut, Copy, Paste, Move** (1.3.0): press and hold a cell, then drag to choose more, or let go
+  and tap the last one. A bar comes up: Cut, Copy, Paste, Move, ✕.
+  - Cut or Copy, then tap where they should go and Paste. Bold, shade and % go with them.
+  - Move: the keys slide away and the cells are marked in orange; tap where they should go (their top-left cell).
+    Formulas pointing at them follow, so a total stays right. One Undo puts it all back; Cancel stops it.
+  - These are Ross Calc's own (1.9.0), so Ross Calc has them too, on its cell menu.
 - **The line** above the keys: drag it up for bigger keys, down for more rows. It stays where you leave it;
   double-tap it to put it back.
 - **Hide keys** (on the line), or dragging the line all the way down, slides the keys away and the cells fill the
@@ -41,5 +47,5 @@ files), with Ross Calc's `calc.css`. This folder adds only the phone's layout (`
 keyboard, two columns, the line and search (`phone.js`), and its own offline copy (`sw.js`, cache `rcphone-`).
 Nothing here changes Ross Calc; a fix to the sums in `engine.js` reaches both.
 
-When Ross Calc's version changes (its `?v=1.8.9`), change it here too, in `index.html`, `phone.js` and `sw.js`,
+When Ross Calc's version changes (its `?v=1.9.0`), change it here too, in `index.html`, `phone.js` and `sw.js`,
 and raise this folder's own version, so the phone fetches the new code.
