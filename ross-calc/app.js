@@ -1,13 +1,13 @@
-// Ross Calc (web) 1.8.4: a tiny spreadsheet for quick sums. The same features as the desktop program:
+// Ross Calc (web) 1.8.5: a tiny spreadsheet for quick sums. The same features as the desktop program:
 // sums with or without =, tap-to-point formulas, Σ, fill down/right, bold and shade, undo, dark mode,
 // adjustable columns and rows, kept until you clear it, and (Chrome or Edge on a computer) Float: its own small
 // window on top of other windows.
 import { COLS, ROWS, colName, refName, parseRef, parseArea, asNumber, showNumber, CalcError, formulaBody,
   Sheet, shiftFormula, canPoint, FUNCTION_LIST, completeBrackets, sumSuggestion, commandFormula, commandSuggestions,
-  preview, commandText, showPercent } from "./engine.js?v=1.8.4";
-import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.4";
+  preview, commandText, showPercent } from "./engine.js?v=1.8.5";
+import { writeXLSX, readXLSX, readCSV, SHADE_RGB } from "./xlsx.js?v=1.8.5";
 
-const VERSION = "1.8.4";
+const VERSION = "1.8.5";
 const STORE = "ross-calc";
 const STD_W = 84;               // 1.8.2: smaller, to suit a calculator-sized window
 const SHADES = [["yellow", "Yellow", "#FFF2A8"], ["green", "Green", "#D4EDC9"], ["blue", "Blue", "#D6E6FA"],
@@ -407,8 +407,11 @@ suggestEl.addEventListener("pointerdown", (e) => e.stopPropagation());
 
 function endEdit(save, dr = 0, dc = 0) {
   if (!S.editing) return;
-  const { r, c } = S.editing;
+  const { r, c, mode } = S.editing;
   const text = editor.value;
+  // 1.8.5: typing over a cell that ends with nothing typed keeps the cell as it was (a tablet keyboard can send a
+  // stray key as a filled cell is tapped; that must never wipe it). Delete, or the cell menu, still clears a cell.
+  if (mode === "enter" && text === "") save = false;
   if (save && (dr || dc) && S.lastPointer === "touch") {
     // 1.8.2, on a tablet: the next cell is ready to type in, and the keyboard stays up
     S.editing = null;
