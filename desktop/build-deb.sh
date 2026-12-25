@@ -33,7 +33,7 @@ mkdir -p $D/DEBIAN $D/usr/bin $D/usr/share/$PKG/app $D/usr/share/applications $D
          $D/usr/share/icons/hicolor/192x192/apps $D/usr/share/icons/hicolor/512x512/apps
 # the web app: everything the site serves, without the repository's own bits
 for f in "$WEB"/*; do
-  case "$(basename "$f")" in desktop|output|tools|README.md|LICENSE*) continue ;; esac
+  case "$(basename "$f")" in desktop|output|tools|minipaint|README.md|LICENSE*) continue ;; esac
   cp -r "$f" $D/usr/share/$PKG/app/
 done
 install -m 755 "$TOP/desktop/rw-draft.py" $D/usr/share/$PKG/rw-draft.py
