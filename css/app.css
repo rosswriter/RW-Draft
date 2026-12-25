@@ -1574,3 +1574,12 @@ body.dark .cread .crcard { background: rgba(255, 255, 255, 0.03); }
 .cread .crfoot { font-size: 0.82em; opacity: 0.6; line-height: 1.35; }
 .crchars .crrow { display: flex; flex-wrap: wrap; gap: 0.4em; margin: 0.5em 0; }
 .crchars .crsub { border-top: 1px solid var(--line, #ddd); padding-top: 0.5em; }
+/* (1.28.0) Present: the bar tucks away (over the foot of the page), back with the mouse or the tab at the foot */
+.present.tuckable .pbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; transition: transform 0.25s ease, opacity 0.25s ease; }
+.present.tuckable.tucked .pbar { transform: translateY(100%); opacity: 0; pointer-events: none; }
+.present .ptuck { display: none; }
+.present.tuckable.tucked .ptuck { display: block; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 4; width: 64px; height: 22px; border: 0;
+  border-radius: 10px 10px 0 0; background: rgba(30, 30, 36, 0.55); color: #fff; font-size: 13px; opacity: 0.55; cursor: pointer; padding: 0; }
+.present.tuckable.tucked .ptuck:hover { opacity: 1; }
+.present.tucked { cursor: none; }
+.present .pbar .pwidth { font-size: 15px; }
