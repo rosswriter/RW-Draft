@@ -5888,6 +5888,8 @@ function menuItemsAll(name) {
       ...(ED.project ? [{ label: "Show Where Pages End", on: s.pageEnds !== false, off: !s.pageView, fn: () => { s.pageEnds = s.pageEnds === false; saveSettings(); paintPageEnds(); } }] : []),
       ...(ED.project ? [{ label: "Two Pages Side by Side", on: !!s.spread, fn: toggleSpread, keys: "Ctrl+Alt+P" }] : []),
       { label: "Focus (the paragraph you're in)", on: !!s.focus, fn: toggleFocus, keys: "Ctrl+Shift+Enter" },
+      ...(ED.project ? [{ label: "Typewriter Scrolling", on: !!s.typewriter, fn: toggleTypewriter },
+        { label: "Hide Everything but the Page", on: document.body.classList.contains("hideall"), fn: () => toggleHideAll(), keys: "F11", off: !A.note }] : []),
       { label: "Split", sub: [
         { label: "Side by Side", on: s.split === "h", fn: COMMANDS.splith, keys: "Ctrl+\\" },
         { label: "Top and Bottom", on: s.split === "v", fn: COMMANDS.splitv, keys: "Ctrl+Shift+\\" },
@@ -8834,6 +8836,50 @@ function toggleFocus() {
   markHere();
   toast(S.settings.focus ? "Focus: the paragraph you're in" : "Focus off", 1200);
 }
+// 1.28.0 (as Ross Writer): Typewriter Scrolling, the line you're typing kept at the same height on the screen
+function toggleTypewriter() {
+  S.settings.typewriter = !S.settings.typewriter;
+  saveSettings();
+  document.body.classList.toggle("typewriter", !!S.settings.typewriter);
+  if (S.settings.typewriter) typewriterNow(true);
+  toast(S.settings.typewriter ? "Typewriter scrolling: the line you're typing stays at the same height" : "Typewriter scrolling off", 1800);
+}
+document.body.classList.toggle("typewriter", !!S.settings.typewriter);
+function typewriterNow(force) {
+  if (!S.settings.typewriter || !A || !A.page) return;
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed || !A.page.contains(sel.anchorNode)) return;
+  const sc = A.page.closest(".scroller");
+  if (!sc) return;
+  const r = sel.getRangeAt(0).cloneRange();
+  let box = r.getBoundingClientRect();
+  if (!box.height) { const ln = ed.lineOf(sel.anchorNode, A.page); if (!ln) return; box = ln.getBoundingClientRect(); }
+  const sb = sc.getBoundingClientRect();
+  const want = sb.top + sb.height * 0.42;
+  const by = box.top + box.height / 2 - want;
+  if (force || Math.abs(by) > 4) sc.scrollTop += by;
+}
+for (const p of P) {
+  p.page.addEventListener("input", () => requestAnimationFrame(() => typewriterNow(false)));
+  p.page.addEventListener("keyup", (e) => { if (["ArrowUp", "ArrowDown", "Enter", "PageUp", "PageDown"].includes(e.key)) typewriterNow(false); });
+}
+// 1.28.0 (as Ross Writer): Hide Everything but the Page (F11): no menus, bars, panels or status; F11 or Esc brings
+// them back. On a tablet, the whole screen too.
+function toggleHideAll(on) {
+  const want = on === undefined ? !document.body.classList.contains("hideall") : !!on;
+  document.body.classList.toggle("hideall", want);
+  try {
+    if (want && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    else if (!want && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch (e) { /* the window as it is */ }
+  if (want) toast("Only the page. F11 or Esc brings everything back.", 2500);
+  if (A && A.page) A.page.focus();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && A && A.note) { e.preventDefault(); e.stopImmediatePropagation(); toggleHideAll(); }
+  else if (e.key === "Escape" && document.body.classList.contains("hideall") && $("dialog").hidden && $("menu").hidden) { e.preventDefault(); e.stopImmediatePropagation(); toggleHideAll(false); }
+}, true);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("hideall")) document.body.classList.remove("hideall"); });
 let hereEl = null;
 function markHere() {
   const sel = window.getSelection();

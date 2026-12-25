@@ -1451,3 +1451,9 @@ body.onstart #rwbar, body.onstart #rwfmt { display: none !important; }
   #start.bluestart .bsmeta .ty, #start.bluestart .bskeys, #start.bluestart .bsdate { display: none; }
   #start.bluestart .bsfind { margin-left: 0; width: 100%; }
 }
+
+/* 1.28.0: Typewriter Scrolling (room below the last line, so it can sit at the same height) and Hide Everything
+   but the Page */
+body.typewriter .page { padding-bottom: 55vh; }
+body.hideall #topbar, body.hideall #menubar, body.hideall #toolbar, body.hideall #rwbar, body.hideall #rwfmt, body.hideall #side, body.hideall #divider,
+body.hideall #status, body.hideall .cpanel, body.hideall .pane .head, body.hideall #pdiv { display: none !important; }
