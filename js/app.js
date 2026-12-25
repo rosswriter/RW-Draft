@@ -2320,7 +2320,46 @@ function commentDate(iso) {
 }
 
 const shownComments = new WeakMap();
+// 1.28.0 (as Ross Writer): the commented words shaded in the page, in the colour chosen (View ▸ Comments ▸ Comment
+// Shading); each comment on the first place its words are found, in order
+const COMMENT_SHADES = [["Blue", "blue"], ["Cyan", "cyan"], ["Yellow", "yellow"], ["Pink", "pink"], ["Green", "green"], ["Pale lilac", "lilac"], ["None", "none"]];
+function commentShade() { const v = S.settings.cShade || "blue"; return COMMENT_SHADES.some((x) => x[1] === v) ? v : "blue"; }
+function paintCommentWords() {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+  for (const [, v] of COMMENT_SHADES) CSS.highlights.delete("cmt-" + v);
+  const shade = commentShade();
+  if (shade === "none" || !ED.project) return;
+  const ranges = [];
+  for (const p of P) {
+    const cs = (p.note && p.note.comments) || [];
+    if (!cs.length || p.el.hidden || !p.page.dataset.loaded) continue;
+    const lines = [...p.page.querySelectorAll(":scope > .ln")];
+    const texts = lines.map((l) => ed.lineText(l));
+    let from = 0;
+    for (const c of cs) {
+      if (c.parent && cs.some((o) => o.id === c.parent)) continue;
+      const w = ((c.words || "").split("\n").find((x) => x.trim()) || "").trim();
+      if (!w) continue;
+      let k = texts.findIndex((t, i) => i >= from && t.includes(w));
+      if (k < 0) k = texts.findIndex((t) => t.includes(w));
+      if (k < 0) continue;
+      from = k;
+      const at = texts[k].indexOf(w);
+      try {
+        const r = document.createRange();
+        r.setStart(...ed.pointAt(lines[k], at));
+        r.setEnd(...ed.pointAt(lines[k], at + w.length));
+        ranges.push(r);
+      } catch (e) { /* not this one */ }
+    }
+  }
+  if (ranges.length) CSS.highlights.set("cmt-" + shade, new Highlight(...ranges));
+}
+var cmtPaintT = 0;
+function paintCommentWordsSoon() { clearTimeout(cmtPaintT); cmtPaintT = setTimeout(paintCommentWords, 400); }
+for (const p of P) p.page.addEventListener("input", paintCommentWordsSoon);
 function renderComments() {
+  paintCommentWordsSoon();
   for (const p of P) {
     const cs = (p.note && p.note.comments) || [];
     const open = cs.filter((c) => !c.done).length;
@@ -3980,6 +4019,44 @@ function pageBreak() {
   afterEdit();
   scrollCaretIntoView();
 }
+// 1.28.0 (as Ross Writer): Insert ▸ Scene Break (Ctrl+Alt+Enter): a centred "* * *" on a line of its own, the
+// caret on the line after it
+function sceneBreak() {
+  if (lookRO() || cellOfSel()) return;
+  page.focus();
+  let line = caretLine();
+  if (!line) return;
+  let mark, after;
+  const blank = (d) => { d.textContent = ""; d.appendChild(document.createElement("br")); return d; };
+  const newLine = () => { const d = document.createElement("div"); d.className = "ln"; return d; };
+  if (!ed.lineText(line).trim()) {
+    mark = line;
+    after = line.nextElementSibling && !ed.lineText(line.nextElementSibling).trim() ? line.nextElementSibling : null;
+    if (!after) { after = blank(newLine()); mark.after(after); }
+  } else {
+    const c = ed.caret(page);
+    const atEnd = c && c.a.pos >= ed.lineText(line).length;
+    if (atEnd) {
+      mark = newLine();
+      line.after(mark);
+      after = blank(newLine());
+      mark.after(after);
+    } else {
+      const got = splitAtCaret();
+      if (!got) return;
+      [line, after] = got;
+      mark = newLine();
+      line.after(mark);
+    }
+  }
+  mark.textContent = "* * *";
+  for (const k of ["kind", "depth", "mark", "pagebreak"]) delete mark.dataset[k];
+  mark.dataset.align = "center";
+  if (line.dataset && line.dataset.ls && mark !== line) { mark.dataset.ls = line.dataset.ls; mark.style.setProperty("--ls", line.dataset.ls); }
+  ed.placeCaret(after, 0);
+  afterEdit();
+  scrollCaretIntoView();
+}
 function lookItems() {
   const ro = lookRO();
   const lineNow = caretLine();
@@ -5194,13 +5271,14 @@ document.addEventListener("keydown", (e) => {
   else if (c && !e.shiftKey && !e.altKey && ED.project && (k === "." || e.code === "Period")) fn = () => supSub("sup");
   else if (c && !e.shiftKey && !e.altKey && ED.project && (k === "," || e.code === "Comma")) fn = () => supSub("sub");
   else if (c && !e.shiftKey && !e.altKey && ED.project && k === "Enter") fn = pageBreak;
+  else if (c && !e.shiftKey && e.altKey && ED.project && k === "Enter") fn = sceneBreak;
   else if (c && e.shiftKey && (k === ">" || e.code === "Period")) fn = COMMANDS.bigger;
   else if (c && e.shiftKey && (k === "<" || e.code === "Comma")) fn = COMMANDS.smaller;
   else if (c && e.shiftKey && !e.altKey && (k === "G" || k === "g")) fn = () => findGo(true);
   else if ((c && !e.shiftKey && !e.altKey && (k === "g" || k === "G")) || (k === "F5" && !c)) fn = goTo;
   else if (k === "F7" && e.shiftKey && !c && ED.project) fn = () => thesaurus();
   else if (k === "F7" && !c) fn = toggleSpelling;
-  else if (k === "F6" && !c) fn = e.shiftKey ? switchPane : () => setSplit(S.settings.split ? "" : "h");
+  else if (k === "F6" && !c) fn = e.shiftKey ? switchPane : () => setSplit(S.settings.split ? "" : "v");   // 1.28.0: top and bottom, as Ross Writer
   else if (e.altKey && !c && !e.shiftKey && ["1", "2", "3"].includes(k)) fn = () => setSpacingTo({ 1: 100, 2: 200, 3: 150 }[k]);
   else if (e.altKey && e.shiftKey && !c && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) {
     fn = () => moveNote({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "out", ArrowRight: "in" }[k]);
@@ -5564,7 +5642,7 @@ const MENU_ORDER = {
   edit: ["Find or Do Anything…", "-", "Undo", "Redo", "-", "Cut", "Copy", "Paste", "Select All",
     "Paste Special", "-", "Find in This Note…", "Find and Replace…", "Find Next", "Find Previous", "Next Result (or Page)", "Previous Result (or Page)",
     /^List All/, "Search the Notes (the list)", "-", "Go To…", "-", "Search the Web"],
-  insert: ["Picture…", "Keep Photos at Full Size", "-", "Table", "Page Break", "-", "Special Character…", "Link…", "Field", "Header and Footer…", "Table of Contents", "Update Table of Contents", "-", "Comment…", "Your Name for Comments…", "-", "Footnote", "Endnote", "-",
+  insert: ["Picture…", "Keep Photos at Full Size", "-", "Table", "Page Break", "Scene Break", "-", "Special Character…", "Link…", "Field", "Header and Footer…", "Table of Contents", "Update Table of Contents", "-", "Comment…", "Your Name for Comments…", "-", "Footnote", "Endnote", "-",
     "Bookmark…", "-", "Date", "Date and Time"],
   format: ["Font", "-", "Bold", "Italic", "Underline", "Strikethrough", "Highlight", "Highlight Colour", "Text Colour",
     "Superscript", "Subscript", "Change Case", "-", "Copy Formatting", "Paste Formatting", "-",
@@ -5699,7 +5777,7 @@ function menuItemsAll(name) {
       { label: "Date and Time", fn: COMMANDS.datetime, keys: "Ctrl+Shift+;" },
       "-",
       { label: "Picture…", fn: COMMANDS.picture },
-      ...(ED.project ? [{ label: "Table", sub: tableItems() }, { label: "Page Break", fn: pageBreak, keys: "Ctrl+Enter" },
+      ...(ED.project ? [{ label: "Table", sub: tableItems() }, { label: "Page Break", fn: pageBreak, keys: "Ctrl+Enter" }, { label: "Scene Break", fn: sceneBreak, keys: "Ctrl+Alt+Enter" },
         { label: "Special Character…", fn: specialCharDialog }, { label: "Link…", fn: linkDialog, keys: "Ctrl+Alt+K" },
         { label: "Field", sub: fieldItems() }, { label: "Header and Footer…", fn: headerFooterDialog },
         { label: "Table of Contents", fn: insertToc }, { label: "Update Table of Contents", fn: updateToc, off: !(A.page && A.page.querySelector(".ln[data-toc]")) }] : []),
@@ -5861,6 +5939,8 @@ function menuItemsAll(name) {
         { label: "Comments Text Larger", fn: () => commentSize(1), keys: "Ctrl+Alt+=" },
         { label: "Comments Text Smaller", fn: () => commentSize(-1), keys: "Ctrl+Alt+−" },
         { label: "Comments Text Normal Size", fn: () => commentSize(0), keys: "Ctrl+Alt+0" },
+        ...(ED.project ? ["-", { label: "Comment Shading", sub: COMMENT_SHADES.map(([l, v]) => ({ label: l, on: commentShade() === v,
+          fn: () => { s.cShade = v; saveSettings(); paintCommentWords(); } })) }] : []),
       ] },
       { label: "Side Panel Text", sub: [
         { label: "Right Panel Larger", fn: () => commentSize(1), keys: "Ctrl+Alt+= or Ctrl+wheel" },
@@ -6078,7 +6158,7 @@ function showKeys() {
     "Find a note or a command: Ctrl+F1    Focus: Ctrl+Shift+Enter    Align: Ctrl+L / E / R / J    Classic look: Ctrl+Alt+L",
     "Several notes as one page: Ctrl-click them in the list, or a long press with a finger; Shift-click the first and Shift-click the last for a run; everything showing in the list: Ctrl+Shift+A; a plain click: one note again",
     `Page view: Ctrl+Shift+L    Note list (project panel): Ctrl+Alt+J (narrower / wider: Ctrl+Alt+[ / ])    ${ED.project ? "Outline: Ctrl+Alt+O    Bookmarks: Ctrl+Alt+B (add one: Ctrl+Shift+F5)" : "Headings: Ctrl+Alt+O"}    Light / dark: Ctrl+Shift+D`,
-    "Split view: Ctrl+\\ or F6 (top and bottom: Ctrl+Shift+\\)    Switch pane: Shift+F6",
+    "Split view: Ctrl+\\ side by side; F6 or Ctrl+Shift+\\ top and bottom    Switch pane: Shift+F6",
     "Pop-up note (reminders, things to do): Ctrl+Alt+I",
     "Search the note list: Ctrl+Alt+F",
     "Move a note: Alt+arrows or Alt+Shift+arrows",
@@ -10385,8 +10465,8 @@ function listItems() {
     { label: "Bullet List", fn: COMMANDS.ul, keys: "Ctrl+Shift+8", on: k === "ul", off: ro },
     { label: "Numbered List", fn: COMMANDS.ol, keys: "Ctrl+Shift+7", on: k === "ol", off: ro },
     "-",
-    { label: "Indent a Level", fn: () => listLevel(1), keys: "Tab", off: ro || !isL },
-    { label: "Back a Level", fn: () => listLevel(-1), keys: "Shift+Tab", off: ro || !isL || !(d && d.dataset.depth > 1) },
+    { label: "Increase Indent", fn: () => listLevel(1), keys: "Tab or Ctrl+M", off: ro || !isL },
+    { label: "Decrease Indent", fn: () => listLevel(-1), keys: "Shift+Tab or Ctrl+Shift+M", off: ro || !isL || !(d && d.dataset.depth > 1) },
     "-",
     { label: "Restart Numbering at 1", fn: () => restartNumbering(true), off: ro || k !== "ol" || d.dataset.n === "1." || !!d.dataset.restart },
     { label: "Continue Numbering", fn: () => restartNumbering(false), off: ro || k !== "ol" || !d.dataset.restart },

@@ -1003,6 +1003,12 @@ body.coldrag { user-select: none; -webkit-user-select: none; }
 ::highlight(bk-cyan) { background-color: #b2ebf2; color: #1d1d1d; }
 ::highlight(bk-magenta) { background-color: #f8bbd0; color: #1d1d1d; }
 ::highlight(bk-lightGray) { background-color: #e0e0e0; color: #1d1d1d; }
+::highlight(cmt-blue) { background-color: #a3cbf5; color: #111; }
+::highlight(cmt-cyan) { background-color: #7fe3ef; color: #111; }
+::highlight(cmt-yellow) { background-color: #ffe27a; color: #111; }
+::highlight(cmt-pink) { background-color: #f5b3d9; color: #111; }
+::highlight(cmt-green) { background-color: #a8e6a1; color: #111; }
+::highlight(cmt-lilac) { background-color: #e4dcf4; color: #111; }
 ::highlight(bk-note) { text-decoration: underline dotted #c77d00; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 ::highlight(bk-bm) { text-decoration: underline solid #3b78b4; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
