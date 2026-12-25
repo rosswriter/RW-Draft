@@ -14,7 +14,7 @@
 // with the scene's pictures as media/<id>/<name> (kept in memory, never written as files).
 import * as md from "./md.js?v=1.9.22-d1.27.3";
 import * as wordio from "./wordio.js?v=1.9.22-d1.27.3";
-import { blockers, patchDocx, sigOf, readComments, commentEdit, stripColours, readBookmarks, bookmarkEdit, changeOp, readHF, writeHF, setChangeInfo, writePage } from "./wordpatch.js?v=1.9.22-d1.27.3";
+import { blockers, patchDocx, sigOf, readComments, commentEdit, stripColours, readBookmarks, bookmarkEdit, changeOp, readHF, writeHF, setChangeInfo, writePage, readIdeas, writeIdeas } from "./wordpatch.js?v=1.9.22-d1.27.3";
 import * as rtf from "./rtf.js?v=1.9.22-d1.27.3";
 
 export const PROJECT_EXT = ".rwproj";
@@ -478,6 +478,24 @@ export class ProjectStore {
     await writeFile(d, name, blob);
     n.raw.modified = nowIso();
     await this.saveProject();
+    await this.load(n, true);
+    return true;
+  }
+
+  // 1.28.0: Ideas kept inside this entry's Word file (as Ross Writer keeps a document's ideas)
+  async ideasIn(n) {
+    let sc = this.scenes.get(n.raw.id);
+    if (!sc && n.raw && !n.raw.pdf) { try { await this.load(n); } catch (e) { return []; } sc = this.scenes.get(n.raw.id); }
+    return sc && sc.files ? readIdeas(sc.files) : [];
+  }
+  async setIdeasIn(n, items) {
+    const sc = this.scenes.get(n.raw.id);
+    if (!sc || !sc.files) throw new Error("This document's Word file isn't here to keep ideas in.");
+    if (this.canWrite === false) throw new Error("There's no permission to save into this file.");
+    const blob = await writeIdeas(sc.files, items);
+    if (!blob) return false;
+    const [d, name] = await this.sceneFile(n.raw, true);
+    await writeFile(d, name, blob);
     await this.load(n, true);
     return true;
   }

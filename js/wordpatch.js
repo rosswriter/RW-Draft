@@ -2291,3 +2291,80 @@ export async function writePage(files, ps) {
   }
   return pkg.save();
 }
+
+// ------------------------------------------------------------------ 1.28.0: Ideas kept inside a Word file
+// As Ross Writer keeps them: a custom XML part (/customXml/item900.xml, with its properties part) which Word
+// leaves alone: <ri:ideas xmlns:ri="urn:ross-writer:ideas" version="1"><ri:idea id colour created modified pinned>
+// <ri:title/><ri:text/><ri:html/></ri:idea>…</ri:ideas>
+const RI = "urn:ross-writer:ideas";
+function ideasPartName(pkg) {
+  for (const r of pkg.relsDoc.getElementsByTagNameNS(PR, "Relationship")) {
+    if (!(r.getAttribute("Type") || "").endsWith("/customXml") || r.getAttribute("TargetMode") === "External") continue;
+    const name = resolveTarget(pkg.mainPart, r.getAttribute("Target"));
+    const raw = pkg.all.get(name);
+    if (raw == null) continue;
+    try { if (parse(dec(raw)).documentElement.namespaceURI === RI) return name; } catch (e) { /* not ours */ }
+  }
+  return null;
+}
+export async function readIdeas(files) {
+  try {
+    const pkg = await openPackage(files);
+    const name = ideasPartName(pkg);
+    if (!name) return [];
+    const root = parse(dec(pkg.all.get(name))).documentElement;
+    const txt = (e, local) => { const x = [...e.children].find((c) => c.localName === local && c.namespaceURI === RI); return x ? x.textContent : ""; };
+    return [...root.children].filter((e) => e.localName === "idea" && e.namespaceURI === RI).map((e) => ({
+      id: e.getAttribute("id") || Math.random().toString(16).slice(2, 14), colour: e.getAttribute("colour") || "",
+      created: e.getAttribute("created") || "", modified: e.getAttribute("modified") || "", pinned: e.getAttribute("pinned") === "1",
+      title: txt(e, "title"), text: txt(e, "text"), html: txt(e, "html") }));
+  } catch (e) { return []; }
+}
+export async function writeIdeas(files, items) {
+  const pkg = await openPackage(files);
+  const d = parse(`<ri:ideas xmlns:ri="${RI}" version="1"/>`);
+  for (const it of items) {
+    const e = d.createElementNS(RI, "ri:idea");
+    for (const k of ["id", "colour", "created", "modified"]) e.setAttribute(k, String(it[k] || ""));
+    e.setAttribute("pinned", it.pinned ? "1" : "0");
+    for (const k of ["title", "text"]) { const x = d.createElementNS(RI, "ri:" + k); x.textContent = it[k] || ""; e.appendChild(x); }
+    if (it.html) { const x = d.createElementNS(RI, "ri:html"); x.textContent = it.html; e.appendChild(x); }
+    d.documentElement.appendChild(e);
+  }
+  let name = ideasPartName(pkg);
+  if (!name) {
+    if (!items.length) return null;
+    let n = 900;
+    while (pkg.all.has(`customXml/item${n}.xml`) || pkg.all.has(`customXml/itemProps${n}.xml`)) n++;
+    name = `customXml/item${n}.xml`;
+    const propsName = `customXml/itemProps${n}.xml`;
+    const guid = "{" + crypto.randomUUID().toUpperCase() + "}";
+    pkg.parts.set(propsName, parse(`<ds:datastoreItem ds:itemID="${guid}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml">` +
+      `<ds:schemaRefs><ds:schemaRef ds:uri="${RI}"/></ds:schemaRefs></ds:datastoreItem>`));
+    pkg.parts.set(`customXml/_rels/item${n}.xml.rels`, parse(`<Relationships xmlns="${PR}"><Relationship Id="rId1" ` +
+      `Type="${REL}customXmlProps" Target="itemProps${n}.xml"/></Relationships>`));
+    const ids = new Set([...pkg.relsDoc.getElementsByTagNameNS(PR, "Relationship")].map((r) => r.getAttribute("Id")));
+    let k = 1;
+    while (ids.has("rIdRNi" + k)) k++;
+    const rel = pkg.relsDoc.createElementNS(PR, "Relationship");
+    rel.setAttribute("Id", "rIdRNi" + k);
+    rel.setAttribute("Type", REL + "customXml");
+    const dir = pkg.mainPart.slice(0, pkg.mainPart.lastIndexOf("/") + 1);
+    rel.setAttribute("Target", (dir ? "../" : "") + name);
+    pkg.relsDoc.documentElement.appendChild(rel);
+    const ct = pkg.ctDoc.documentElement;
+    if (![...ct.getElementsByTagNameNS(CT, "Default")].some((x) => (x.getAttribute("Extension") || "").toLowerCase() === "xml") &&
+      ![...ct.getElementsByTagNameNS(CT, "Override")].some((x) => x.getAttribute("PartName") === "/" + name)) {
+      const ov = pkg.ctDoc.createElementNS(CT, "Override");
+      ov.setAttribute("PartName", "/" + name);
+      ov.setAttribute("ContentType", "application/xml");
+      ct.appendChild(ov);
+    }
+    const ov = pkg.ctDoc.createElementNS(CT, "Override");
+    ov.setAttribute("PartName", "/" + propsName);
+    ov.setAttribute("ContentType", "application/vnd.openxmlformats-officedocument.customXmlProperties+xml");
+    ct.appendChild(ov);
+  }
+  pkg.parts.set(name, d);
+  return pkg.save();
+}

@@ -1457,3 +1457,23 @@ body.onstart #rwbar, body.onstart #rwfmt { display: none !important; }
 body.typewriter .page { padding-bottom: 55vh; }
 body.hideall #topbar, body.hideall #menubar, body.hideall #toolbar, body.hideall #rwbar, body.hideall #rwfmt, body.hideall #side, body.hideall #divider,
 body.hideall #status, body.hideall .cpanel, body.hideall .pane .head, body.hideall #pdiv { display: none !important; }
+
+/* 1.28.0: Ideas, in the panel */
+.cpanel .ideas { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 14px; min-height: 0; }
+.cpanel .ibar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cpanel .ibar button { font: inherit; font-size: .92em; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--rw-line, var(--line)); background: var(--rw-box, var(--ui2)); color: inherit; cursor: pointer; }
+.cpanel .ibar .iseg.on { background: #2f6db5; border-color: #24578f; color: #fff; }
+.cpanel .ibar .inew { margin-left: auto; font-weight: 600; }
+.cpanel .ifind { font: inherit; font-size: .95em; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--rw-line, var(--line)); background: var(--rw-box, var(--ui2)); color: inherit; }
+.cpanel .ilist { display: flex; flex-direction: column; gap: 8px; }
+.cpanel .icard { border: 1px solid var(--rw-line, var(--line)); border-left: 5px solid var(--ic, var(--rw-line, #bbb)); border-radius: 8px; padding: 8px 10px; background: var(--rw-box, var(--ui)); }
+.cpanel .icard .ihd { display: flex; gap: 6px; align-items: baseline; }
+.cpanel .icard .ihd b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cpanel .icard .itx { white-space: pre-wrap; margin-top: 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.cpanel .icard .ibtns { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+.cpanel .icard .ibtns button { font: inherit; font-size: .85em; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--rw-line, var(--line)); background: transparent; color: inherit; cursor: pointer; }
+.ideaform textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.ideaform .icols { display: flex; gap: 8px; margin: 10px 0 6px; }
+.ideaform .icol { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; font-size: 14px; color: var(--ui-muted); }
+.ideaform .icol.on { outline: 3px solid #2f6db5; outline-offset: 2px; }
+.ideaform .ipin { display: flex; gap: 8px; align-items: center; }

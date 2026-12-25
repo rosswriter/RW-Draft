@@ -1087,6 +1087,7 @@ function panelTabs(p, cs) {
   if (!rw) tab(cs.length ? `Comments${three ? " " : " · "}${cs.length}` : "Comments", "comments");
   if (fnOn(p)) { const nf = p.page.querySelectorAll("sup.fnref").length; tab(nf ? `Footnotes${three ? " " : " · "}${nf}` : "Footnotes", "footnotes"); }
   rwChangesTab(p, cs, tab);
+  if (rw && ED.project && !p.joined) tab("Ideas", "ideas");
   const x = document.createElement("button");
   x.type = "button";
   x.className = "pclose";
@@ -2376,6 +2377,7 @@ function renderComments() {
     // RossDraft: the panel's two tabs, Synopsis & Notes, and Comments
     const rw = rwOn();
     if (rw && S.settings.ptab === "changes" && !p.joined) { renderChanges(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
+    if (rw && S.settings.ptab === "ideas" && !p.joined) { renderIdeas(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && S.settings.ptab === "footnotes") { renderFootnotes(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (insp && ((S.settings.ptab || "notes") === "notes" || (!cs.length && !rw))) { renderInspector(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && !cs.length && !rw) { renderFootnotes(p, panelTabs(p, cs)); continue; }
@@ -5256,6 +5258,7 @@ document.addEventListener("keydown", (e) => {
   else if (c && e.altKey && !e.shiftKey && (k === "p" || k === "P" || e.code === "KeyP") && ED.project) fn = toggleSpread;
   else if (c && e.altKey && !e.shiftKey && (k === "j" || k === "J" || e.code === "KeyJ")) fn = toggleList;
   else if (c && e.altKey && !e.shiftKey && (k === "i" || k === "I" || e.code === "KeyI")) fn = togglePop;
+  else if (c && e.altKey && e.shiftKey && ED.project && (k === "i" || k === "I" || e.code === "KeyI")) fn = () => addIdea("");
   else if (c && e.altKey && !e.shiftKey && (k === "o" || k === "O" || e.code === "KeyO")) fn = ED.project ? toggleOutline : showHeadings;
   else if (c && e.altKey && !e.shiftKey && ED.project && (k === "b" || k === "B" || e.code === "KeyB")) fn = toggleBookmarksPane;   // (1.24.0) as Ross Writer
   else if (c && e.altKey && !e.shiftKey && (k === "f" || k === "F" || e.code === "KeyF")) fn = fnOn(A) ? () => insertNote("footnote") : focusSearch;
@@ -5955,6 +5958,8 @@ function menuItemsAll(name) {
       ] },
       "-",
       { label: "Pop-up Draft", on: !PN.el.hidden, fn: togglePop, keys: "Ctrl+Alt+I" },
+      ...(ED.project ? [{ label: "Ideas", on: !!s.showComments && s.ptab === "ideas", fn: toggleIdeas },
+        { label: "New Idea…", fn: () => addIdea(""), keys: "Ctrl+Alt+Shift+I", off: !S.store }] : []),
       ...(ED.project ? [{ label: "Typing Aids", sub: typingAidsMenu() }] : []),
       ...(ED.project ? [] : [{ label: "Daily Word Target…", fn: setGoal }]),
     ];
@@ -7894,6 +7899,7 @@ function pageMenu(e, p) {
   items.push("-");
   const canComment = !!(S.store && S.store.isProject && p.note && p.note.comments);
   items.push({ label: "Comment…", keys: "Ctrl+Alt+M", off: !canComment, fn: addComment });
+  if (ED.project && has && S.store) items.push({ label: "Send to Ideas", fn: sendToIdeas });   // (1.28.0) as Ross Writer
   items.push({ label: "Highlight", keys: "Ctrl+Shift+H", off: (ro && !bookOn()) || !has, fn: COMMANDS.highlight });
   if (bookOn()) {
     // (1.10.0) a book being read: its own highlights, comments and bookmarks
@@ -12602,6 +12608,7 @@ const RWB = {
   panel: () => toggleComments(),
   changes: () => openChangesPanel(),
   draft: () => togglePop(),
+  ideas: () => toggleIdeas(),
   dark: () => COMMANDS.dark(),
 };
 for (const b of document.querySelectorAll("#rwbar [data-rw]")) {
@@ -12783,6 +12790,217 @@ function rwPanelHead(p, tabs) {
   w.append(t, tabs);
   return w;
 }
+// ---- 1.28.0 (as Ross Writer): Ideas, cards for ideas and brainstorming, in the panel beside the page. Two notebooks:
+// This project / This document (kept with the work, where Ross Writer keeps them: a project's Ideas.json, inside
+// a Word file itself; other kinds of file in this browser) and Everywhere (in this browser). A card: a title, its
+// words, a colour and a pin; searched, put into the page at the caret, made from words chosen in the page.
+const IDEA_COLOURS = [["", "No colour"], ["red", "Red"], ["orange", "Orange"], ["yellow", "Yellow"], ["green", "Green"], ["blue", "Blue"], ["purple", "Purple"]];
+const IDEA_HEX = { red: "#d64541", orange: "#ec8a2f", yellow: "#e6c229", green: "#43a047", blue: "#3d7fd6", purple: "#8e5bc2" };
+const IDEAS = { which: "here", find: "", here: null, hereKey: null, every: null };
+const ideaNow = () => new Date().toISOString().slice(0, 19);
+function newIdea(title = "", text = "") { const t = ideaNow(); return { id: Math.random().toString(16).slice(2, 14).padEnd(12, "0"), title, text, html: "", colour: "", pinned: false, created: t, modified: t }; }
+function ideaTitleFrom(text) { const w = (text || "").replace(/\s+/g, " ").trim().split(" "); return w.slice(0, 7).join(" ") + (w.length > 7 ? "…" : ""); }
+function ideasHereLabel() { return S.store && S.store.isProject && !S.store.isDoc ? "This project" : "This document"; }
+// where This project / This document keeps its cards: { kind: "file" | "word" | "kv", key }
+function ideasPlace() {
+  const st = S.store;
+  if (!st) return null;
+  if (st.isProject && !st.isDoc && st.handle && !st.isScriv) return { kind: "file", key: "file:" + placeId(st) };
+  if (st.isDoc && !st.isMd && !st.isEpub && st.fileHandle && /\.docx$/i.test(st.fileHandle.name) && typeof st.ideasIn === "function") return { kind: "word", key: "word:" + placeId(st) };
+  return { kind: "kv", key: "ideas:" + placeId(st) };
+}
+async function ideasLoad(which) {
+  if (which === "every") {
+    if (!IDEAS.every) { try { IDEAS.every = (await kvGet("ideasEverywhere")) || []; } catch (e) { IDEAS.every = []; } }
+    return IDEAS.every;
+  }
+  const pl = ideasPlace();
+  if (!pl) return [];
+  if (IDEAS.here && IDEAS.hereKey === pl.key) return IDEAS.here;
+  let items = [];
+  try {
+    if (pl.kind === "file") {
+      const fh = await S.store.handle.getFileHandle("Ideas.json");
+      const data = JSON.parse(await (await fh.getFile()).text());
+      items = Array.isArray(data) ? data : (data && data.ideas) || [];
+    } else if (pl.kind === "word") {
+      const n = S.store.all ? S.store.all()[0] : null;
+      items = n ? await S.store.ideasIn(n) : [];
+    } else items = (await kvGet(pl.key)) || [];
+  } catch (e) { items = []; }
+  IDEAS.here = items.filter((x) => x && typeof x === "object").map((x) => ({ ...newIdea(), ...x, pinned: !!x.pinned, colour: IDEA_HEX[x.colour] ? x.colour : "" }));
+  IDEAS.hereKey = pl.key;
+  return IDEAS.here;
+}
+async function ideasSave(which) {
+  try {
+    if (which === "every") { await kvSet("ideasEverywhere", IDEAS.every || []); return true; }
+    const pl = ideasPlace();
+    if (!pl || IDEAS.hereKey !== pl.key) return false;
+    const items = IDEAS.here || [];
+    if (pl.kind === "file") {
+      const fh = await S.store.handle.getFileHandle("Ideas.json", { create: true });
+      const w = await fh.createWritable();
+      await w.write(JSON.stringify({ format: "ross-writer-ideas", version: 1, ideas: items }, null, 1));
+      await w.close();
+    } else if (pl.kind === "word") {
+      await flushSave();
+      const n = S.store.all()[0];
+      await queue(() => S.store.setIdeasIn(n, items));
+    } else await kvSet(pl.key, items);
+    return true;
+  } catch (e) { dialog("Ideas", "Couldn't keep the ideas: " + ((e && e.message) || e)); return false; }
+}
+function ideasOrdered(items) { return [...items.filter((x) => x.pinned), ...items.filter((x) => !x.pinned)]; }
+function toggleIdeas() {
+  if (!ED.project) return;
+  if (!rwOn()) { toast("Ideas are part of the Ross Writer look (View ▸ Look)."); return; }
+  if (S.settings.showComments && S.settings.ptab === "ideas") { S.settings.showComments = false; delete S.settings.pfull; }
+  else { S.settings.showComments = true; S.settings.ptab = "ideas"; delete S.settings.pfull; }
+  saveSettings();
+  for (const q of P) shownComments.delete(q.cpanel);
+  shownPanels();
+  renderComments();
+}
+function ideasRefresh() { if (S.settings.ptab === "ideas") { for (const q of P) shownComments.delete(q.cpanel); renderComments(); } }
+async function ideaDialog(idea, title) {
+  const box = document.createElement("div");
+  box.className = "cform ideaform";
+  box.innerHTML = '<label>Title<input type="text" class="ititle" placeholder="(made from its first words if left empty)"></label>' +
+    '<label>The idea<textarea class="itext" rows="8" spellcheck="true"></textarea></label><div class="icols"></div>' +
+    '<label class="ipin"><input type="checkbox" class="ipinned"> Pinned (kept at the top)</label>';
+  box.querySelector(".ititle").value = idea.title || "";
+  box.querySelector(".itext").value = idea.text || "";
+  box.querySelector(".ipinned").checked = !!idea.pinned;
+  let colour = idea.colour || "";
+  const cols = box.querySelector(".icols");
+  for (const [v, l] of IDEA_COLOURS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "icol" + (v === colour ? " on" : "");
+    b.title = l;
+    b.style.background = IDEA_HEX[v] || "transparent";
+    if (!v) b.textContent = "∅";
+    b.onclick = () => { colour = v; for (const x of cols.children) x.classList.toggle("on", x === b); };
+    cols.appendChild(b);
+  }
+  setTimeout(() => box.querySelector(idea.text ? ".itext" : ".ititle").focus(), 50);
+  const v = await ask(title, box, [["Save", "save", true]]);
+  if (v !== "save") return null;
+  const text = box.querySelector(".itext").value;
+  const changedText = text !== idea.text;
+  return { ...idea, title: box.querySelector(".ititle").value.trim() || ideaTitleFrom(text), text, html: changedText ? "" : idea.html || "",
+    colour, pinned: box.querySelector(".ipinned").checked, modified: ideaNow() };
+}
+async function addIdea(text = "", which = null) {
+  if (!ED.project || !S.store) return;
+  which = which || IDEAS.which;
+  const got = await ideaDialog(newIdea(text ? ideaTitleFrom(text) : "", text), "New Idea");
+  if (!got) return;
+  const items = await ideasLoad(which);
+  items.unshift(got);
+  await ideasSave(which);
+  if (!S.settings.showComments || S.settings.ptab !== "ideas") { IDEAS.which = which; toggleIdeas(); } else ideasRefresh();
+  toast(`Idea kept in ${which === "every" ? "Everywhere" : ideasHereLabel()}.`, 1800);
+}
+// right-click ▸ Send to Ideas: a card made from the chosen words
+function sendToIdeas() {
+  const sel = window.getSelection();
+  const t = sel.rangeCount && !sel.isCollapsed && A.page.contains(sel.anchorNode) ? sel.toString().split(md.OBJ).join("").trim() : "";
+  if (!t) { toast("Choose some words first."); return; }
+  addIdea(t, IDEAS.which);
+}
+async function renderIdeas(p, head) {
+  p.cpanel.textContent = "";
+  p.cpanel.appendChild(head);
+  const box = document.createElement("div");
+  box.className = "ideas";
+  p.cpanel.appendChild(box);
+  const bar = document.createElement("div");
+  bar.className = "ibar";
+  for (const [v, l] of [["here", ideasHereLabel()], ["every", "Everywhere"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "iseg" + (IDEAS.which === v ? " on" : "");
+    b.textContent = l;
+    b.onclick = () => { IDEAS.which = v; ideasRefresh(); };
+    bar.appendChild(b);
+  }
+  const nb = document.createElement("button");
+  nb.type = "button";
+  nb.className = "inew";
+  nb.textContent = "+ New Idea";
+  nb.title = "A new idea card (Ctrl+Alt+Shift+I)";
+  nb.onclick = () => addIdea("", IDEAS.which);
+  bar.appendChild(nb);
+  for (const [l, st] of [["A−", -1], ["A+", 1]]) { const z = document.createElement("button"); z.type = "button"; z.className = "isz"; z.textContent = l; z.onclick = () => commentSize(st); bar.appendChild(z); }
+  box.appendChild(bar);
+  const find = document.createElement("input");
+  find.type = "search";
+  find.className = "ifind";
+  find.placeholder = "Search the ideas…";
+  find.value = IDEAS.find;
+  box.appendChild(find);
+  const list = document.createElement("div");
+  list.className = "ilist";
+  box.appendChild(list);
+  const which = IDEAS.which;
+  const items = await ideasLoad(which);
+  const fill = () => {
+    list.textContent = "";
+    const q = IDEAS.find.trim().toLowerCase();
+    const shown = ideasOrdered(items).filter((x) => !q || (x.title + " " + x.text).toLowerCase().includes(q));
+    if (!shown.length) {
+      const e = document.createElement("div");
+      e.className = "rwempty";
+      e.textContent = items.length ? "No ideas with those words." : `No ideas yet in ${which === "every" ? "Everywhere" : ideasHereLabel()}. + New Idea makes one; or choose words in the page and right-click ▸ Send to Ideas.`;
+      list.appendChild(e);
+      return;
+    }
+    for (const it of shown) {
+      const c = document.createElement("div");
+      c.className = "icard";
+      if (it.colour) c.style.setProperty("--ic", IDEA_HEX[it.colour]);
+      c.innerHTML = '<div class="ihd"><b></b><span class="ipinmark"></span></div><div class="itx"></div><div class="ibtns"></div>';
+      c.querySelector("b").textContent = it.title || ideaTitleFrom(it.text) || "(no title)";
+      c.querySelector(".ipinmark").textContent = it.pinned ? "📌" : "";
+      c.querySelector(".itx").textContent = it.text;
+      const bt = c.querySelector(".ibtns");
+      const mk = (l, fn, tip) => { const b = document.createElement("button"); b.type = "button"; b.textContent = l; if (tip) b.title = tip; b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = fn; bt.appendChild(b); return b; };
+      mk("Edit", async () => { const got = await ideaDialog(it, "Edit Idea"); if (!got) return; Object.assign(it, got); await ideasSave(which); fill(); });
+      mk("Put in the Page", () => {
+        if (!A.note || A.page.contentEditable === "false") { toast("Open a page you can write in first."); return; }
+        A.page.focus();
+        pasteLines(md.parse(it.text), !/\n/.test(it.text.trim()));
+        afterEdit();
+      }, "The idea's words go in at the caret");
+      mk(it.pinned ? "Unpin" : "Pin", async () => { it.pinned = !it.pinned; it.modified = ideaNow(); await ideasSave(which); fill(); });
+      const more = mk("⋯", () => showMenu(more, [
+        { label: "Colour", sub: IDEA_COLOURS.map(([v, l]) => ({ label: l, on: (it.colour || "") === v, fn: async () => { it.colour = v; it.modified = ideaNow(); await ideasSave(which); fill(); } })) },
+        { label: which === "every" ? `Move to ${ideasHereLabel()}` : "Move to Everywhere", fn: async () => {
+          const other = which === "every" ? "here" : "every";
+          const dest = await ideasLoad(other);
+          items.splice(items.indexOf(it), 1);
+          dest.unshift(it);
+          await ideasSave(which); await ideasSave(other); fill();
+        } },
+        { label: "Copy the Words", fn: async () => { try { await navigator.clipboard.writeText(it.text); toast("Copied."); } catch (e) { toast("Couldn't copy."); } } },
+        "-",
+        { label: "Delete…", fn: async () => {
+          const v = await ask("Delete Idea", askText(`Delete “${it.title || ideaTitleFrom(it.text)}”?`), [["Delete", "del", true]]);
+          if (v !== "del") return;
+          items.splice(items.indexOf(it), 1);
+          await ideasSave(which); fill();
+        } },
+      ]), "More: colour, move, copy, delete");
+      list.appendChild(c);
+    }
+  };
+  fill();
+  find.oninput = () => { IDEAS.find = find.value; fill(); };
+}
+// a different project or document: its own ideas
+function ideasForget() { IDEAS.here = null; IDEAS.hereKey = null; }
 function rwChangesTab(p, cs, tab) {
   if (!rwOn() || p.joined) return;
   const n = p.note;
