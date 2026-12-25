@@ -39,6 +39,10 @@ From Ross Writer (1.28.0):
 
 To use it on the tablet: open the site in Chrome, then ⋮ ▸ Add to home screen (or Install app).
 
+Or as an Android app (1.28.1): the RW-Draft APK opens RW-Draft from this site and reaches your folders and files
+through Android's own pickers, so it can be chosen in **Open With** from the file apps (Word, RTF, Markdown, e-books,
+PDFs, Ross Writer and Scrivener project files). Its page side is `js/apkbridge.js`, which does nothing elsewhere.
+
 ## On the desktop (Debian)
 
 `rw-draft_X_all.deb` is RW-Draft as a desktop program: its own window, menu entry and icon, working with no internet
