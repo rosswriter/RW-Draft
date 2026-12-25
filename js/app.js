@@ -13065,124 +13065,197 @@ async function newBlankDoc() {
   return openWordDoc(h);
 }
 
-// the start page (and File bar ▸ Open, Ctrl+Shift+O): the ways in on the left, Recent on the right
+// the start page (and File bar ▸ Open, Ctrl+Shift+O). 1.28.0: deep blue, as Ross Writer's: Carry on where you were
+// (the last line you wrote), then Recent across the page; Open Other… and Blank Page at the foot
 var rwFilter = "all";
+// what's remembered for "Carry on where you were": the place, the scene or chapter, the last line you wrote, the words
+function placeKey(st) {
+  if (!st) return null;
+  if (st.isDoc || st.isEpub) return st.fileHandle ? { kind: "doc", name: st.fileHandle.name, file: "" } : null;
+  if (st.isProject && st.handle) return { kind: "project", name: st.label || st.fileName, file: st.fileName || "" };
+  if (st.handle) return { kind: "notes", name: st.handle.name, file: "" };
+  return null;
+}
+var carryT = 0;
+function noteCarry() {
+  clearTimeout(carryT);
+  carryT = setTimeout(() => {
+    const k = placeKey(S.store);
+    if (!k || !A.note || !ED.project) return;
+    const line = caretLine();
+    const t = line && A.page.contains(line) ? ed.lineText(line).replace(/\s+/g, " ").trim() : "";
+    const f = cornerFigures() || {};
+    const scene = f.chapter && f.chapter !== A.note ? `${f.chapter.title()} · ${A.note.title()}` : (S.store.isDoc ? "" : A.note.title());
+    const was = S.settings.carry || {};
+    S.settings.carry = { ...k, scene, line: t ? t.slice(0, 220) : (was.kind === k.kind && was.name === k.name ? was.line : ""),
+      words: f.project != null ? f.project : f.words, at: Date.now() };
+    saveSettings();
+  }, 1200);
+}
+for (const p of P) p.page.addEventListener("input", noteCarry);
+const START_IC = {
+  doc: "DOC", project: "PRJ", notes: "NB", epub: "EPUB", rtf: "RTF", md: "MD", txt: "TXT",
+};
 async function rwStart(kind, handle, was) {
   const st = $("start");
   st.hidden = false;
-  st.classList.add("rwstart");
+  st.classList.add("rwstart", "bluestart");
   st.classList.remove("raised");
+  st.classList.toggle("darker", !!S.settings.startDark);
   const back = !!S.store;
   st.classList.toggle("over", back);
-  st.innerHTML = `<div class="rwsbars"></div><div class="rwswrap"><div class="rwsacts">
-      <div class="rwsbrand"><img src="icons/icon-192.png" alt="" width="46" height="46"><div><b>${ED.name}</b><small>Version ${ED.version || SHOWN}</small></div></div>
-      <div class="rwsbtns"></div>
-      <div class="rwsfoot"></div></div>
-    <div class="rwsrecent"><h2>Recent <span>Click to reopen. Android may ask once to let ${ED.name} into it again.</span></h2>
-      <div class="rwsfilter"></div><div class="rwslist"></div>
-      <div class="rwsbottom"><button type="button" class="rwsclear">Clear All</button><button type="button" class="rwsless" title="Smaller (Ctrl+−)">A−</button><button type="button" class="rwsmore" title="Larger (Ctrl+=)">A+</button>
-        <span class="rwsnote">${back ? "Esc: back to your work" : ""}</span></div></div></div>`;
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ");
+  st.innerHTML = `<div class="bsw">
+    <div class="bshead"><div class="bsbrand"><div class="bsmark">RW</div><div><h1>${ED.name}</h1><div class="bsver">VERSION ${ED.version || SHOWN}</div></div></div>
+      <div class="bsdate">${today}</div></div>
+    <div class="bscarry" hidden></div>
+    <div class="bsrhead"><h2>Recent</h2><div class="bsfilter"></div><input class="bsfind" type="search" placeholder="Type to find a recent file…" aria-label="Find a recent file"></div>
+    <div class="bslist" role="listbox" tabindex="0"></div>
+  </div>
+  <div class="bsfoot"><button type="button" class="bsclear">Clear All</button><span class="sep"></span>
+    <button type="button" class="bsless" title="Smaller">A−</button><button type="button" class="bsmore" title="Larger">A+</button><span class="sep"></span>
+    <label class="bstoggle"><input type="checkbox" class="bsdark"><span class="sw"></span>Darker blue</label>
+    <span class="bskeys">↑ ↓ choose · Enter open · Del remove${back ? " · Esc back to your work" : ""}</span>
+    <span class="bsright"><button type="button" class="bsother">Open Other…</button><button type="button" class="bsblank primary">Blank Page</button></span></div>`;
   rwPlaceStart();
-  const ic = {
-    doc: '<svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 15h6M9 18h4"/></svg>',
-    project: '<svg viewBox="0 0 24 24"><path d="M8 3h10v14H8z"/><path d="M5 6v15h11"/><path d="M11 7h4M11 10h4M11 13h3"/></svg>',
-    notes: '<svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>',
-    blank: '<svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg>',
-    back: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
-  };
-  const btns = st.querySelector(".rwsbtns");
-  const act = (icon, label, sub, fn, main) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "rwsact" + (main ? " primary" : "");
-    b.innerHTML = `${ic[icon]}<span><span class="l"></span><small></small></span>`;
-    b.querySelector(".l").textContent = label;
-    b.querySelector("small").textContent = sub;
-    b.onclick = fn;
-    btns.appendChild(b);
-  };
   if (kind === "unsupported") {
-    btns.textContent = `This browser can't open a folder on this device. ${ED.name} needs Chrome or Edge (on Android, version 132 or later).`;
-  } else {
-    if (back) act("back", "Back to Your Work", A.note ? A.note.title() : "", () => { st.hidden = true; A.page.focus(); });
-    if (window.showOpenFilePicker || window.showDirectoryPicker) act("doc", "Open a Document…", "Word, Markdown, text, RTF, EPUB", () => { st.hidden = true; chooseWordDoc(); }, !back);
-    act("project", "Open a Ross Writer Project…", "Edited in place, as Ross Writer sees it", () => { st.hidden = true; chooseProject(); });
-    act("notes", "Choose the RossNotes Folder…", "Your notes, as a tree", () => { st.hidden = true; chooseFolder(); });
-    act("blank", "Blank Page", "A new Word document", () => newBlankDoc());
+    st.querySelector(".bslist").textContent = `This browser can't open a folder on this device. ${ED.name} needs Chrome or Edge (on Android, version 132 or later).`;
+    return;
   }
-  const foot = st.querySelector(".rwsfoot");
-  const dc = document.createElement("button");
-  dc.type = "button";
-  dc.className = "devlink";
-  dc.textContent = "Trouble opening? Device Check";
-  dc.onclick = () => deviceCheck();
-  const look = document.createElement("button");
-  look.type = "button";
-  look.className = "devlink";
-  look.textContent = "RossDraft's own look";
-  look.title = "View ▸ Look ▸ Ross Writer Look (Ctrl+Alt+W)";
-  look.onclick = () => { toggleRwLook(); st.classList.remove("rwstart", "over"); st.innerHTML = START_HTML; if (back) st.hidden = true; else showStart(kind, handle, was); };
-  foot.append(dc, document.createElement("br"), look);
-  // Recent
   const all = await recentList();
-  // (something kept from before 1.16.0's list: the last project and document)
   if (!all.length && was && was.h) all.push({ kind: was.where === "doc" ? "doc" : was.where === "project" ? "project" : "notes", h: was.h, file: was.f,
     name: was.where === "doc" ? (S.settings.lastDoc || {}).name || was.h.name : was.where === "project" ? (S.settings.lastProject || {}).name || was.h.name : was.h.name,
     type: was.where === "doc" ? "Document" : was.where === "project" ? "Ross Writer project" : "Notes folder", when: 0 });
-  const filt = st.querySelector(".rwsfilter"), list = st.querySelector(".rwslist");
+  const ext = (r) => ((r.name || "").match(/\.(\w+)$/) || ["", ""])[1].toLowerCase();
+  const reading = (r) => r.kind === "doc" && ["epub", "pdf"].includes(ext(r));
+  const icon = (r) => r.kind === "doc" ? (START_IC[ext(r)] || "DOC").slice(0, 4) : START_IC[r.kind] || "DOC";
+  // Carry on where you were
+  const carry = st.querySelector(".bscarry");
+  const c = S.settings.carry;
+  const cr = back ? null : all.find((r) => c && r.kind === c.kind && r.name === c.name && (r.file || "") === (c.file || "")) || all[0];
+  if (back || cr) {
+    carry.hidden = false;
+    const info = back ? placeKey(S.store) : cr;
+    const cc = c && info && c.kind === info.kind && c.name === info.name ? c : null;
+    const title = back ? (S.store.label || (S.store.fileHandle && S.store.fileHandle.name) || (S.store.handle && S.store.handle.name) || "") : cr.name;
+    const scene = back ? (A.note && !S.store.isDoc ? A.note.title() : "") : cc && cc.scene;
+    carry.innerHTML = `<div class="bsctx"><div class="bslabel">${back ? "Your work" : "Carry on where you were"}</div><h3><span class="t"></span><em></em></h3>
+      <div class="bswhere"></div><blockquote hidden></blockquote></div>
+      <div class="bsgo"><button type="button" class="bscont primary big"></button><small></small></div>`;
+    carry.querySelector(".t").textContent = title.replace(/\.docx$/i, "");
+    carry.querySelector("em").textContent = scene ? " · " + scene : "";
+    const where = [];
+    const r0 = back ? null : cr;
+    if (r0) where.push(r0.type || "", r0.info || "");
+    if (cc && cc.at) where.push(whenAgo(cc.at)); else if (r0 && r0.when) where.push(whenText(r0.when));
+    if (cc && cc.words) where.push(cc.words.toLocaleString("en") + " words");
+    carry.querySelector(".bswhere").textContent = where.filter(Boolean).join(" · ");
+    if (cc && cc.line) { const q = carry.querySelector("blockquote"); q.hidden = false; q.textContent = cc.line.length > 200 ? cc.line.slice(0, 199) + "…" : cc.line; }
+    const go = carry.querySelector(".bscont");
+    go.innerHTML = back ? "Back to Your Work&nbsp;&nbsp;⎋" : "Continue&nbsp;&nbsp;↵";
+    carry.querySelector("small").textContent = back ? "or press Esc" : cc && cc.line ? "at the last line you wrote" : "where you left off";
+    go.onclick = back ? () => { st.hidden = true; A.page.focus(); } : () => openRecent(cr);
+  }
+  const filt = st.querySelector(".bsfilter"), list = st.querySelector(".bslist"), find = st.querySelector(".bsfind");
+  let sel = 0;
+  const shownNow = () => all.filter((r) => (rwFilter === "all" || (rwFilter === "reading" ? reading(r) : r.kind === rwFilter && !(rwFilter === "doc" && reading(r)))) &&
+    (!find.value.trim() || r.name.toLowerCase().includes(find.value.trim().toLowerCase())));
+  const remove = async (r) => {
+    const k = all.indexOf(r);
+    if (k >= 0) all.splice(k, 1);
+    try { await kvSet("recentList", all); } catch (e) { /* this visit */ }
+    fill();
+  };
   const fill = () => {
     filt.textContent = "";
-    for (const [v, l] of [["all", "All"], ["project", "Projects"], ["doc", "Documents"], ["notes", "Notes"]]) {
+    for (const [v, l] of [["all", "All"], ["project", "Projects"], ["doc", "Documents"], ["notes", "Notes"], ["reading", "Reading"]]) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = rwFilter === v ? "on" : "";
+      b.className = "chip" + (rwFilter === v ? " on" : "");
       b.textContent = l;
-      b.onclick = () => { rwFilter = v; fill(); };
+      b.onclick = () => { rwFilter = v; sel = 0; fill(); };
       filt.appendChild(b);
     }
     list.textContent = "";
-    const shown = all.filter((r) => rwFilter === "all" || r.kind === rwFilter);
+    const shown = shownNow();
+    sel = Math.max(0, Math.min(sel, shown.length - 1));
     if (!shown.length) {
       const e = document.createElement("div");
-      e.className = "rwsempty";
-      e.textContent = all.length ? "None of these yet." : "Nothing yet: what you open is listed here, to reopen with one tap.";
+      e.className = "bsempty";
+      e.textContent = all.length ? "None of these." : "Nothing yet: what you open is listed here, to reopen with one tap.";
       list.appendChild(e);
+      return;
     }
-    const cur = S.store && placeId(S.store);
     shown.forEach((r, k) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "rwsitem" + (k === 0 && !back ? " cur" : "");
-      b.innerHTML = `<span class="ic">${ic[r.kind] || ic.doc}</span><span class="tx"><span class="t"><span class="nm"></span><span class="tag"></span></span><span class="p"></span></span><span class="when"></span>`;
-      b.querySelector(".nm").textContent = r.name;
-      b.querySelector(".tag").textContent = r.type || "";
-      b.querySelector(".tag").classList.add(r.kind);
-      b.querySelector(".p").textContent = r.info || (r.kind === "doc" ? "A document" : "");
-      b.querySelector(".when").textContent = r.when ? whenText(r.when) : "";
-      b.onclick = () => openRecent(r);
-      list.appendChild(b);
+      const row = document.createElement("div");
+      row.className = "bsrow" + (k === sel ? " sel" : "");
+      row.setAttribute("role", "option");
+      row.innerHTML = `<div class="ic ${r.kind}"></div><div class="bstx"><div class="nm"></div><div class="pt"></div></div>
+        <div class="bsmeta"><span class="ty"></span><span class="wh"></span></div><button type="button" class="bsx" title="Take it off the list (Del)">✕</button>`;
+      row.querySelector(".ic").textContent = icon(r);
+      row.querySelector(".nm").textContent = r.name;
+      row.querySelector(".pt").textContent = r.info || (r.h && r.h.name && r.h.name !== r.name ? "In “" + r.h.name + "”" : "");
+      row.querySelector(".ty").textContent = reading(r) ? (ext(r) === "epub" ? "E-book" : "PDF") : r.type || "";
+      row.querySelector(".wh").textContent = r.when ? whenText(r.when) : "";
+      row.onclick = (e) => { if (e.target.closest(".bsx")) return; openRecent(r); };
+      row.onmouseenter = () => { sel = k; for (const x of list.children) x.classList.toggle("sel", x === row); };
+      row.querySelector(".bsx").onclick = (e) => { e.stopPropagation(); remove(r); };
+      list.appendChild(row);
     });
-    void cur;
   };
   fill();
-  st.querySelector(".rwsclear").onclick = async () => { all.length = 0; try { await kvSet("recentList", []); } catch (e) { /* */ } fill(); };
+  find.oninput = () => { sel = 0; fill(); };
+  st.onkeydown = (e) => {
+    if (e.target === find && !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+    const shown = shownNow();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(0, Math.min(shown.length - 1, sel + (e.key === "ArrowDown" ? 1 : -1))); fill(); const x = list.querySelector(".sel"); if (x) x.scrollIntoView({ block: "nearest" }); }
+    else if (e.key === "Enter" && shown[sel] && !(e.target && e.target.closest && e.target.closest("button"))) { e.preventDefault(); openRecent(shown[sel]); }
+    else if ((e.key === "Delete" || e.key === "Backspace") && e.target !== find && shown[sel]) { e.preventDefault(); remove(shown[sel]); }
+  };
+  st.querySelector(".bsclear").onclick = async () => { all.length = 0; try { await kvSet("recentList", []); } catch (e) { /* */ } fill(); };
   const sz = (d) => { S.settings.startSize = Math.max(85, Math.min(150, (S.settings.startSize || 100) + d)); saveSettings(); st.style.setProperty("--rwsz", S.settings.startSize / 100); };
-  st.querySelector(".rwsless").onclick = () => sz(-10);
-  st.querySelector(".rwsmore").onclick = () => sz(10);
+  st.querySelector(".bsless").onclick = () => sz(-10);
+  st.querySelector(".bsmore").onclick = () => sz(10);
   st.style.setProperty("--rwsz", (S.settings.startSize || 100) / 100);
-  const first = st.querySelector(".rwsitem") || st.querySelector(".rwsact.primary");
-  if (first && back) first.focus();
+  const dk = st.querySelector(".bsdark");
+  dk.checked = !!S.settings.startDark;
+  dk.onchange = () => { S.settings.startDark = dk.checked; saveSettings(); st.classList.toggle("darker", dk.checked); };
+  const other = st.querySelector(".bsother");
+  other.onclick = () => showMenu(other, [
+    ...(window.showOpenFilePicker || window.showDirectoryPicker ? [{ label: "Open a Document…", fn: () => { st.hidden = true; chooseWordDoc(); }, keys: "Ctrl+O" }] : []),
+    { label: "Open a Ross Writer Project…", fn: () => { st.hidden = true; chooseProject(); } },
+    { label: "Choose the RossNotes Folder…", fn: () => { st.hidden = true; chooseFolder(); } },
+    "-",
+    { label: "Trouble opening? Device Check…", fn: () => deviceCheck() },
+    { label: "RossDraft's Own Look", fn: () => { toggleRwLook(); st.classList.remove("rwstart", "bluestart", "over", "darker"); st.innerHTML = START_HTML; if (back) st.hidden = true; else showStart(kind, handle, was); } },
+  ]);
+  st.querySelector(".bsblank").onclick = () => newBlankDoc();
+  if (back) carry.querySelector(".bscont").focus(); else list.focus();
+}
+function whenAgo(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + (m === 1 ? " minute ago" : " minutes ago");
+  const h = Math.round(m / 60);
+  if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
+  return whenText(t);
 }
 const START_HTML = $("start").innerHTML;
 // below the bars (they work over it), above the status bar
 function rwPlaceStart() {
   const st = $("start");
   if (!st.classList.contains("rwstart")) return;
-  const t = $("rwfmt").getBoundingClientRect().bottom, b = $("status").getBoundingClientRect();
+  const t = st.classList.contains("bluestart") ? $("menubar").getBoundingClientRect().bottom : $("rwfmt").getBoundingClientRect().bottom, b = $("status").getBoundingClientRect();
   st.style.setProperty("--rwtop", Math.max(0, t) + "px");
   st.style.setProperty("--rwbot", (b.height ? Math.max(0, window.innerHeight - b.top) : 0) + "px");
 }
 window.addEventListener("resize", rwPlaceStart);
+// (1.28.0) while the start page shows, only the menu bar: the toolbars come back with the work
+new MutationObserver(() => {
+  const st = $("start");
+  document.body.classList.toggle("onstart", !st.hidden && st.classList.contains("bluestart"));
+  rwPlaceStart();
+}).observe($("start"), { attributes: true, attributeFilter: ["hidden", "class"] });
 function rwOpenPage() { rwStart("open", null, null); }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("start").classList.contains("over") && !$("start").hidden && $("dialog").hidden) {
