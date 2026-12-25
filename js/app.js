@@ -5635,7 +5635,7 @@ const MENU_ORDER = {
   file: ["New Note", "New Ross Writer Project…", "New Scrivener Project…", "-",
     /^Open a Project/, /^Open a Document/, /^Reopen “/, "Choose Another Folder…", "Back to My Notes (RossNotes)", "-",
     "Save As…", "Save the Original RTF…", "-",
-    "Compile…", { sub: "Export", items: ["Export as Word…", "Export as PDF…", "Export as Markdown…", "Export Highlights and Comments…", "Export Project…"] },
+    "Compile…", { sub: "Export", items: ["Export as Word…", "Export as PDF…", "Export as E-book (EPUB)…", "Export as Markdown…", "Export Highlights and Comments…", "Export Project…"] },
     { sub: "Import", items: ["Import a Word Document…", /^Import a Notebook/, "Import a NobleNote Folder…", "Import a Ross Writer Project as Notes…"] }, "-",
     "Email or Share This Note…", "Copy This Note for Email", "Print This Note…", "Print Preview", "Print Comments…", "Comments in the Margin", "Export Comments…", "-",
     { sub: "Word Copies of Notes", items: ["Update Word Copy", "Keep Word Copies Updated"] }, "-",
@@ -5718,6 +5718,7 @@ function menuItemsAll(name) {
       { label: "Save As…", fn: saveAs, keys: "Ctrl+Shift+S", off: !n },
       { label: "Export as Word…", fn: () => exportNotes("word"), off: !n },
       { label: "Export as PDF…", fn: () => exportNotes("pdf"), off: !n },
+      ...(ED.project ? [{ label: "Export as E-book (EPUB)…", fn: () => exportNotes("epub"), off: !n }] : []),
       { label: "Export as Markdown…", fn: () => exportNotes("md"), off: !n },
       ...(bookOn() ? [{ label: "Export Highlights and Comments…", fn: exportBookMarks }] : []),
       ...(ED.project ? [{ label: "Save As RTF…", fn: () => exportNotes("rtf"), off: !n }] : []),
@@ -7274,7 +7275,7 @@ async function wordFlush() {
 async function exportNotes(kind) {
   if (!S.note) return null;
   await flushSave();
-  const label = { word: "Export as Word", pdf: "Export as PDF", md: "Export as Markdown", rtf: "Save As RTF" }[kind];
+  const label = { word: "Export as Word", pdf: "Export as PDF", md: "Export as Markdown", rtf: "Save As RTF", epub: "Export as E-book (EPUB)" }[kind];
   const got = await chooseNotes(label, kind !== "md", kind === "word" || kind === "pdf");
   if (!got) return null;
   const { notes, pages } = got;
@@ -7284,6 +7285,17 @@ async function exportNotes(kind) {
   if (kind === "md") {
     const blob = new Blob([parts.map(([, t]) => t).join("\n")], { type: "text/markdown" });
     const saved = await saveFile(blob, name + ".md", "Markdown", ".md", "text/markdown");
+    if (saved) toast("Saved " + saved);
+    return saved;
+  }
+  if (kind === "epub") {
+    const { makeEpub } = await import("./epubout.js?v=1.9.22-d1.27.3");
+    const book = S.store && S.store.isProject && !S.store.isDoc ? md.safeName(S.store.label || name) : name;
+    const blob = await busy("Making the e-book…", () => makeEpub({ title: book, author: S.settings.commentAuthor || "",
+      lang: (typeof docLangTag === "function" && docLangTag()) || "en-GB",
+      parts: parts.map(([n, text]) => ({ title: n.title(), lines: md.finalLines(md.parse(text)) })),
+      pictureBytes: (img) => (S.store && S.store.pictureBytes ? S.store.pictureBytes(img) : null) }), { after: 0 });
+    const saved = await saveFile(blob, book + ".epub", "E-book (EPUB)", ".epub", "application/epub+zip");
     if (saved) toast("Saved " + saved);
     return saved;
   }
