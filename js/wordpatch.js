@@ -13,7 +13,7 @@
 //
 // Scenes with things this can't keep (footnotes, tracked changes, tables...) aren't written
 // at all: blockers() says which, and the tablet shows them read-only.
-import { unzip, zip, imageSize, extOf, noteToken, splitNotes, noteParasXml, emptyNotesXml, NOTE_A, NOTE_STYLES, usualLook } from "./wordio.js?v=1.9.22-d1.27.3";
+import { unzip, zip, imageSize, extOf, noteToken, splitNotes, noteParasXml, emptyNotesXml, NOTE_A, NOTE_STYLES, usualLook } from "./wordio.js?v=1.9.22-d1.28.0";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -760,7 +760,7 @@ export async function patchDocx(files, old, oldSigs, lines, pictureBytes, notes 
 
   const buildP = async (ln, j, tmpl, oneToOne) => {
     if (ln.table) {
-      const { tableXml } = await import("./wordio.js?v=1.9.22-d1.27.3");
+      const { tableXml } = await import("./wordio.js?v=1.9.22-d1.28.0");
       const pgSz = sectPr && wkid(sectPr, "pgSz"), pgMar = sectPr && wkid(sectPr, "pgMar");
       const num = (el, a, d) => { const v = el && (el.getAttributeNS(W, a) || el.getAttribute("w:" + a)); return v ? parseInt(v, 10) : d; };
       const width = num(pgSz, "w", 11906) - num(pgMar, "left", 1417) - num(pgMar, "right", 1417);
@@ -1005,7 +1005,7 @@ export async function patchDocx(files, old, oldSigs, lines, pictureBytes, notes 
     const n = Math.max(1, ...rows.map((r) => r.length));
     const oldT = oi != null ? srcEl(oi) : null;
     if (!oldT) {
-      const { cellsTableXml } = await import("./wordio.js?v=1.9.22-d1.27.3");
+      const { cellsTableXml } = await import("./wordio.js?v=1.9.22-d1.28.0");
       const t = parse(`<w:x xmlns:w="${W}">${cellsTableXml(ln, textW)}</w:x>`).documentElement.firstElementChild;
       return doc.importNode(t, true);
     }
@@ -1962,8 +1962,99 @@ function pickAnyMove(root) {
   for (const e of root.getElementsByTagNameNS(W, "moveTo")) return true;
   return false;
 }
+// 1.28.0: part of a change, as Ross Writer does it: the words of change `id` from character a to b (of `total`, as
+// the page shows them) are split off into a change of their own, so that only they are accepted or rejected.
+// -> the new change's id, or null when the file's words don't match the page's.
+// (as the page counts them: runLen, with taken-out words too)
+const atomLen = (x) => (x.namespaceURI === W && x.localName === "delText" ? (x.textContent || "").length : runLen(x));
+const tcRunLen = (r) => [...r.children].reduce((s, x) => s + atomLen(x), 0);
+const nodeLen = (n) => n.nodeType !== 1 ? 0 : isW(n, "r") ? tcRunLen(n) : [...n.getElementsByTagNameNS(W, "r")].reduce((s, r) => s + tcRunLen(r), 0);
+// split run r k characters in (0 < k < its length): the rest goes into a new run after it, with the same look
+function splitRun(d, r, k) {
+  let pos = 0;
+  for (const x of [...r.children]) {
+    const len = atomLen(x);
+    if (pos + len <= k) { pos += len; if (pos === k) { moveAfter(d, r, x.nextElementSibling); return; } continue; }
+    // inside this piece of text
+    const at = k - pos;
+    const rest = d.createElementNS(W, "w:" + x.localName);
+    rest.setAttribute("xml:space", "preserve");
+    rest.textContent = x.textContent.slice(at);
+    x.textContent = x.textContent.slice(0, at);
+    x.setAttribute("xml:space", "preserve");
+    x.parentNode.insertBefore(rest, x.nextSibling);
+    moveAfter(d, r, rest);
+    return;
+  }
+}
+function moveAfter(d, r, from) {
+  if (!from) return;
+  const r2 = d.createElementNS(W, "w:r");
+  const rp = wkid(r, "rPr");
+  if (rp) r2.appendChild(rp.cloneNode(true));
+  for (let x = from; x;) { const nx = x.nextSibling; r2.appendChild(x); x = nx; }
+  r.parentNode.insertBefore(r2, r.nextSibling);
+}
+function nextChangeId(root) {
+  let max = 0;
+  for (const e of root.getElementsByTagNameNS(W, "*")) {
+    const v = parseInt(e.getAttributeNS(W, "id") || e.getAttribute("w:id"), 10);
+    if (v > max) max = v;
+  }
+  return max + 1;
+}
+function splitChange(d, id, a, b, total) {
+  const root = d.documentElement;
+  const els = [...root.getElementsByTagNameNS(W, "*")].filter((e) => ["ins", "del", "moveFrom", "moveTo"].includes(e.localName) &&
+    String(wval(e, "id")) === String(id) && !isW(e.parentNode, "rPr") && !isW(e.parentNode, "trPr"));
+  const len = els.reduce((s, e) => s + [...e.childNodes].reduce((t, c) => t + nodeLen(c), 0), 0);
+  if (!els.length || len !== total) return null;
+  if (a <= 0 && b >= len) return String(id);
+  // runs split where the part starts and ends
+  for (const k of [a, b]) {
+    let pos = 0;
+    for (const e of els) {
+      for (const c of [...e.childNodes]) {
+        const l = nodeLen(c);
+        if (k > pos && k < pos + l && isW(c, "r")) splitRun(d, c, k - pos);
+        pos += l;
+      }
+    }
+  }
+  const mid = nextChangeId(root), after = mid + 1;
+  let pos = 0;
+  for (const e of els) {
+    const segs = [[], [], []];
+    for (const c of [...e.childNodes]) {
+      const l = nodeLen(c);
+      segs[pos < a ? 0 : pos < b ? 1 : 2].push(c);
+      pos += l;
+    }
+    let at = e.nextSibling;
+    for (const [k, newId] of [[1, mid], [2, after]]) {
+      if (!segs[k].length) continue;
+      const e2 = e.cloneNode(false);
+      e2.setAttributeNS(W, "w:id", String(newId));
+      for (const c of segs[k]) e2.appendChild(c);
+      e.parentNode.insertBefore(e2, at);
+    }
+    if (!segs[0].length) e.parentNode.removeChild(e);
+  }
+  return String(mid);
+}
 export async function changeOp(files, op) {
   const pkg = await openPackage(files);
+  if (op.parts && op.ids) {
+    const ids = [];
+    for (const id of op.ids) {
+      const part = op.parts[id];
+      if (!part) { ids.push(String(id)); continue; }
+      const got = splitChange(pkg.doc, id, part[0], part[1], part[2]);
+      if (got == null) throw new Error("Couldn't take just the selected part of that change: its words in the file aren't as the page shows them. Select the whole change instead.");
+      ids.push(got);
+    }
+    op = { ...op, ids };
+  }
   const want = op.ids ? new Set(op.ids.map(String)) : null;
   const pick = (e) => !want || want.has(String(wval(e, "id")));
   let n = decideChanges(pkg.doc, pick, !!op.accept);
@@ -2198,5 +2289,82 @@ export async function writePage(files, ps) {
     for (const k of ["top", "bottom", "left", "right"]) mar.setAttributeNS(W, "w:" + k, String(Math.round(ps[k])));
     for (const [k, d] of [["header", "708"], ["footer", "708"], ["gutter", "0"]]) if (wval(mar, k) == null) mar.setAttributeNS(W, "w:" + k, d);
   }
+  return pkg.save();
+}
+
+// ------------------------------------------------------------------ 1.28.0: Ideas kept inside a Word file
+// As Ross Writer keeps them: a custom XML part (/customXml/item900.xml, with its properties part) which Word
+// leaves alone: <ri:ideas xmlns:ri="urn:ross-writer:ideas" version="1"><ri:idea id colour created modified pinned>
+// <ri:title/><ri:text/><ri:html/></ri:idea>…</ri:ideas>
+const RI = "urn:ross-writer:ideas";
+function ideasPartName(pkg) {
+  for (const r of pkg.relsDoc.getElementsByTagNameNS(PR, "Relationship")) {
+    if (!(r.getAttribute("Type") || "").endsWith("/customXml") || r.getAttribute("TargetMode") === "External") continue;
+    const name = resolveTarget(pkg.mainPart, r.getAttribute("Target"));
+    const raw = pkg.all.get(name);
+    if (raw == null) continue;
+    try { if (parse(dec(raw)).documentElement.namespaceURI === RI) return name; } catch (e) { /* not ours */ }
+  }
+  return null;
+}
+export async function readIdeas(files) {
+  try {
+    const pkg = await openPackage(files);
+    const name = ideasPartName(pkg);
+    if (!name) return [];
+    const root = parse(dec(pkg.all.get(name))).documentElement;
+    const txt = (e, local) => { const x = [...e.children].find((c) => c.localName === local && c.namespaceURI === RI); return x ? x.textContent : ""; };
+    return [...root.children].filter((e) => e.localName === "idea" && e.namespaceURI === RI).map((e) => ({
+      id: e.getAttribute("id") || Math.random().toString(16).slice(2, 14), colour: e.getAttribute("colour") || "",
+      created: e.getAttribute("created") || "", modified: e.getAttribute("modified") || "", pinned: e.getAttribute("pinned") === "1",
+      title: txt(e, "title"), text: txt(e, "text"), html: txt(e, "html") }));
+  } catch (e) { return []; }
+}
+export async function writeIdeas(files, items) {
+  const pkg = await openPackage(files);
+  const d = parse(`<ri:ideas xmlns:ri="${RI}" version="1"/>`);
+  for (const it of items) {
+    const e = d.createElementNS(RI, "ri:idea");
+    for (const k of ["id", "colour", "created", "modified"]) e.setAttribute(k, String(it[k] || ""));
+    e.setAttribute("pinned", it.pinned ? "1" : "0");
+    for (const k of ["title", "text"]) { const x = d.createElementNS(RI, "ri:" + k); x.textContent = it[k] || ""; e.appendChild(x); }
+    if (it.html) { const x = d.createElementNS(RI, "ri:html"); x.textContent = it.html; e.appendChild(x); }
+    d.documentElement.appendChild(e);
+  }
+  let name = ideasPartName(pkg);
+  if (!name) {
+    if (!items.length) return null;
+    let n = 900;
+    while (pkg.all.has(`customXml/item${n}.xml`) || pkg.all.has(`customXml/itemProps${n}.xml`)) n++;
+    name = `customXml/item${n}.xml`;
+    const propsName = `customXml/itemProps${n}.xml`;
+    const guid = "{" + crypto.randomUUID().toUpperCase() + "}";
+    pkg.parts.set(propsName, parse(`<ds:datastoreItem ds:itemID="${guid}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml">` +
+      `<ds:schemaRefs><ds:schemaRef ds:uri="${RI}"/></ds:schemaRefs></ds:datastoreItem>`));
+    pkg.parts.set(`customXml/_rels/item${n}.xml.rels`, parse(`<Relationships xmlns="${PR}"><Relationship Id="rId1" ` +
+      `Type="${REL}customXmlProps" Target="itemProps${n}.xml"/></Relationships>`));
+    const ids = new Set([...pkg.relsDoc.getElementsByTagNameNS(PR, "Relationship")].map((r) => r.getAttribute("Id")));
+    let k = 1;
+    while (ids.has("rIdRNi" + k)) k++;
+    const rel = pkg.relsDoc.createElementNS(PR, "Relationship");
+    rel.setAttribute("Id", "rIdRNi" + k);
+    rel.setAttribute("Type", REL + "customXml");
+    const dir = pkg.mainPart.slice(0, pkg.mainPart.lastIndexOf("/") + 1);
+    rel.setAttribute("Target", (dir ? "../" : "") + name);
+    pkg.relsDoc.documentElement.appendChild(rel);
+    const ct = pkg.ctDoc.documentElement;
+    if (![...ct.getElementsByTagNameNS(CT, "Default")].some((x) => (x.getAttribute("Extension") || "").toLowerCase() === "xml") &&
+      ![...ct.getElementsByTagNameNS(CT, "Override")].some((x) => x.getAttribute("PartName") === "/" + name)) {
+      const ov = pkg.ctDoc.createElementNS(CT, "Override");
+      ov.setAttribute("PartName", "/" + name);
+      ov.setAttribute("ContentType", "application/xml");
+      ct.appendChild(ov);
+    }
+    const ov = pkg.ctDoc.createElementNS(CT, "Override");
+    ov.setAttribute("PartName", "/" + propsName);
+    ov.setAttribute("ContentType", "application/vnd.openxmlformats-officedocument.customXmlProperties+xml");
+    ct.appendChild(ov);
+  }
+  pkg.parts.set(name, d);
   return pkg.save();
 }

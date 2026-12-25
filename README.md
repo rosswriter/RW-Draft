@@ -23,6 +23,20 @@ E-books to read: File ▸ Open a Document… and an .epub: highlights, comments,
 beside the book in “<book>.epub.notes”. Ross Writer (8.27.0 on) reads and writes the same file, so marks made in one
 are there in the other; marks Ross Writer adds are placed here by their words the next time the book is opened.
 
+From Ross Writer (1.28.0):
+- Tools ▸ Writing Check (Ctrl+Alt+4): a proofreader beside the page (the Check tab), with wavy underlines in the page and
+  the fix on a right-click: slips, confused words, agreement, consistency and clarity. Dialogue is left alone unless you
+  tick it, Creole and dialect are read as voice, never as error, and every rule can be switched off for a document. The
+  rules are one file Ross Writer reads too (`vendor/closeread/checkrules.json`).
+- Tools ▸ Close Reading (Ctrl+Alt+3): Summary, Echoes, Habits, Rhythm, Distance, Load, Presence, Edges, Voices, Texture
+  and Over Time (snapshots, two chapters side by side), on this chapter, the whole document or project, or the
+  selection; every line marks its passages in the page. The same engine and data as Ross Writer's, offline.
+- The Ideas panel (cards kept in the project's Ideas.json, or inside the Word document, as Ross Writer keeps them);
+  File ▸ Export ▸ Export as E-book (EPUB)…; Print Comments… and Comments in the Margin; Comment Shading; Accept or
+  Reject just the words chosen; Comments and Review full panels (Ctrl+Alt+1, Ctrl+Alt+2); side panel text sizes; Scene
+  Break (Ctrl+Alt+Enter); F6 for top and bottom; Typewriter Scrolling and Hide Everything but the Page (F11); the
+  deep-blue start page; in Present, Fit Width (W) and a bar that tucks away (📌 keeps it).
+
 To use it on the tablet: open the site in Chrome, then ⋮ ▸ Add to home screen (or Install app).
 
 ## On the desktop (Debian)

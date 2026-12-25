@@ -35,11 +35,12 @@ export async function present(doc, start = 1, opts = {}) {
     <div class="pscroll pscrollx"><div></div></div><div class="pscroll pscrolly"><div></div></div></div>
     <div class="pbar"><button data-a="prev" title="The page before (←)">‹</button><span class="pnum"></span>
     <button data-a="next" title="The next page (→, Space)">›</button><span class="psep"></span>
-    <button data-a="out" title="Smaller (−)">−</button><button data-a="fit" class="pzoom" title="Fit the page to the screen (0)">Fit</button>
+    <button data-a="out" title="Smaller (−)">−</button><button data-a="fit" class="pzoom" title="Fit the page to the screen (0)">Fit</button><button data-a="width" class="pwidth" title="Fit the page's width to the screen (W): read down it">Width</button>
     <button data-a="in" title="Larger (+); or pinch, or double-tap">+</button><span class="psep"></span><span class="ptools"></span>
     <span class="psep"></span><span class="pinks"></span><span class="psep"></span><select class="psize" title="How thick"></select>
     <button data-a="undo" title="Undo the last drawing (Ctrl+Z)">↶</button><button data-a="clear" title="Clear this page's drawings">Clear</button>
-    <span class="psep"></span><button data-a="done" class="pdone" title="Finish (Esc)">Done</button></div>`;
+    <span class="psep"></span><button data-a="pin" class="ppin" title="Keep the bar showing (otherwise it tucks away while you present)">📌</button><button data-a="done" class="pdone" title="Finish (Esc)">Done</button></div>
+    <button type="button" class="ptuck" title="The bar (move the mouse, or touch here)">▴</button>`;
   document.body.appendChild(root);
   const stage = root.querySelector(".pstage"), slide = root.querySelector(".pslide"), ink = root.querySelector(".pink");
   const num = root.querySelector(".pnum"), bar = root.querySelector(".pbar"), zb = root.querySelector(".pzoom");
@@ -138,6 +139,17 @@ export async function present(doc, start = 1, opts = {}) {
     view();
   };
   const panBy = (dx, dy) => { ox += dx; oy += dy; view(); };
+  // (1.28.0) Fit Width: the page as wide as the screen, its top at the top; then read on down the column
+  const fitWidth = () => {
+    const k = n;
+    const z = (W / sizes[k][0]) / (zoomed() ? fit : fitOf(k));
+    try { localStorage.setItem("rwd-present-fit", "width"); } catch (e) { /* private */ }
+    if (z <= 1.001) { zoomTo(1); return; }
+    zoomTo(z);
+    ox = 0;
+    oy = -tops[k] * scale();
+    view();
+  };
   // --- 1.20.5: moving smoothly. A flick keeps the page going and slows it gently to a stop (as the tablet's own
   // scrolling does); the keys, the wheel and ‹ › glide to where they go rather than jump. A touch stops it.
   let motion = 0;
@@ -717,7 +729,8 @@ export async function present(doc, start = 1, opts = {}) {
     const a = e.target.closest("[data-a]");
     if (!a) return;
     ({ prev: () => go(n - 1), next: () => go(n + 1), undo, clear, done,
-      in: () => zoomTo(zoom * 1.25), out: () => zoomTo(zoom / 1.25), fit: () => zoomTo(1) })[a.dataset.a]();
+      in: () => zoomTo(zoom * 1.25), out: () => zoomTo(zoom / 1.25), width: fitWidth, pin: () => setPinned(!pinned),
+      fit: () => { try { localStorage.setItem("rwd-present-fit", "fit"); } catch (e2) { /* private */ } zoomTo(1); } })[a.dataset.a]();
   });
   const onKey = (e) => {
     if (e.target && /^(SELECT|INPUT)$/.test(e.target.tagName) && e.key !== "Escape") return;
@@ -728,7 +741,8 @@ export async function present(doc, start = 1, opts = {}) {
     else if (chosen && (k === "Delete" || k === "Backspace")) { const l = strokes(chosen.pg), i = l.indexOf(chosen); if (i >= 0) { l.splice(i, 1); undone.push({ removed: chosen, page: chosen.pg }); } chosen = null; paint(); }
     else if (k === "+" || k === "=") zoomTo(zoom * 1.25);
     else if (k === "-" || k === "_") zoomTo(zoom / 1.25);
-    else if (k === "0") zoomTo(1);
+    else if (k === "0") { try { localStorage.setItem("rwd-present-fit", "fit"); } catch (e2) { /* private */ } zoomTo(1); }
+    else if (k === "w" || k === "W") fitWidth();
     // zoomed in, the arrows scroll, and Page Down / Up, Space (a presenter's clicker) a screenful, on through the
     // pages; at Fit they (and the rest) turn the page
     else if (z && k === "ArrowDown") glideBy(0, -step, 160);
@@ -747,6 +761,27 @@ export async function present(doc, start = 1, opts = {}) {
     else if ((e.ctrlKey || e.metaKey || e.altKey) && !/^F\d+$/.test(k)) { e.preventDefault(); e.stopImmediatePropagation(); }   // (nothing behind it changed)
   };
   window.addEventListener("keydown", onKey, true);      // (before the reader's and the notes' own keys)
+  // (1.28.0) the bar tucks away while you present: back with a move of the mouse, or a touch on the tab at the foot;
+  // 📌 keeps it showing (remembered)
+  let pinned = false, tuckT = 0;
+  try { pinned = localStorage.getItem("rwd-present-pin") === "1"; } catch (e) { /* private */ }
+  const overBar = () => bar.matches(":hover") || bar.contains(document.activeElement) && document.activeElement.tagName === "SELECT";
+  const tuckSoon = () => { clearTimeout(tuckT); if (!pinned) tuckT = setTimeout(() => { if (overBar()) { tuckSoon(); return; } root.classList.add("tucked"); }, 2500); };
+  const wake = () => { root.classList.remove("tucked"); tuckSoon(); };
+  const setPinned = (v) => {
+    pinned = !!v;
+    try { localStorage.setItem("rwd-present-pin", pinned ? "1" : "0"); } catch (e) { /* private */ }
+    root.classList.toggle("tuckable", !pinned);
+    bar.querySelector(".ppin").classList.toggle("on", pinned);
+    if (pinned) { clearTimeout(tuckT); root.classList.remove("tucked"); } else tuckSoon();
+    onResize();
+  };
+  root.classList.toggle("tuckable", !pinned);
+  bar.querySelector(".ppin").classList.toggle("on", pinned);
+  root.addEventListener("mousemove", (e) => { if (e.movementX || e.movementY) wake(); });
+  root.querySelector(".ptuck").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); wake(); });
+  bar.addEventListener("pointerdown", () => wake());
+  tuckSoon();
   let rz = 0;
   const onResize = () => { clearTimeout(rz); rz = setTimeout(() => showPage(true), 120); };   // (the tablet turned: the zoom and place kept)
   window.addEventListener("resize", onResize);
@@ -776,7 +811,9 @@ export async function present(doc, start = 1, opts = {}) {
     })().catch(() => {});
   }
   await showPage();
+  try { if (localStorage.getItem("rwd-present-fit") === "width" && opts.fit !== "page") fitWidth(); } catch (e) { /* private */ }
   return {
+    fitWidth, get pinned() { return pinned; }, setPinned, get tucked() { return root.classList.contains("tucked"); }, wake,
     finished, go, undo, clear, setTool, done, zoomTo, panBy,
     get page() { return n; },
     get zoom() { return zoom; },

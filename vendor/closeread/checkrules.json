@@ -1,0 +1,1376 @@
+{
+ "format": "ross-writer-checkrules",
+ "version": 1,
+ "about": "Writing Check's rules: the same file in Ross Writer and RW-Draft. CONFUSED and AGREE: [pattern, message, fixes]; patterns are case-blind regular expressions, a straight apostrophe in one stands for a curly one too, and \\1 in a message or a fix is the match's first bracketed part.",
+ "CATS": [
+  [
+   "slip",
+   "Slips",
+   "Typing slips: doubled words, a and an, spaces and punctuation, quotes and brackets"
+  ],
+  [
+   "confused",
+   "Confused words",
+   "Words that sound alike: its and it's, their and there, lose and loose…"
+  ],
+  [
+   "agree",
+   "Agreement",
+   "Subject and verb that don't agree: she don't, they was"
+  ],
+  [
+   "consist",
+   "Consistency",
+   "British and American spellings, dashes, quotes: the same way throughout"
+  ],
+  [
+   "clarity",
+   "Clarity",
+   "Wordy phrases, redundancies, nominalisations, very + a weak word, passives, very long sentences"
+  ]
+ ],
+ "AN_EXCEPT": [
+  "heir",
+  "heirs",
+  "herb",
+  "herbs",
+  "honest",
+  "honestly",
+  "honor",
+  "honorable",
+  "honour",
+  "honourable",
+  "hour",
+  "hourly",
+  "hours"
+ ],
+ "A_EXCEPT_PREFIX": [
+  "uni",
+  "use",
+  "usu",
+  "uti",
+  "eu",
+  "ewe",
+  "one",
+  "once",
+  "ure",
+  "uro",
+  "ubiq",
+  "ufo",
+  "u-"
+ ],
+ "DOUBLE_OK": [
+  "again",
+  "away",
+  "boo",
+  "bye",
+  "chop",
+  "come",
+  "do",
+  "far",
+  "go",
+  "ha",
+  "had",
+  "is",
+  "knock",
+  "little",
+  "long",
+  "many",
+  "more",
+  "much",
+  "no",
+  "now",
+  "on",
+  "out",
+  "over",
+  "pooh",
+  "quickly",
+  "really",
+  "round",
+  "slowly",
+  "so",
+  "that",
+  "tut",
+  "very"
+ ],
+ "WORDY": [
+  [
+   "in order to",
+   [
+    "to"
+   ]
+  ],
+  [
+   "in order for",
+   [
+    "for"
+   ]
+  ],
+  [
+   "due to the fact that",
+   [
+    "because"
+   ]
+  ],
+  [
+   "owing to the fact that",
+   [
+    "because"
+   ]
+  ],
+  [
+   "in spite of the fact that",
+   [
+    "although"
+   ]
+  ],
+  [
+   "despite the fact that",
+   [
+    "although"
+   ]
+  ],
+  [
+   "at this point in time",
+   [
+    "now"
+   ]
+  ],
+  [
+   "at the present time",
+   [
+    "now"
+   ]
+  ],
+  [
+   "at this moment in time",
+   [
+    "now"
+   ]
+  ],
+  [
+   "in the event that",
+   [
+    "if"
+   ]
+  ],
+  [
+   "for the purpose of",
+   [
+    "for",
+    "to"
+   ]
+  ],
+  [
+   "with the exception of",
+   [
+    "except"
+   ]
+  ],
+  [
+   "in close proximity to",
+   [
+    "near"
+   ]
+  ],
+  [
+   "a large number of",
+   [
+    "many"
+   ]
+  ],
+  [
+   "a small number of",
+   [
+    "a few"
+   ]
+  ],
+  [
+   "the majority of",
+   [
+    "most"
+   ]
+  ],
+  [
+   "in the near future",
+   [
+    "soon"
+   ]
+  ],
+  [
+   "on a daily basis",
+   [
+    "daily"
+   ]
+  ],
+  [
+   "on a regular basis",
+   [
+    "regularly"
+   ]
+  ],
+  [
+   "each and every",
+   [
+    "each",
+    "every"
+   ]
+  ],
+  [
+   "first and foremost",
+   [
+    "first"
+   ]
+  ],
+  [
+   "in the process of",
+   [
+    ""
+   ]
+  ],
+  [
+   "it is important to note that",
+   [
+    ""
+   ]
+  ],
+  [
+   "it should be noted that",
+   [
+    ""
+   ]
+  ],
+  [
+   "for all intents and purposes",
+   [
+    "in effect"
+   ]
+  ],
+  [
+   "has the ability to",
+   [
+    "can"
+   ]
+  ],
+  [
+   "is able to",
+   [
+    "can"
+   ]
+  ],
+  [
+   "are able to",
+   [
+    "can"
+   ]
+  ],
+  [
+   "in a timely manner",
+   [
+    "promptly"
+   ]
+  ],
+  [
+   "until such time as",
+   [
+    "until"
+   ]
+  ],
+  [
+   "prior to",
+   [
+    "before"
+   ]
+  ],
+  [
+   "subsequent to",
+   [
+    "after"
+   ]
+  ],
+  [
+   "in regard to",
+   [
+    "about"
+   ]
+  ],
+  [
+   "with regard to",
+   [
+    "about"
+   ]
+  ],
+  [
+   "in relation to",
+   [
+    "about"
+   ]
+  ],
+  [
+   "in terms of",
+   [
+    "in",
+    "for"
+   ]
+  ],
+  [
+   "as a matter of fact",
+   [
+    "in fact"
+   ]
+  ],
+  [
+   "the reason why is that",
+   [
+    "because"
+   ]
+  ],
+  [
+   "the reason is because",
+   [
+    "because"
+   ]
+  ]
+ ],
+ "REDUNDANT": [
+  [
+   "return back",
+   [
+    "return"
+   ]
+  ],
+  [
+   "revert back",
+   [
+    "revert"
+   ]
+  ],
+  [
+   "repeat again",
+   [
+    "repeat"
+   ]
+  ],
+  [
+   "free gift",
+   [
+    "gift"
+   ]
+  ],
+  [
+   "past history",
+   [
+    "history"
+   ]
+  ],
+  [
+   "end result",
+   [
+    "result"
+   ]
+  ],
+  [
+   "final outcome",
+   [
+    "outcome"
+   ]
+  ],
+  [
+   "close proximity",
+   [
+    "proximity"
+   ]
+  ],
+  [
+   "completely finished",
+   [
+    "finished"
+   ]
+  ],
+  [
+   "very unique",
+   [
+    "unique"
+   ]
+  ],
+  [
+   "totally unique",
+   [
+    "unique"
+   ]
+  ],
+  [
+   "advance planning",
+   [
+    "planning"
+   ]
+  ],
+  [
+   "added bonus",
+   [
+    "bonus"
+   ]
+  ],
+  [
+   "basic fundamentals",
+   [
+    "fundamentals"
+   ]
+  ],
+  [
+   "brief moment",
+   [
+    "moment"
+   ]
+  ],
+  [
+   "each individual",
+   [
+    "each"
+   ]
+  ],
+  [
+   "unexpected surprise",
+   [
+    "surprise"
+   ]
+  ],
+  [
+   "join together",
+   [
+    "join"
+   ]
+  ],
+  [
+   "merge together",
+   [
+    "merge"
+   ]
+  ],
+  [
+   "mix together",
+   [
+    "mix"
+   ]
+  ],
+  [
+   "collaborate together",
+   [
+    "collaborate"
+   ]
+  ],
+  [
+   "future plans",
+   [
+    "plans"
+   ]
+  ],
+  [
+   "new innovation",
+   [
+    "innovation"
+   ]
+  ],
+  [
+   "true facts",
+   [
+    "facts"
+   ]
+  ],
+  [
+   "absolutely essential",
+   [
+    "essential"
+   ]
+  ],
+  [
+   "ATM machine",
+   [
+    "ATM"
+   ]
+  ],
+  [
+   "PIN number",
+   [
+    "PIN"
+   ]
+  ],
+  [
+   "reason why",
+   [
+    "reason"
+   ]
+  ],
+  [
+   "still remains",
+   [
+    "remains"
+   ]
+  ],
+  [
+   "sum total",
+   [
+    "total"
+   ]
+  ],
+  [
+   "over exaggerate",
+   [
+    "exaggerate"
+   ]
+  ],
+  [
+   "plan ahead",
+   [
+    "plan"
+   ]
+  ],
+  [
+   "raise up",
+   [
+    "raise"
+   ]
+  ],
+  [
+   "descend down",
+   [
+    "descend"
+   ]
+  ],
+  [
+   "ascend up",
+   [
+    "ascend"
+   ]
+  ],
+  [
+   "circle around",
+   [
+    "circle"
+   ]
+  ]
+ ],
+ "NOMINAL": [
+  [
+   "make a decision",
+   [
+    "decide"
+   ]
+  ],
+  [
+   "made a decision",
+   [
+    "decided"
+   ]
+  ],
+  [
+   "makes a decision",
+   [
+    "decides"
+   ]
+  ],
+  [
+   "come to a conclusion",
+   [
+    "conclude"
+   ]
+  ],
+  [
+   "came to a conclusion",
+   [
+    "concluded"
+   ]
+  ],
+  [
+   "give consideration to",
+   [
+    "consider"
+   ]
+  ],
+  [
+   "gave consideration to",
+   [
+    "considered"
+   ]
+  ],
+  [
+   "take into consideration",
+   [
+    "consider"
+   ]
+  ],
+  [
+   "took into consideration",
+   [
+    "considered"
+   ]
+  ],
+  [
+   "have a discussion",
+   [
+    "discuss"
+   ]
+  ],
+  [
+   "had a discussion",
+   [
+    "discussed"
+   ]
+  ],
+  [
+   "make an assumption",
+   [
+    "assume"
+   ]
+  ],
+  [
+   "made an assumption",
+   [
+    "assumed"
+   ]
+  ],
+  [
+   "provide assistance",
+   [
+    "help"
+   ]
+  ],
+  [
+   "provided assistance",
+   [
+    "helped"
+   ]
+  ],
+  [
+   "make an attempt",
+   [
+    "try"
+   ]
+  ],
+  [
+   "made an attempt",
+   [
+    "tried"
+   ]
+  ],
+  [
+   "conduct an investigation",
+   [
+    "investigate"
+   ]
+  ],
+  [
+   "conducted an investigation",
+   [
+    "investigated"
+   ]
+  ],
+  [
+   "reach an agreement",
+   [
+    "agree"
+   ]
+  ],
+  [
+   "reached an agreement",
+   [
+    "agreed"
+   ]
+  ],
+  [
+   "give a response",
+   [
+    "respond"
+   ]
+  ],
+  [
+   "gave a response",
+   [
+    "responded"
+   ]
+  ],
+  [
+   "make a suggestion",
+   [
+    "suggest"
+   ]
+  ],
+  [
+   "made a suggestion",
+   [
+    "suggested"
+   ]
+  ],
+  [
+   "is in agreement",
+   [
+    "agrees"
+   ]
+  ],
+  [
+   "are in agreement",
+   [
+    "agree"
+   ]
+  ],
+  [
+   "make reference to",
+   [
+    "refer to"
+   ]
+  ],
+  [
+   "made reference to",
+   [
+    "referred to"
+   ]
+  ],
+  [
+   "put an end to",
+   [
+    "end"
+   ]
+  ],
+  [
+   "make use of",
+   [
+    "use"
+   ]
+  ],
+  [
+   "made use of",
+   [
+    "used"
+   ]
+  ]
+ ],
+ "VERY": {
+  "very big": "huge",
+  "very small": "tiny",
+  "very tired": "exhausted",
+  "very happy": "delighted",
+  "very sad": "miserable",
+  "very angry": "furious",
+  "very scared": "terrified",
+  "very afraid": "terrified",
+  "very cold": "freezing",
+  "very hot": "scorching",
+  "very old": "ancient",
+  "very fast": "rapid",
+  "very quick": "swift",
+  "very slow": "sluggish",
+  "very good": "excellent",
+  "very bad": "terrible",
+  "very hungry": "starving",
+  "very loud": "deafening",
+  "very quiet": "hushed",
+  "very dirty": "filthy",
+  "very clean": "spotless",
+  "very beautiful": "stunning",
+  "very ugly": "hideous",
+  "very smart": "brilliant",
+  "very stupid": "foolish",
+  "very rich": "wealthy",
+  "very poor": "destitute",
+  "very important": "crucial",
+  "very difficult": "arduous",
+  "very easy": "effortless",
+  "very wet": "soaked",
+  "very dry": "parched",
+  "very bright": "dazzling",
+  "very dark": "pitch-black",
+  "very tall": "towering",
+  "very thin": "gaunt",
+  "very fat": "obese",
+  "very strong": "powerful",
+  "very weak": "feeble",
+  "very sure": "certain",
+  "very surprised": "astonished",
+  "very interesting": "fascinating",
+  "very boring": "tedious"
+ },
+ "CONFUSED": [
+  [
+   "\\b(could|would|should|must|might|may) of\\b",
+   "“\\1 have”, not “\\1 of”",
+   [
+    "\\1 have"
+   ]
+  ],
+  [
+   "\\b(could|would|should|must|might)n't of\\b",
+   "“\\1n't have”",
+   [
+    "\\1n't have"
+   ]
+  ],
+  [
+   "\\balot\\b",
+   "“a lot” is two words",
+   [
+    "a lot"
+   ]
+  ],
+  [
+   "\\bit's (own|self)\\b",
+   "“its” (belonging to it) has no apostrophe",
+   [
+    "its \\1"
+   ]
+  ],
+  [
+   "\\bits (a|an|the|been|not|going|gonna|got|about|all|just|only|so|too|very|quite|really|raining|me|you|him|her|us|them)\\b",
+   "“it's” (it is, it has)?",
+   [
+    "it's \\1"
+   ]
+  ],
+  [
+   "\\byour (welcome|going|doing|not|being|getting|coming|making|right|wrong|so|too|very|the|a|an|always|never|still|just|really|already)\\b",
+   "“you're” (you are)?",
+   [
+    "you're \\1"
+   ]
+  ],
+  [
+   "\\byou're (own|car|house|mother|father|name|life|hand|hands|eyes|head|face|friend|friends|way|money|work|job|room|bed|book|phone|family)\\b",
+   "“your” (belonging to you)?",
+   [
+    "your \\1"
+   ]
+  ],
+  [
+   "\\btheir (is|are|was|were|will be|has been|have been)\\b",
+   "“there \\1”?",
+   [
+    "there \\1"
+   ]
+  ],
+  [
+   "\\bthey're (car|house|mother|father|name|names|life|lives|hands|eyes|heads|faces|friends|way|money|work|own|room|children|kids)\\b",
+   "“their” (belonging to them)?",
+   [
+    "their \\1"
+   ]
+  ],
+  [
+   "\\bthere (car|house|mother|father|own|children|kids|friends|eyes|hands|faces|names|lives)\\b",
+   "“their” (belonging to them)?",
+   [
+    "their \\1"
+   ]
+  ],
+  [
+   "\\bwhose (going|coming|been|there|that|this|he|she|it|not)\\b",
+   "“who's” (who is, who has)?",
+   [
+    "who's \\1"
+   ]
+  ],
+  [
+   "\\bwho's (car|house|book|turn|idea|fault|name|side|child|children)\\b",
+   "“whose”?",
+   [
+    "whose \\1"
+   ]
+  ],
+  [
+   "\\b(more|less|better|worse|rather|bigger|smaller|older|younger|taller|faster|other) then\\b",
+   "“than” in a comparison",
+   [
+    "\\1 than"
+   ]
+  ],
+  [
+   "\\b(to|will|would|could|might|may|can|not|never|don't|didn't|won't) loose\\b",
+   "“lose” (to mislay)?",
+   [
+    "\\1 lose"
+   ]
+  ],
+  [
+   "\\b(an|the|no|any|its|this|that) affect\\b",
+   "“effect” (a result)?",
+   [
+    "\\1 effect"
+   ]
+  ],
+  [
+   "\\b(will|would|could|might|may|can|to|not) effect (the|his|her|their|our|my|your|how)\\b",
+   "“affect” (to change)?",
+   [
+    "\\1 affect \\2"
+   ]
+  ],
+  [
+   "\\b(was|were|been|is|are) lead (by|to|into|away|astray|out|back)\\b",
+   "“led” (past of lead)",
+   [
+    "\\1 led \\2"
+   ]
+  ],
+  [
+   "\\b(peak|peek) (his|her|their|my|your|our)? ?interest\\b",
+   "“pique” interest",
+   null
+  ],
+  [
+   "\\bbaited breath\\b",
+   "“bated breath”",
+   [
+    "bated breath"
+   ]
+  ],
+  [
+   "\\bfree reign\\b",
+   "“free rein”",
+   [
+    "free rein"
+   ]
+  ],
+  [
+   "\\btow the line\\b",
+   "“toe the line”",
+   [
+    "toe the line"
+   ]
+  ],
+  [
+   "\\bsneak peak\\b",
+   "“sneak peek”",
+   [
+    "sneak peek"
+   ]
+  ],
+  [
+   "\\bper say\\b",
+   "“per se”",
+   [
+    "per se"
+   ]
+  ],
+  [
+   "\\bone in the same\\b",
+   "“one and the same”",
+   [
+    "one and the same"
+   ]
+  ],
+  [
+   "\\bdeep seeded\\b",
+   "“deep-seated”",
+   [
+    "deep-seated"
+   ]
+  ],
+  [
+   "\\bcase and point\\b",
+   "“case in point”",
+   [
+    "case in point"
+   ]
+  ],
+  [
+   "\\bwreck havoc\\b",
+   "“wreak havoc”",
+   [
+    "wreak havoc"
+   ]
+  ],
+  [
+   "\\bfor all intensive purposes\\b",
+   "“for all intents and purposes”",
+   [
+    "for all intents and purposes"
+   ]
+  ],
+  [
+   "\\bnip it in the butt\\b",
+   "“nip it in the bud”",
+   [
+    "nip it in the bud"
+   ]
+  ],
+  [
+   "\\bmute point\\b",
+   "“moot point”",
+   [
+    "moot point"
+   ]
+  ],
+  [
+   "\\bescape goat\\b",
+   "“scapegoat”",
+   [
+    "scapegoat"
+   ]
+  ],
+  [
+   "\\birregardless\\b",
+   "“regardless”",
+   [
+    "regardless"
+   ]
+  ],
+  [
+   "\\bsupposably\\b",
+   "“supposedly”",
+   [
+    "supposedly"
+   ]
+  ],
+  [
+   "\\b(a|the|this|that) principal (of|that|is)\\b",
+   "“principle” (a rule or belief)?",
+   [
+    "\\1 principle \\2"
+   ]
+  ],
+  [
+   "\\bcompliments (the|his|her|their) (dress|colour|color|flavour|flavor|décor|decor)\\b",
+   "“complements” (goes well with)?",
+   [
+    "complements \\1 \\2"
+   ]
+  ],
+  [
+   "\\b(stationary|stationery) (shop|cupboard|supplies|store)\\b",
+   "“stationery” (paper and pens)?",
+   [
+    "stationery \\2"
+   ]
+  ],
+  [
+   "\\bexcept (my|his|her|their|our|your) (apology|offer|invitation|gift)\\b",
+   "“accept”?",
+   [
+    "accept \\1 \\2"
+   ]
+  ],
+  [
+   "\\b(didn't|did not|don't|doesn't|won't|can't) here\\b",
+   "“hear”?",
+   [
+    "\\1 hear"
+   ]
+  ],
+  [
+   "\\bweather (or not|she|he|they|you|it was|we)\\b",
+   "“whether”?",
+   [
+    "whether \\1"
+   ]
+  ]
+ ],
+ "AGREE": [
+  [
+   "\\b(he|she|it) don't\\b",
+   "“\\1 doesn't”",
+   [
+    "\\1 doesn't"
+   ]
+  ],
+  [
+   "\\b(he|she|it) do not\\b",
+   "“\\1 does not”",
+   [
+    "\\1 does not"
+   ]
+  ],
+  [
+   "\\b(they|we|you) was\\b",
+   "“\\1 were”",
+   [
+    "\\1 were"
+   ]
+  ],
+  [
+   "\\b(they|we|you) wasn't\\b",
+   "“\\1 weren't”",
+   [
+    "\\1 weren't"
+   ]
+  ],
+  [
+   "(?<!\\bif )(?<!\\bthough )(?<!\\bwish )(?<!\\bwished )(?<!\\bas )\\b(he|she|it) were\\b(?! to| it| only| not)",
+   "“\\1 was” (unless it's ‘if she were’)",
+   [
+    "\\1 was"
+   ]
+  ],
+  [
+   "(?<!\\bcould )(?<!\\bwould )(?<!\\bshould )(?<!\\bmight )(?<!\\bmust )(?<!\\bwill )(?<!\\bcan )(?<!\\bmay )(?<!\\bdid )(?<!\\bdoes )(?<!\\bdo )(?<!\\bto )\\b(he|she|it) have\\b(?! to)",
+   "“\\1 has”",
+   [
+    "\\1 has"
+   ]
+  ],
+  [
+   "\\b(they|we|you|i) has\\b",
+   "“\\1 have”",
+   [
+    "\\1 have"
+   ]
+  ],
+  [
+   "\\b(i) is\\b",
+   "“I am”",
+   [
+    "I am"
+   ]
+  ],
+  [
+   "\\b(he|she|it) are\\b",
+   "“\\1 is”",
+   [
+    "\\1 is"
+   ]
+  ],
+  [
+   "\\b(they|we) is\\b",
+   "“\\1 are”",
+   [
+    "\\1 are"
+   ]
+  ],
+  [
+   "\\bmore (better|worse|bigger|smaller|easier|harder|older|younger)\\b",
+   "just “\\1”",
+   [
+    "\\1"
+   ]
+  ],
+  [
+   "\\bmost (best|worst|biggest|smallest|easiest|hardest)\\b",
+   "just “\\1”",
+   [
+    "\\1"
+   ]
+  ]
+ ],
+ "SUBJECT_BEFORE": [
+  "after",
+  "although",
+  "and",
+  "as",
+  "because",
+  "before",
+  "but",
+  "how",
+  "if",
+  "now",
+  "or",
+  "since",
+  "so",
+  "that",
+  "then",
+  "though",
+  "until",
+  "what",
+  "when",
+  "where",
+  "while",
+  "who",
+  "why",
+  "yet"
+ ],
+ "BRIT_AMER": [
+  [
+   "colour",
+   "color"
+  ],
+  [
+   "favour",
+   "favor"
+  ],
+  [
+   "honour",
+   "honor"
+  ],
+  [
+   "labour",
+   "labor"
+  ],
+  [
+   "neighbour",
+   "neighbor"
+  ],
+  [
+   "behaviour",
+   "behavior"
+  ],
+  [
+   "harbour",
+   "harbor"
+  ],
+  [
+   "humour",
+   "humor"
+  ],
+  [
+   "rumour",
+   "rumor"
+  ],
+  [
+   "flavour",
+   "flavor"
+  ],
+  [
+   "odour",
+   "odor"
+  ],
+  [
+   "vapour",
+   "vapor"
+  ],
+  [
+   "parlour",
+   "parlor"
+  ],
+  [
+   "armour",
+   "armor"
+  ],
+  [
+   "centre",
+   "center"
+  ],
+  [
+   "theatre",
+   "theater"
+  ],
+  [
+   "metre",
+   "meter"
+  ],
+  [
+   "litre",
+   "liter"
+  ],
+  [
+   "fibre",
+   "fiber"
+  ],
+  [
+   "grey",
+   "gray"
+  ],
+  [
+   "travelled",
+   "traveled"
+  ],
+  [
+   "travelling",
+   "traveling"
+  ],
+  [
+   "traveller",
+   "traveler"
+  ],
+  [
+   "cancelled",
+   "canceled"
+  ],
+  [
+   "jewellery",
+   "jewelry"
+  ],
+  [
+   "defence",
+   "defense"
+  ],
+  [
+   "offence",
+   "offense"
+  ],
+  [
+   "pyjamas",
+   "pajamas"
+  ],
+  [
+   "mum",
+   "mom"
+  ],
+  [
+   "mummy",
+   "mommy"
+  ],
+  [
+   "aluminium",
+   "aluminum"
+  ],
+  [
+   "plough",
+   "plow"
+  ],
+  [
+   "sceptical",
+   "skeptical"
+  ],
+  [
+   "moustache",
+   "mustache"
+  ],
+  [
+   "catalogue",
+   "catalog"
+  ]
+ ],
+ "SHORT_ENDINGS": [
+  "",
+  "s",
+  "'s",
+  "’s"
+ ],
+ "ISE_WORDS": [
+  "agon",
+  "apolog",
+  "author",
+  "capital",
+  "categor",
+  "central",
+  "character",
+  "civil",
+  "colon",
+  "critic",
+  "emphas",
+  "familiar",
+  "fantas",
+  "final",
+  "general",
+  "global",
+  "harmon",
+  "hospital",
+  "itemi",
+  "jeopard",
+  "legal",
+  "local",
+  "material",
+  "maxim",
+  "memor",
+  "minim",
+  "modern",
+  "natural",
+  "neutral",
+  "normal",
+  "organ",
+  "patron",
+  "personal",
+  "priorit",
+  "real",
+  "recogn",
+  "social",
+  "special",
+  "standard",
+  "steril",
+  "summar",
+  "symbol",
+  "sympath",
+  "terror",
+  "util",
+  "visual",
+  "vocal"
+ ],
+ "PASSIVE": "\\b(was|were|is|are|been|being|be|get|got|gets)\\s+(\\w+ly\\s+)?(\\w+ed|built|caught|done|given|known|made|seen|shown|taken|thrown|told|written|held|left|found|brought|bought|kept|sent|spent|struck|beaten|broken|chosen|driven|eaten|forgotten|hidden|ridden|stolen|torn|worn|woken|shaken)\\s+by\\b",
+ "ISE": "\\b(\\w{3,}?)(is|iz)(e|es|ed|ing|ation|ations|er|ers)\\b"
+}

@@ -9,11 +9,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.9.22-d1.27.3">
-<link rel="modulepreload" href="js/app.js?v=1.9.22-d1.27.3">
-<link rel="modulepreload" href="js/md.js?v=1.9.22-d1.27.3">
-<link rel="modulepreload" href="js/editor.js?v=1.9.22-d1.27.3">
-<link rel="modulepreload" href="js/store.js?v=1.9.22-d1.27.3">
+<link rel="stylesheet" href="css/app.css?v=1.9.22-d1.28.0">
+<link rel="modulepreload" href="js/app.js?v=1.9.22-d1.28.0">
+<link rel="modulepreload" href="js/md.js?v=1.9.22-d1.28.0">
+<link rel="modulepreload" href="js/editor.js?v=1.9.22-d1.28.0">
+<link rel="modulepreload" href="js/store.js?v=1.9.22-d1.28.0">
 <style>
 /* shown before anything else has loaded */
 #busy.boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #FBF8F1; color: #24211C;
@@ -95,6 +95,7 @@
     <button type="button" class="rb" data-rw="panel" title="Comments and notes (the panel on the right)" aria-label="Comments and notes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg></button>
     <button type="button" class="rb" data-rw="changes" title="The Changes panel: the paragraph without markup (Shift+Space)" aria-label="The Changes panel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9"/><path d="M4 12h6"/><path d="M3 12h9" stroke="#e03131"/><path d="M4 17h12"/><path d="m15 9 2 2 4-5"/></svg></button>
     <button type="button" class="rb rw-wide" data-rw="draft" title="Pop-up draft (Ctrl+Alt+I)" aria-label="Pop-up draft"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
+    <button type="button" class="rb" data-rw="ideas" title="Ideas: cards for ideas, beside the page (View ▸ Ideas)" aria-label="Ideas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="12" height="9" rx="1.5"/><path d="M8 17h11a2 2 0 0 0 2-2V9"/><path d="M6.5 8.5h5M6.5 11h3"/></svg></button>
     <button type="button" class="rb" data-rw="dark" title="Light or dark (Ctrl+Shift+D)" aria-label="Light or dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></svg></button>
     <span class="rgap"></span>
     <span id="rw-mode" role="group" aria-label="Writing or Page"><button type="button" data-mode="writing" title="Writing: the words fill the width">Writing</button><button type="button" data-mode="page" title="Page: the page's own width, where pages end (Ctrl+Shift+L)">Page</button></span>
@@ -220,6 +221,6 @@
 <input id="file-pdf" type="file" accept=".pdf,application/pdf,.pptx,.ppsx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
 <input id="file-docx" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
 <div id="printdoc" class="page"></div>
-<script type="module" src="js/app.js?v=1.9.22-d1.27.3"></script>
+<script type="module" src="js/app.js?v=1.9.22-d1.28.0"></script>
 </body>
 </html>

@@ -1,16 +1,16 @@
 // Ross Note for the tablet: the RossNotes folder (kept in step with the laptop
 // by a sync app such as Drivesync), read and written in place.
-import * as md from "./md.js?v=1.9.22-d1.27.3";
-import * as ed from "./editor.js?v=1.9.22-d1.27.3";
-import { Store, PICTURES } from "./store.js?v=1.9.22-d1.27.3";
-import * as spell from "./spell.js?v=1.9.22-d1.27.3";
-import * as TY from "./typing.js?v=1.9.22-d1.27.3";
-import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.27.3";
+import * as md from "./md.js?v=1.9.22-d1.28.0";
+import * as ed from "./editor.js?v=1.9.22-d1.28.0";
+import { Store, PICTURES } from "./store.js?v=1.9.22-d1.28.0";
+import * as spell from "./spell.js?v=1.9.22-d1.28.0";
+import * as TY from "./typing.js?v=1.9.22-d1.28.0";
+import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.28.0";
 
 if (ED.project) alsoScrivener();
 md.setTables(!!ED.project);       // RossDraft 1.8.0: tables shown and edited as Ross Writer's
 export const VERSION = "1.10.0";      // (1.10.0: e-books to read and mark up, Save As, as RossDraft and RW-Draft)
-import { ED } from "./edition.js?v=1.9.22-d1.27.3";
+import { ED } from "./edition.js?v=1.9.22-d1.28.0";
 // The version shown: RossDraft has its own number (built on V9 VERSION).
 const SHOWN = ED.version ? ED.version + " · V9 " + VERSION : VERSION;
 export const EDITION = ED.short;   // V9 or RossDraft (js/edition.js); V9 was V7-full until 1.9.2
@@ -706,7 +706,7 @@ function renderDraftHead() {
 // Its settings are the project's (the .rwproj's "compile", shared with Ross Writer); the book is saved into
 // the project's folder as "<title> (compiled).<ext>" (PDF: the print view's "Save as PDF").
 let CM = null;
-async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.27.3")); }
+async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.28.0")); }
 function projectTitle() { return draftOn() ? (S.store.data.title || String(S.store.fileName || "Book").replace(/\.rwproj$/i, "")) : ""; }
 const WORD_FONT = { literata: "Literata", classic: "Cambria", garamond: "EB Garamond", lora: "Lora", sourceserif: "Source Serif 4",
   inter: "Inter", courier: "Courier Prime" };
@@ -833,18 +833,18 @@ async function compileBook(kind, chosen, o) {
       for (const e of chosen) { const sc = S.store.scenes && S.store.scenes.get(e.raw.id); if (sc && sc.files && !sc.readOnly) { tpl = sc; break; } }
       if (!tpl) tpl = await S.store.findTemplate();
       if (tpl && tpl.files) {
-        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.27.3");
+        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.28.0");
         return patchDocx(tpl.files, tpl.lines, tpl.sigs, lines, bytes, notes, true);
       }
       return W.writeDocx(lines, bytes, title, "Cambria", { notes, footer: "page", titlePage: !!o.title_page });
     }, { after: 0 });
     if (o.comments && entries.some((e) => e.comments.length)) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.27.3");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.28.0");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         entries.map((e) => ({ title: e.title, comments: e.comments }))), { after: 0 });
     }
   } else if (kind === "rtf") {
-    const R = await import("./rtf.js?v=1.9.22-d1.27.3");
+    const R = await import("./rtf.js?v=1.9.22-d1.28.0");
     ext = "rtf";
     const out = await busy("Making the RTF document…", () => {
       if (o.layout === "manuscript") return R.writeRtf(lines, { notes, title, pictureBytes: bytes, indent: 720, headingsPlain: true,
@@ -1068,7 +1068,9 @@ function renderInspector(p, tabs) {
 function panelTabs(p, cs) {
   const top = document.createElement("div");
   top.className = "ctop ptabs";
+  const only = S.settings.pfull && rwOn() ? (S.settings.pfull === "review" ? "changes" : "comments") : null;
   const tab = (label, v) => {
+    if (only && v !== only) return;
     const b = document.createElement("button");
     b.type = "button";
     b.className = "ptab" + ((S.settings.ptab || "notes") === v ? " on" : "");
@@ -1085,6 +1087,9 @@ function panelTabs(p, cs) {
   if (!rw) tab(cs.length ? `Comments${three ? " " : " · "}${cs.length}` : "Comments", "comments");
   if (fnOn(p)) { const nf = p.page.querySelectorAll("sup.fnref").length; tab(nf ? `Footnotes${three ? " " : " · "}${nf}` : "Footnotes", "footnotes"); }
   rwChangesTab(p, cs, tab);
+  if (rw && ED.project && !p.joined) tab("Ideas", "ideas");
+  if (S.settings.wcShow && !p.joined) { const l = WC.issues.get(p); tab(l && l.length ? `Check ${l.length}` : "Check", "check"); }
+  if (S.settings.crShow && !p.joined) tab("Reading", "reading");
   const x = document.createElement("button");
   x.type = "button";
   x.className = "pclose";
@@ -1120,6 +1125,17 @@ function renderFootnotes(p, tabs) {
     b.disabled = ro;
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.onclick = () => insertNote(kind, p);
+    row.appendChild(b);
+  }
+  // (1.28.0) the panel's text size
+  for (const [l, st] of [["A−", -1], ["A+", 1]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = l;
+    b.title = st < 0 ? "Smaller text in the panel (Ctrl+Alt+−, or Ctrl+wheel)" : "Larger text in the panel (Ctrl+Alt+=, or Ctrl+wheel)";
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.onclick = () => commentSize(st);
+    if (st < 0) b.style.marginLeft = "auto";
     row.appendChild(b);
   }
   w.appendChild(row);
@@ -1659,7 +1675,7 @@ async function openProject(handle, file, made = null, fileHandle = null) {
   else if (/\.scrivx$/i.test(file)) {
     // RossDraft 1.3: a Scrivener project, opened and saved in place (scriv.js)
     if (!ED.project) { dialog("Open a Project", "Scrivener projects open in RossDraft."); return; }
-    const SV = await import("./scriv.js?v=1.9.22-d1.27.3");
+    const SV = await import("./scriv.js?v=1.9.22-d1.28.0");
     st = new SV.ScrivStore(handle, file);
     const locks = await st.findLocks();
     if (locks.length) {
@@ -1831,7 +1847,7 @@ async function openDocFile(fh, ask = false) {
       if (m !== "granted" && fh.requestPermission) m = await fh.requestPermission({ mode: "readwrite" });
       canWrite = m === "granted";
     } catch (e) { canWrite = false; }
-    const EP = await import("./epub.js?v=1.9.22-d1.27.3");
+    const EP = await import("./epub.js?v=1.9.22-d1.28.0");
     const st = new EP.EpubStore(fh);
     st.canWrite = canWrite;
     // the book as it was before RW-Draft first saved into it (File ▸ Save the Original E-book…)
@@ -1858,7 +1874,7 @@ async function openDocFile(fh, ask = false) {
 async function openRtfFile(fh, ro) {
   let got = null;
   try {
-    const R = await import("./rtf.js?v=1.9.22-d1.27.3");
+    const R = await import("./rtf.js?v=1.9.22-d1.28.0");
     got = R.readRtf(new Uint8Array(await (await fh.getFile()).arrayBuffer()));
   } catch (e) { got = null; }
   if (!got || !got.comments || !got.comments.length) return openMdFile(fh, ro, "rtf");
@@ -1899,7 +1915,7 @@ async function rtfToWord(got, base, dir) {
   let blob = await W.writeDocx(lines, async () => null, base, (got.look && got.look.font) || "Cambria", {});
   const first = lines.find((ln) => ln.runs.some((r) => (r.t || "").trim()));
   const title = first ? first.runs.map((r) => r.t || "").join("") : "";
-  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.27.3");
+  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.28.0");
   blob = await exportComments(await blob.arrayBuffer(), [{ title, comments: got.comments }]);
   const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   let h = null;
@@ -2248,13 +2264,56 @@ function commentSize(step) {
   s.cSize = step === 0 ? 13 : Math.max(11, Math.min(26, (s.cSize || 13) + step));
   saveSettings();
   document.documentElement.style.setProperty("--csize", s.cSize + "px");
-  toast("Comments text size " + s.cSize, 1200);
+  toast("Panel text size " + s.cSize, 1200);
 }
 document.documentElement.style.setProperty("--csize", (S.settings.cSize || 13) + "px");
+// 1.28.0: the left panels' text (the list, the outline, the bookmarks), 70% to 200%
+function sideSize(step) {
+  const s = S.settings;
+  s.lZoom = step === 0 ? 100 : Math.max(70, Math.min(200, (s.lZoom || 100) + step * 10));
+  saveSettings();
+  document.documentElement.style.setProperty("--lzoom", String(s.lZoom / 100));
+  toast("Left panel text " + s.lZoom + "%", 1200);
+}
+document.documentElement.style.setProperty("--lzoom", String((S.settings.lZoom || 100) / 100));
+// Ctrl+mouse wheel over a side panel: its text larger or smaller (as Ross Writer), not the page's
+{
+  let acc = 0;
+  document.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey || !e.target || !e.target.closest) return;
+    const right = e.target.closest(".cpanel"), left = e.target.closest("#tree, #outline, #bmpane");
+    if (!right && !left) return;
+    e.preventDefault();
+    acc += e.deltaY;
+    if (Math.abs(acc) < 60) return;
+    const step = acc < 0 ? 1 : -1;
+    acc = 0;
+    if (right) commentSize(step); else sideSize(step);
+  }, { passive: false, capture: true });
+}
 
 function toggleComments() {
   S.settings.showComments = !S.settings.showComments;
+  if (!S.settings.showComments) delete S.settings.pfull;
   saveSettings();
+  renderComments();
+}
+// 1.28.0 (as Ross Writer 8.37): Ctrl+Alt+1 the comments alone, filling the panel; Ctrl+Alt+2 the review panes alone
+// (the paragraph without markup and the changes); the same keys again: the panel as usual, with its tabs
+function fullPane(mode) {
+  if (!rwOn()) { toast("Full-panel views are part of the Ross Writer look (View ▸ Look)."); return; }
+  if (S.settings.showComments && S.settings.pfull === mode) {
+    delete S.settings.pfull;
+    toast("The panel as usual, with its tabs.", 2000);
+  } else {
+    S.settings.pfull = mode;
+    S.settings.showComments = true;
+    S.settings.ptab = mode === "review" ? "changes" : "comments";
+    toast(mode === "review" ? "Review panes (Ctrl+Alt+2). Ctrl+Alt+2 again for the panel as usual." : "Comments (Ctrl+Alt+1). Ctrl+Alt+1 again for the panel as usual.", 3000);
+  }
+  saveSettings();
+  for (const q of P) { shownComments.delete(q.cpanel); shownInspector.delete(q.cpanel); shownFootnotes.delete(q.cpanel); }
+  shownPanels();
   renderComments();
 }
 
@@ -2264,7 +2323,48 @@ function commentDate(iso) {
 }
 
 const shownComments = new WeakMap();
+// 1.28.0 (as Ross Writer): the commented words shaded in the page, in the colour chosen (View ▸ Comments ▸ Comment
+// Shading); each comment on the first place its words are found, in order
+const COMMENT_SHADES = [["Blue", "blue"], ["Cyan", "cyan"], ["Yellow", "yellow"], ["Pink", "pink"], ["Green", "green"], ["Pale lilac", "lilac"], ["None", "none"]];
+function commentShade() { const v = S.settings.cShade || "blue"; return COMMENT_SHADES.some((x) => x[1] === v) ? v : "blue"; }
+function paintCommentWords() {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+  for (const [, v] of COMMENT_SHADES) CSS.highlights.delete("cmt-" + v);
+  const shade = commentShade();
+  if (shade === "none" || !ED.project) return;
+  const ranges = [];
+  for (const p of P) {
+    const cs = (p.note && p.note.comments) || [];
+    if (!cs.length || p.el.hidden || !p.page.dataset.loaded) continue;
+    const lines = [...p.page.querySelectorAll(":scope > .ln")];
+    const texts = lines.map((l) => ed.lineText(l));
+    let from = 0;
+    for (const c of cs) {
+      if (c.parent && cs.some((o) => o.id === c.parent)) continue;
+      const w = ((c.words || "").split("\n").find((x) => x.trim()) || "").trim();
+      if (!w) continue;
+      let k = texts.findIndex((t, i) => i >= from && t.includes(w));
+      if (k < 0) k = texts.findIndex((t) => t.includes(w));
+      if (k < 0) continue;
+      from = k;
+      const at = texts[k].indexOf(w);
+      try {
+        const r = document.createRange();
+        r.setStart(...ed.pointAt(lines[k], at));
+        r.setEnd(...ed.pointAt(lines[k], at + w.length));
+        ranges.push(r);
+      } catch (e) { /* not this one */ }
+    }
+  }
+  if (ranges.length) CSS.highlights.set("cmt-" + shade, new Highlight(...ranges));
+}
+var cmtPaintT = 0;
+function paintCommentWordsSoon() { clearTimeout(cmtPaintT); cmtPaintT = setTimeout(paintCommentWords, 400); }
+for (const p of P) p.page.addEventListener("input", paintCommentWordsSoon);
 function renderComments() {
+  paintCommentWordsSoon();
+  wcStale();
+  if (typeof crOn === "function" && !crOn()) { crClearMarks(); for (const q of P) q.cpanel.classList.remove("crwide"); }
   for (const p of P) {
     const cs = (p.note && p.note.comments) || [];
     const open = cs.filter((c) => !c.done).length;
@@ -2274,13 +2374,16 @@ function renderComments() {
     p.hcomments.title = S.settings.showComments ? "Hide the comments" : "Show the comments";
     const insp = inspectorOn(p);
     const fn = fnOn(p);
-    const show = !!S.settings.showComments && (cs.length > 0 || insp || fn || rwOn()) && !p.el.hidden;
+    const show = !!S.settings.showComments && (cs.length > 0 || insp || fn || rwOn() || (S.settings.wcShow && S.settings.ptab === "check") || (S.settings.crShow && S.settings.ptab === "reading")) && !p.el.hidden;
     p.cpanel.hidden = !show;
     p.el.classList.toggle("cbelow", p.el.clientWidth < 760);
     if (!show) continue;
     // RossDraft: the panel's two tabs, Synopsis & Notes, and Comments
     const rw = rwOn();
     if (rw && S.settings.ptab === "changes" && !p.joined) { renderChanges(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
+    if (rw && S.settings.ptab === "ideas" && !p.joined) { renderIdeas(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
+    if (S.settings.wcShow && S.settings.ptab === "check" && !p.joined) { renderCheck(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
+    if (S.settings.crShow && S.settings.ptab === "reading" && !p.joined) { renderReading(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && S.settings.ptab === "footnotes") { renderFootnotes(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (insp && ((S.settings.ptab || "notes") === "notes" || (!cs.length && !rw))) { renderInspector(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && !cs.length && !rw) { renderFootnotes(p, panelTabs(p, cs)); continue; }
@@ -2841,7 +2944,7 @@ async function showPdfIn(pane) {
   pane.pdfbox.hidden = false;
   pane.page.hidden = true;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.27.3"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.28.0"), { after: 400 });
     const v = await R.showPdf(pane.pdfbox, f, { hlColour: hlChosen(), onHlColour: (c) => { S.settings.hl = c; saveSettings(); }, share: sharePdf, save: saveFile, ask, toast, author: pdfAuthor, wordDoc: pdfWordDoc,
       saveBack: S.store.writePdf ? async (bytes) => { await S.store.writePdf(n, bytes); return n.title(); } : null });
     if (pane.note !== n) { v.destroy(); return; }
@@ -2882,7 +2985,7 @@ async function openSlides(file) {
   let bytes;
   try {
     bytes = await busy(`Reading the slides of “${file.name}”…`, async (say) => {
-      const P = await import("./pptx.js?v=1.9.22-d1.27.3");
+      const P = await import("./pptx.js?v=1.9.22-d1.28.0");
       return P.pptxToPdf(await file.arrayBuffer(), { onProgress: (k, n) => say(`Reading the slides of “${file.name}”… ${k} of ${n}`) });
     }, { after: 0 });
   } catch (e) {
@@ -2920,7 +3023,7 @@ async function openPdfReader(file, handle = null) {
   document.body.classList.add("reading");
   $("reader").hidden = false;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.27.3"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.28.0"), { after: 400 });
     reader = await R.showPdf(box, file, { hlColour: hlChosen(), onHlColour: (c) => { S.settings.hl = c; saveSettings(); }, share: sharePdf, save: saveFile, ask, toast, close: closeReader,
       author: pdfAuthor, saveBack: handle ? (bytes) => writeBack(handle, bytes) : null, wordDoc: pdfWordDoc });
     reader.file = file;
@@ -3034,7 +3137,7 @@ async function exportProject() {
   if (!draftOn() && !bookOn()) { toast("Export Project is for a Ross Writer or Scrivener project, or an e-book: open one first."); return; }
   if (!window.showDirectoryPicker) { dialog("Export Project", "This browser can't make folders on this device."); return; }
   await flushSave();
-  const X = await import("./export.js?v=1.9.22-d1.27.3");
+  const X = await import("./export.js?v=1.9.22-d1.28.0");
   const scr = !!(S.store.isScriv || S.store.isEpub);
   const box = document.createElement("div");
   box.className = "choose";
@@ -3062,7 +3165,7 @@ async function exportProject() {
   return exportProjectTo(kind, where);
 }
 async function exportProjectTo(kind, where) {
-  const X = await import("./export.js?v=1.9.22-d1.27.3");
+  const X = await import("./export.js?v=1.9.22-d1.28.0");
   let got;
   try {
     got = await busy("Exporting…", (say) => queue(async () => {
@@ -3921,6 +4024,44 @@ function pageBreak() {
   if (line.dataset.align) nl.dataset.align = line.dataset.align;
   nl.dataset.pagebreak = "1";
   ed.placeCaret(nl, 0);
+  afterEdit();
+  scrollCaretIntoView();
+}
+// 1.28.0 (as Ross Writer): Insert ▸ Scene Break (Ctrl+Alt+Enter): a centred "* * *" on a line of its own, the
+// caret on the line after it
+function sceneBreak() {
+  if (lookRO() || cellOfSel()) return;
+  page.focus();
+  let line = caretLine();
+  if (!line) return;
+  let mark, after;
+  const blank = (d) => { d.textContent = ""; d.appendChild(document.createElement("br")); return d; };
+  const newLine = () => { const d = document.createElement("div"); d.className = "ln"; return d; };
+  if (!ed.lineText(line).trim()) {
+    mark = line;
+    after = line.nextElementSibling && !ed.lineText(line.nextElementSibling).trim() ? line.nextElementSibling : null;
+    if (!after) { after = blank(newLine()); mark.after(after); }
+  } else {
+    const c = ed.caret(page);
+    const atEnd = c && c.a.pos >= ed.lineText(line).length;
+    if (atEnd) {
+      mark = newLine();
+      line.after(mark);
+      after = blank(newLine());
+      mark.after(after);
+    } else {
+      const got = splitAtCaret();
+      if (!got) return;
+      [line, after] = got;
+      mark = newLine();
+      line.after(mark);
+    }
+  }
+  mark.textContent = "* * *";
+  for (const k of ["kind", "depth", "mark", "pagebreak"]) delete mark.dataset[k];
+  mark.dataset.align = "center";
+  if (line.dataset && line.dataset.ls && mark !== line) { mark.dataset.ls = line.dataset.ls; mark.style.setProperty("--ls", line.dataset.ls); }
+  ed.placeCaret(after, 0);
   afterEdit();
   scrollCaretIntoView();
 }
@@ -5123,6 +5264,7 @@ document.addEventListener("keydown", (e) => {
   else if (c && e.altKey && !e.shiftKey && (k === "p" || k === "P" || e.code === "KeyP") && ED.project) fn = toggleSpread;
   else if (c && e.altKey && !e.shiftKey && (k === "j" || k === "J" || e.code === "KeyJ")) fn = toggleList;
   else if (c && e.altKey && !e.shiftKey && (k === "i" || k === "I" || e.code === "KeyI")) fn = togglePop;
+  else if (c && e.altKey && e.shiftKey && ED.project && (k === "i" || k === "I" || e.code === "KeyI")) fn = () => addIdea("");
   else if (c && e.altKey && !e.shiftKey && (k === "o" || k === "O" || e.code === "KeyO")) fn = ED.project ? toggleOutline : showHeadings;
   else if (c && e.altKey && !e.shiftKey && ED.project && (k === "b" || k === "B" || e.code === "KeyB")) fn = toggleBookmarksPane;   // (1.24.0) as Ross Writer
   else if (c && e.altKey && !e.shiftKey && (k === "f" || k === "F" || e.code === "KeyF")) fn = fnOn(A) ? () => insertNote("footnote") : focusSearch;
@@ -5131,18 +5273,23 @@ document.addEventListener("keydown", (e) => {
   else if (c && e.altKey && !e.shiftKey && (k === "=" || k === "+" || e.code === "Equal")) fn = () => commentSize(1);
   else if (c && e.altKey && !e.shiftKey && (k === "-" || e.code === "Minus")) fn = () => commentSize(-1);
   else if (c && e.altKey && !e.shiftKey && (k === "0" || e.code === "Digit0")) fn = () => commentSize(0);
+  else if (c && e.altKey && !e.shiftKey && (k === "1" || e.code === "Digit1")) fn = () => fullPane("comments");
+  else if (c && e.altKey && !e.shiftKey && (k === "2" || e.code === "Digit2")) fn = () => fullPane("review");
+  else if (c && e.altKey && !e.shiftKey && (k === "3" || e.code === "Digit3")) fn = toggleCloseReading;   // (1.28.0) as Ross Writer
+  else if (c && e.altKey && !e.shiftKey && (k === "4" || e.code === "Digit4")) fn = toggleWritingCheck;   // (1.28.0) as Ross Writer
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === ">" || e.code === "Period") && hasWordsChosen()) fn = () => growFont(1);
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === "<" || e.code === "Comma") && hasWordsChosen()) fn = () => growFont(-1);
   else if (c && !e.shiftKey && !e.altKey && ED.project && (k === "." || e.code === "Period")) fn = () => supSub("sup");
   else if (c && !e.shiftKey && !e.altKey && ED.project && (k === "," || e.code === "Comma")) fn = () => supSub("sub");
   else if (c && !e.shiftKey && !e.altKey && ED.project && k === "Enter") fn = pageBreak;
+  else if (c && !e.shiftKey && e.altKey && ED.project && k === "Enter") fn = sceneBreak;
   else if (c && e.shiftKey && (k === ">" || e.code === "Period")) fn = COMMANDS.bigger;
   else if (c && e.shiftKey && (k === "<" || e.code === "Comma")) fn = COMMANDS.smaller;
   else if (c && e.shiftKey && !e.altKey && (k === "G" || k === "g")) fn = () => findGo(true);
   else if ((c && !e.shiftKey && !e.altKey && (k === "g" || k === "G")) || (k === "F5" && !c)) fn = goTo;
   else if (k === "F7" && e.shiftKey && !c && ED.project) fn = () => thesaurus();
   else if (k === "F7" && !c) fn = toggleSpelling;
-  else if (k === "F6" && !c) fn = e.shiftKey ? switchPane : () => setSplit(S.settings.split ? "" : "h");
+  else if (k === "F6" && !c) fn = e.shiftKey ? switchPane : () => setSplit(S.settings.split ? "" : "v");   // 1.28.0: top and bottom, as Ross Writer
   else if (e.altKey && !c && !e.shiftKey && ["1", "2", "3"].includes(k)) fn = () => setSpacingTo({ 1: 100, 2: 200, 3: 150 }[k]);
   else if (e.altKey && e.shiftKey && !c && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) {
     fn = () => moveNote({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "out", ArrowRight: "in" }[k]);
@@ -5496,9 +5643,9 @@ const MENU_ORDER = {
   file: ["New Note", "New Ross Writer Project…", "New Scrivener Project…", "-",
     /^Open a Project/, /^Open a Document/, /^Reopen “/, "Choose Another Folder…", "Back to My Notes (RossNotes)", "-",
     "Save As…", "Save the Original RTF…", "-",
-    "Compile…", { sub: "Export", items: ["Export as Word…", "Export as PDF…", "Export as Markdown…", "Export Highlights and Comments…", "Export Project…"] },
+    "Compile…", { sub: "Export", items: ["Export as Word…", "Export as PDF…", "Export as E-book (EPUB)…", "Export as Markdown…", "Export Highlights and Comments…", "Export Project…"] },
     { sub: "Import", items: ["Import a Word Document…", /^Import a Notebook/, "Import a NobleNote Folder…", "Import a Ross Writer Project as Notes…"] }, "-",
-    "Email or Share This Note…", "Copy This Note for Email", "Print This Note…", "Print Preview", "Export Comments…", "-",
+    "Email or Share This Note…", "Copy This Note for Email", "Print This Note…", "Print Preview", "Print Comments…", "Comments in the Margin", "Export Comments…", "-",
     { sub: "Word Copies of Notes", items: ["Update Word Copy", "Keep Word Copies Updated"] }, "-",
     /^Read the (Project|Folder) Again$/, "Scrivener Backups…"],
   fileDrop: ["New Note Under This One", "Save As RTF…", "Delete Note…"],
@@ -5506,7 +5653,7 @@ const MENU_ORDER = {
   edit: ["Find or Do Anything…", "-", "Undo", "Redo", "-", "Cut", "Copy", "Paste", "Select All",
     "Paste Special", "-", "Find in This Note…", "Find and Replace…", "Find Next", "Find Previous", "Next Result (or Page)", "Previous Result (or Page)",
     /^List All/, "Search the Notes (the list)", "-", "Go To…", "-", "Search the Web"],
-  insert: ["Picture…", "Keep Photos at Full Size", "-", "Table", "Page Break", "-", "Special Character…", "Link…", "Field", "Header and Footer…", "Table of Contents", "Update Table of Contents", "-", "Comment…", "Your Name for Comments…", "-", "Footnote", "Endnote", "-",
+  insert: ["Picture…", "Keep Photos at Full Size", "-", "Table", "Page Break", "Scene Break", "-", "Special Character…", "Link…", "Field", "Header and Footer…", "Table of Contents", "Update Table of Contents", "-", "Comment…", "Your Name for Comments…", "-", "Footnote", "Endnote", "-",
     "Bookmark…", "-", "Date", "Date and Time"],
   format: ["Font", "-", "Bold", "Italic", "Underline", "Strikethrough", "Highlight", "Highlight Colour", "Text Colour",
     "Superscript", "Subscript", "Change Case", "-", "Copy Formatting", "Paste Formatting", "-",
@@ -5579,6 +5726,7 @@ function menuItemsAll(name) {
       { label: "Save As…", fn: saveAs, keys: "Ctrl+Shift+S", off: !n },
       { label: "Export as Word…", fn: () => exportNotes("word"), off: !n },
       { label: "Export as PDF…", fn: () => exportNotes("pdf"), off: !n },
+      ...(ED.project ? [{ label: "Export as E-book (EPUB)…", fn: () => exportNotes("epub"), off: !n }] : []),
       { label: "Export as Markdown…", fn: () => exportNotes("md"), off: !n },
       ...(bookOn() ? [{ label: "Export Highlights and Comments…", fn: exportBookMarks }] : []),
       ...(ED.project ? [{ label: "Save As RTF…", fn: () => exportNotes("rtf"), off: !n }] : []),
@@ -5598,6 +5746,11 @@ function menuItemsAll(name) {
       "-",
       { label: "Print This Note…", fn: printNote, keys: "Ctrl+P", off: !n },
       ...(ED.project ? [{ label: "Print Preview", fn: printPreview, keys: "Ctrl+F2", off: !n },
+        { label: "Print Comments…", fn: printComments, off: !n || !(n.comments && n.comments.length) },
+        { label: "Comments in the Margin", on: !!s.printMargin, fn: () => {
+          s.printMargin = !s.printMargin; saveSettings();
+          toast(s.printMargin ? "Printing (Ctrl+P) puts the comments in a margin beside their paragraphs." : "Comments aren't printed with the text.", 3000);
+        } },
         { label: "Export Comments…", fn: exportComments, off: !n || !(n.comments && n.comments.length) }] : []),
       "-",
       { label: S.store && S.store.isProject ? "Read the Project Again" : "Read the Folder Again", fn: () => refresh(true) },
@@ -5636,7 +5789,7 @@ function menuItemsAll(name) {
       { label: "Date and Time", fn: COMMANDS.datetime, keys: "Ctrl+Shift+;" },
       "-",
       { label: "Picture…", fn: COMMANDS.picture },
-      ...(ED.project ? [{ label: "Table", sub: tableItems() }, { label: "Page Break", fn: pageBreak, keys: "Ctrl+Enter" },
+      ...(ED.project ? [{ label: "Table", sub: tableItems() }, { label: "Page Break", fn: pageBreak, keys: "Ctrl+Enter" }, { label: "Scene Break", fn: sceneBreak, keys: "Ctrl+Alt+Enter" },
         { label: "Special Character…", fn: specialCharDialog }, { label: "Link…", fn: linkDialog, keys: "Ctrl+Alt+K" },
         { label: "Field", sub: fieldItems() }, { label: "Header and Footer…", fn: headerFooterDialog },
         { label: "Table of Contents", fn: insertToc }, { label: "Update Table of Contents", fn: updateToc, off: !(A.page && A.page.querySelector(".ln[data-toc]")) }] : []),
@@ -5747,6 +5900,8 @@ function menuItemsAll(name) {
       ...(ED.project ? [{ label: "Show Where Pages End", on: s.pageEnds !== false, off: !s.pageView, fn: () => { s.pageEnds = s.pageEnds === false; saveSettings(); paintPageEnds(); } }] : []),
       ...(ED.project ? [{ label: "Two Pages Side by Side", on: !!s.spread, fn: toggleSpread, keys: "Ctrl+Alt+P" }] : []),
       { label: "Focus (the paragraph you're in)", on: !!s.focus, fn: toggleFocus, keys: "Ctrl+Shift+Enter" },
+      ...(ED.project ? [{ label: "Typewriter Scrolling", on: !!s.typewriter, fn: toggleTypewriter },
+        { label: "Hide Everything but the Page", on: document.body.classList.contains("hideall"), fn: () => toggleHideAll(), keys: "F11", off: !A.note }] : []),
       { label: "Split", sub: [
         { label: "Side by Side", on: s.split === "h", fn: COMMANDS.splith, keys: "Ctrl+\\" },
         { label: "Top and Bottom", on: s.split === "v", fn: COMMANDS.splitv, keys: "Ctrl+Shift+\\" },
@@ -5798,9 +5953,22 @@ function menuItemsAll(name) {
         { label: "Comments Text Larger", fn: () => commentSize(1), keys: "Ctrl+Alt+=" },
         { label: "Comments Text Smaller", fn: () => commentSize(-1), keys: "Ctrl+Alt+−" },
         { label: "Comments Text Normal Size", fn: () => commentSize(0), keys: "Ctrl+Alt+0" },
+        ...(ED.project ? ["-", { label: "Comment Shading", sub: COMMENT_SHADES.map(([l, v]) => ({ label: l, on: commentShade() === v,
+          fn: () => { s.cShade = v; saveSettings(); paintCommentWords(); } })) }] : []),
+      ] },
+      { label: "Side Panel Text", sub: [
+        { label: "Right Panel Larger", fn: () => commentSize(1), keys: "Ctrl+Alt+= or Ctrl+wheel" },
+        { label: "Right Panel Smaller", fn: () => commentSize(-1), keys: "Ctrl+Alt+−" },
+        { label: "Right Panel Normal Size", fn: () => commentSize(0), keys: "Ctrl+Alt+0" },
+        "-",
+        { label: "Left Panel Larger", fn: () => sideSize(1), keys: "Ctrl+wheel over it" },
+        { label: "Left Panel Smaller", fn: () => sideSize(-1) },
+        { label: "Left Panel Normal Size", fn: () => sideSize(0) },
       ] },
       "-",
       { label: "Pop-up Draft", on: !PN.el.hidden, fn: togglePop, keys: "Ctrl+Alt+I" },
+      ...(ED.project ? [{ label: "Ideas", on: !!s.showComments && s.ptab === "ideas", fn: toggleIdeas },
+        { label: "New Idea…", fn: () => addIdea(""), keys: "Ctrl+Alt+Shift+I", off: !S.store }] : []),
       ...(ED.project ? [{ label: "Typing Aids", sub: typingAidsMenu() }] : []),
       ...(ED.project ? [] : [{ label: "Daily Word Target…", fn: setGoal }]),
     ];
@@ -6006,7 +6174,7 @@ function showKeys() {
     "Find a note or a command: Ctrl+F1    Focus: Ctrl+Shift+Enter    Align: Ctrl+L / E / R / J    Classic look: Ctrl+Alt+L",
     "Several notes as one page: Ctrl-click them in the list, or a long press with a finger; Shift-click the first and Shift-click the last for a run; everything showing in the list: Ctrl+Shift+A; a plain click: one note again",
     `Page view: Ctrl+Shift+L    Note list (project panel): Ctrl+Alt+J (narrower / wider: Ctrl+Alt+[ / ])    ${ED.project ? "Outline: Ctrl+Alt+O    Bookmarks: Ctrl+Alt+B (add one: Ctrl+Shift+F5)" : "Headings: Ctrl+Alt+O"}    Light / dark: Ctrl+Shift+D`,
-    "Split view: Ctrl+\\ or F6 (top and bottom: Ctrl+Shift+\\)    Switch pane: Shift+F6",
+    "Split view: Ctrl+\\ side by side; F6 or Ctrl+Shift+\\ top and bottom    Switch pane: Shift+F6",
     "Pop-up note (reminders, things to do): Ctrl+Alt+I",
     "Search the note list: Ctrl+Alt+F",
     "Move a note: Alt+arrows or Alt+Shift+arrows",
@@ -6018,7 +6186,114 @@ function showKeys() {
 async function printNote() {
   await flushSave();
   hideChip();
+  if (ED.project && S.settings.printMargin && A.note && A.note.comments && A.note.comments.length) return printWithComments(true);
   window.print();
+}
+// 1.28.0 (as Ross Writer): File ▸ Print Comments… (the comments on their own: who, when, the words, what they say,
+// with the replies) and Comments in the Margin (Ctrl+P prints each paragraph with its comments beside it)
+function commentBox(c, cs, reply) {
+  const it = document.createElement("div");
+  it.className = "pc" + (reply ? " reply" : "");
+  const who = document.createElement("div");
+  who.className = "pcwho";
+  who.textContent = [c.author || "Someone", commentDate(c.date), c.done ? "resolved" : ""].filter(Boolean).join(" · ");
+  it.appendChild(who);
+  if (c.words && !reply) {
+    const q = document.createElement("div");
+    q.className = "pcwords";
+    q.textContent = "“" + c.words.replace(/\s+/g, " ").trim() + "”";
+    it.appendChild(q);
+  }
+  const t = document.createElement("div");
+  t.className = "pctext";
+  t.textContent = c.text;
+  it.appendChild(t);
+  const out = [it];
+  for (const r of cs.filter((o) => o.parent === c.id)) out.push(...commentBox(r, cs, true));
+  return out;
+}
+function printDoc(title, fill) {
+  const doc = $("printdoc");
+  doc.textContent = "";
+  fill(doc);
+  document.body.classList.add("print-joined");
+  const old = document.title;
+  document.title = title;
+  const after = () => {
+    document.body.classList.remove("print-joined");
+    document.title = old;
+    doc.textContent = "";
+    doc.className = "";
+    window.removeEventListener("afterprint", after);
+  };
+  window.addEventListener("afterprint", after);
+  if (!window.RN_NOPRINT) window.print();
+}
+async function printComments() {
+  const n = A.note;
+  const cs = (n && n.comments) || [];
+  if (!cs.length) { toast("No comments here."); return; }
+  await flushSave();
+  const name = titleNow() || "Comments";
+  printDoc("Comments — " + name, (doc) => {
+    const box = document.createElement("div");
+    box.className = "pcomments alone";
+    const h = document.createElement("div");
+    h.className = "pch";
+    h.textContent = `Comments — ${name} (${cs.filter((c) => !c.parent).length})`;
+    box.appendChild(h);
+    for (const c of cs) if (!c.parent || !cs.some((o) => o.id === c.parent)) box.append(...commentBox(c, cs, false));
+    doc.appendChild(box);
+  });
+}
+// each comment beside the paragraph its words are in (the first one, in order); any not found go at the end
+function printWithComments() {
+  const n = A.note, cs = n.comments || [];
+  const tops = cs.filter((c) => !c.parent || !cs.some((o) => o.id === c.parent));
+  const lines = [...A.page.querySelectorAll(":scope > .ln")];
+  const norm = (t) => (t || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const texts = lines.map((l) => norm(l.textContent));
+  const at = new Map(), left = [];
+  let from = 0;
+  for (const c of tops) {
+    const w = norm((c.words || "").split("\n")[0]).slice(0, 60);
+    let k = -1;
+    if (w) { k = texts.findIndex((t, i) => i >= from && t.includes(w)); if (k < 0) k = texts.findIndex((t) => t.includes(w)); }
+    if (k < 0) { left.push(c); continue; }
+    from = k;
+    if (!at.has(k)) at.set(k, []);
+    at.get(k).push(c);
+  }
+  printDoc(titleNow() || "Document", (doc) => {
+    doc.className = "withmargin";
+    const tbl = document.createElement("div");
+    tbl.className = "mtable";
+    lines.forEach((l, k) => {
+      const row = document.createElement("div");
+      row.className = "mrow";
+      const a = document.createElement("div");
+      a.className = "mtext page";
+      const copy = l.cloneNode(true);
+      copy.removeAttribute("contenteditable");
+      a.appendChild(copy);
+      const b = document.createElement("div");
+      b.className = "mnotes";
+      for (const c of at.get(k) || []) b.append(...commentBox(c, cs, false));
+      row.append(a, b);
+      tbl.appendChild(row);
+    });
+    doc.appendChild(tbl);
+    if (left.length) {
+      const box = document.createElement("div");
+      box.className = "pcomments";
+      const h = document.createElement("div");
+      h.className = "pch";
+      h.textContent = "Other comments";
+      box.appendChild(h);
+      for (const c of left) box.append(...commentBox(c, cs, false));
+      doc.appendChild(box);
+    }
+  });
 }
 
 // ------------------------------------------------------------------ the toolbar and the list's buttons
@@ -6114,7 +6389,7 @@ function hideToast() { $("toast").hidden = true; }
 
 // ------------------------------------------------------------------ Word in; Word, PDF and Markdown out
 let wordio = null;
-async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.27.3")); }
+async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.28.0")); }
 
 $("file-docx").addEventListener("change", async (e) => {
   if (S.newProjectWord && e.target.files[0] && S.store && S.store.isProject) {
@@ -6262,7 +6537,7 @@ async function importNoble(dir = null) {
 }
 
 async function importNobleNow(dir, say) {
-  const NB = await import("./notebooks.js?v=1.9.22-d1.27.3");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.28.0");
   let got;
   try { got = await NB.readNobleFolder(dir, (k) => say(`Reading “${dir.name}”: ${k} notes…`)); } catch (e) {
     dialog("Import a NobleNote Folder", "Couldn't read that folder: " + (e.message || e));
@@ -6334,7 +6609,7 @@ async function importNotebook(file) {
 
 async function importNotebookNow(file, say) {
   await flushSave();
-  const NB = await import("./notebooks.js?v=1.9.22-d1.27.3");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.28.0");
   const W = await wordModule();
   say("Reading " + file.name + "…");
   await breathe();
@@ -6538,7 +6813,7 @@ async function newProject(opts = null) {
 }
 
 async function newScrivener(where, title, start, opts) {
-  const SV = await import("./scriv.js?v=1.9.22-d1.27.3");
+  const SV = await import("./scriv.js?v=1.9.22-d1.28.0");
   let made;
   try { made = await busy(`Making “${title}”…`, () => SV.makeScrivener(where, title), { after: 0 }); } catch (e) {
     dialog("New Scrivener Project", `Couldn't make the project in “${where.name}”.\n\n${(e && e.message) || e}`);
@@ -6575,7 +6850,7 @@ async function newScrivener(where, title, start, opts) {
 
 // RossDraft keeps a zip of a Scrivener project before its first save each visit (the last 10): one saved out
 async function scrivBackups() {
-  const SV = await import("./scriv.js?v=1.9.22-d1.27.3");
+  const SV = await import("./scriv.js?v=1.9.22-d1.28.0");
   const list = await SV.listBackups();
   if (!list.length) { dialog("Scrivener Backups", "None yet. Before RossDraft first saves into a Scrivener project each time you open it, it keeps a zip of the whole project here (the last 10)."); return; }
   const box = document.createElement("div");
@@ -6614,7 +6889,7 @@ async function importProject(dir = null, opts = null) {
   await flushSave();
   dir = dir || await chooseProjectFolder();
   if (!dir) return null;
-  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.27.3"), { after: 0 });
+  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.28.0"), { after: 0 });
   let names;
   try { names = await busy("Looking in “" + dir.name + "”…", () => RW.projectFiles(dir), { after: 0 }); } catch (e) {
     dialog("Import a Ross Writer Project", "Couldn't look in that folder: " + (e.message || e));
@@ -6929,7 +7204,7 @@ async function wordBlob(notes, pages, name, parts = null) {
 // old ones included. An RTF document that's open keeps its own font, size and page.
 async function rtfBlob(notes, pages, name, parts = null) {
   parts = parts || await joinedParts(notes, []);
-  const R = await import("./rtf.js?v=1.9.22-d1.27.3");
+  const R = await import("./rtf.js?v=1.9.22-d1.28.0");
   const { lines, notes: fnotes } = await exportLines(notes, pages, parts);
   const bytes = async (img) => {
     try { return new Uint8Array(await (await S.store.pictureFile(img.target)).arrayBuffer()); } catch (e) {
@@ -7008,7 +7283,7 @@ async function wordFlush() {
 async function exportNotes(kind) {
   if (!S.note) return null;
   await flushSave();
-  const label = { word: "Export as Word", pdf: "Export as PDF", md: "Export as Markdown", rtf: "Save As RTF" }[kind];
+  const label = { word: "Export as Word", pdf: "Export as PDF", md: "Export as Markdown", rtf: "Save As RTF", epub: "Export as E-book (EPUB)" }[kind];
   const got = await chooseNotes(label, kind !== "md", kind === "word" || kind === "pdf");
   if (!got) return null;
   const { notes, pages } = got;
@@ -7018,6 +7293,17 @@ async function exportNotes(kind) {
   if (kind === "md") {
     const blob = new Blob([parts.map(([, t]) => t).join("\n")], { type: "text/markdown" });
     const saved = await saveFile(blob, name + ".md", "Markdown", ".md", "text/markdown");
+    if (saved) toast("Saved " + saved);
+    return saved;
+  }
+  if (kind === "epub") {
+    const { makeEpub } = await import("./epubout.js?v=1.9.22-d1.28.0");
+    const book = S.store && S.store.isProject && !S.store.isDoc ? md.safeName(S.store.label || name) : name;
+    const blob = await busy("Making the e-book…", () => makeEpub({ title: book, author: S.settings.commentAuthor || "",
+      lang: (typeof docLangTag === "function" && docLangTag()) || "en-GB",
+      parts: parts.map(([n, text]) => ({ title: n.title(), lines: md.finalLines(md.parse(text)) })),
+      pictureBytes: (img) => (S.store && S.store.pictureBytes ? S.store.pictureBytes(img) : null) }), { after: 0 });
+    const saved = await saveFile(blob, book + ".epub", "E-book (EPUB)", ".epub", "application/epub+zip");
     if (saved) toast("Saved " + saved);
     return saved;
   }
@@ -7031,7 +7317,7 @@ async function exportNotes(kind) {
     let blob = await busy("Making the Word document…", () => wordBlob(notes, pages, name, parts), { after: 0 });
     if (withComments) {
       // the comments into it, each on its words in its note's part (wordpatch.exportComments)
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.27.3");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.28.0");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         notes.map((x) => ({ title: x.title(), comments: x.comments || [] }))), { after: 0 });
     }
@@ -7595,6 +7881,8 @@ function pageMenu(e, p) {
     sel.addRange(r);
   }
   const items = [];
+  const wcIt = at ? wcIssueAt(p, at.node, at.off) : null;     // (1.28.0) Writing Check's fix, first
+  if (wcIt) items.push(...wcItems(wcIt), "-");
   if (spellMode() === "ross" && spell.ready() && at && at.node.nodeType === 3) {
     const r = misspeltAt(at.node, at.off);
     if (r) {
@@ -7633,6 +7921,7 @@ function pageMenu(e, p) {
   items.push("-");
   const canComment = !!(S.store && S.store.isProject && p.note && p.note.comments);
   items.push({ label: "Comment…", keys: "Ctrl+Alt+M", off: !canComment, fn: addComment });
+  if (ED.project && has && S.store) items.push({ label: "Send to Ideas", fn: sendToIdeas });   // (1.28.0) as Ross Writer
   items.push({ label: "Highlight", keys: "Ctrl+Shift+H", off: (ro && !bookOn()) || !has, fn: COMMANDS.highlight });
   if (bookOn()) {
     // (1.10.0) a book being read: its own highlights, comments and bookmarks
@@ -8575,6 +8864,50 @@ function toggleFocus() {
   markHere();
   toast(S.settings.focus ? "Focus: the paragraph you're in" : "Focus off", 1200);
 }
+// 1.28.0 (as Ross Writer): Typewriter Scrolling, the line you're typing kept at the same height on the screen
+function toggleTypewriter() {
+  S.settings.typewriter = !S.settings.typewriter;
+  saveSettings();
+  document.body.classList.toggle("typewriter", !!S.settings.typewriter);
+  if (S.settings.typewriter) typewriterNow(true);
+  toast(S.settings.typewriter ? "Typewriter scrolling: the line you're typing stays at the same height" : "Typewriter scrolling off", 1800);
+}
+document.body.classList.toggle("typewriter", !!S.settings.typewriter);
+function typewriterNow(force) {
+  if (!S.settings.typewriter || !A || !A.page) return;
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed || !A.page.contains(sel.anchorNode)) return;
+  const sc = A.page.closest(".scroller");
+  if (!sc) return;
+  const r = sel.getRangeAt(0).cloneRange();
+  let box = r.getBoundingClientRect();
+  if (!box.height) { const ln = ed.lineOf(sel.anchorNode, A.page); if (!ln) return; box = ln.getBoundingClientRect(); }
+  const sb = sc.getBoundingClientRect();
+  const want = sb.top + sb.height * 0.42;
+  const by = box.top + box.height / 2 - want;
+  if (force || Math.abs(by) > 4) sc.scrollTop += by;
+}
+for (const p of P) {
+  p.page.addEventListener("input", () => requestAnimationFrame(() => typewriterNow(false)));
+  p.page.addEventListener("keyup", (e) => { if (["ArrowUp", "ArrowDown", "Enter", "PageUp", "PageDown"].includes(e.key)) typewriterNow(false); });
+}
+// 1.28.0 (as Ross Writer): Hide Everything but the Page (F11): no menus, bars, panels or status; F11 or Esc brings
+// them back. On a tablet, the whole screen too.
+function toggleHideAll(on) {
+  const want = on === undefined ? !document.body.classList.contains("hideall") : !!on;
+  document.body.classList.toggle("hideall", want);
+  try {
+    if (want && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    else if (!want && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch (e) { /* the window as it is */ }
+  if (want) toast("Only the page. F11 or Esc brings everything back.", 2500);
+  if (A && A.page) A.page.focus();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && A && A.note) { e.preventDefault(); e.stopImmediatePropagation(); toggleHideAll(); }
+  else if (e.key === "Escape" && document.body.classList.contains("hideall") && $("dialog").hidden && $("menu").hidden) { e.preventDefault(); e.stopImmediatePropagation(); toggleHideAll(false); }
+}, true);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("hideall")) document.body.classList.remove("hideall"); });
 let hereEl = null;
 function markHere() {
   const sel = window.getSelection();
@@ -9699,7 +10032,7 @@ async function saveAsBlob(st, n, name, ext) {
     }
     let blob = await wordBlob([n], false, name, parts);
     if (n.comments && n.comments.length) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.27.3");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.28.0");
       blob = await exportComments(await blob.arrayBuffer(), [{ title: n.title(), comments: n.comments }]);
     }
     return blob;
@@ -10206,8 +10539,8 @@ function listItems() {
     { label: "Bullet List", fn: COMMANDS.ul, keys: "Ctrl+Shift+8", on: k === "ul", off: ro },
     { label: "Numbered List", fn: COMMANDS.ol, keys: "Ctrl+Shift+7", on: k === "ol", off: ro },
     "-",
-    { label: "Indent a Level", fn: () => listLevel(1), keys: "Tab", off: ro || !isL },
-    { label: "Back a Level", fn: () => listLevel(-1), keys: "Shift+Tab", off: ro || !isL || !(d && d.dataset.depth > 1) },
+    { label: "Increase Indent", fn: () => listLevel(1), keys: "Tab or Ctrl+M", off: ro || !isL },
+    { label: "Decrease Indent", fn: () => listLevel(-1), keys: "Shift+Tab or Ctrl+Shift+M", off: ro || !isL || !(d && d.dataset.depth > 1) },
     "-",
     { label: "Restart Numbering at 1", fn: () => restartNumbering(true), off: ro || k !== "ol" || d.dataset.n === "1." || !!d.dataset.restart },
     { label: "Continue Numbering", fn: () => restartNumbering(false), off: ro || k !== "ol" || !d.dataset.restart },
@@ -10265,7 +10598,7 @@ let casingMod = null;
 async function changeCase(mode) {
   const p = A, pg = p.page;
   if (!p.note || pg.contentEditable === "false") return;
-  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.27.3"));
+  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.28.0"));
   const sel = getSelection();
   if (!sel.rangeCount || !pg.contains(sel.anchorNode)) return;
   let r = sel.getRangeAt(0).cloneRange();
@@ -11496,14 +11829,58 @@ function stepChange(d) {
   showChange(ch);
   return ch;
 }
-async function decideIds(n, ids, accept) {
+// 1.28.0: the changes in the selection (null: nothing selected): { ids, parts: { id: [from, to, of] } } where a
+// change is only partly selected (characters of its words as the page shows them)
+function selectedChanges() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !A.page.contains(sel.anchorNode)) return null;
+  const R = sel.getRangeAt(0);
+  if (R.collapsed || !R.toString().trim() && !R.cloneContents().querySelector("ins,del")) return null;
+  const ids = [], parts = {};
+  const byId = new Map();
+  for (const e of A.page.querySelectorAll("ins.tc[data-tc], del.tc[data-tc]")) {
+    if (!byId.has(e.dataset.tc)) byId.set(e.dataset.tc, []);
+    byId.get(e.dataset.tc).push(e);
+  }
+  const lenTo = (el, node, off) => { const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); return r.toString().length; };
+  for (const [id, els] of byId) {
+    let pos = 0, from = null, to = null;
+    for (const e of els) {
+      const len = e.textContent.length;
+      if (R.intersectsNode(e)) {
+        const a = e.contains(R.startContainer) ? lenTo(e, R.startContainer, R.startOffset) : 0;
+        const b = e.contains(R.endContainer) ? lenTo(e, R.endContainer, R.endOffset) : len;
+        if (b > a) {
+          if (from == null) from = pos + a;
+          to = pos + b;
+        }
+      }
+      pos += len;
+    }
+    if (from == null) continue;
+    ids.push(id);
+    if (from > 0 || to < pos) parts[id] = [from, to, pos];
+  }
+  // formatting changes and paragraph ends: whole
+  for (const e of A.page.querySelectorAll("span.tcf[data-tf]")) if (R.intersectsNode(e) && R.toString() && !ids.includes(e.dataset.tf)) ids.push(e.dataset.tf);
+  for (const ln of A.page.querySelectorAll(".ln[data-tcp]")) {
+    const end = document.createRange();
+    end.selectNodeContents(ln);
+    end.collapse(false);
+    const inside = R.compareBoundaryPoints(Range.START_TO_START, end) <= 0 && R.compareBoundaryPoints(Range.END_TO_END, end) >= 0 &&
+      ln.nextElementSibling && R.intersectsNode(ln.nextElementSibling);
+    if (inside) for (const x of ln.dataset.tcp.split(" ")) { const tid = x.slice(1); if (!ids.includes(tid)) ids.push(tid); }
+  }
+  return { ids, parts };
+}
+async function decideIds(n, ids, accept, parts = null) {
   const st = S.store;
   if (!st || typeof st.changeOp !== "function") return 0;
   const p = P.find((q) => q.note === n && !q.joined) || A;
   const c = p.page === A.page ? ed.caret(A.page) : null;
   await flushSave();
   let k = 0;
-  try { k = await queue(() => st.changeOp(n, { ids, accept })); }
+  try { k = await queue(() => st.changeOp(n, parts ? { ids, accept, parts } : { ids, accept })); }
   catch (e) { dialog("Review", (e && e.message) || String(e)); return 0; }
   for (const q of P) if (q.note === n && !q.joined && q.page.dataset.loaded) { showText(n.text, q); }
   if (c && p === A) {
@@ -11517,6 +11894,15 @@ async function decideIds(n, ids, accept) {
 async function decideHere(accept, id) {
   const n = tcNote();
   if (!n) { toast(A.joined ? "Open the scene on its own to accept or reject its changes." : "Open a scene first."); return; }
+  // 1.28.0: with words selected, exactly what's selected (a letter, a word, a phrase, a paragraph, the lot), as in
+  // Ross Writer: parts of changes are split off and only they are decided, so the page matches No Markup
+  const sel = id == null ? selectedChanges() : null;
+  if (sel && sel.ids.length) {
+    const k = await decideIds(n, sel.ids, accept, sel.parts);
+    if (k) toast(`${accept ? "Accepted" : "Rejected"}: what's selected (Ctrl+Z takes it back)`, 1500);
+    return;
+  }
+  if (sel && !sel.ids.length) { toast("No tracked changes in what's selected."); return; }
   const ch = id != null ? { id } : changeAtCaret();
   if (!ch) { toast("Put the caret in a change first (or use Next Change, Alt+Page Down)."); return; }
   const k = await decideIds(n, [ch.id], accept);
@@ -11675,6 +12061,9 @@ function reviewItems() {
     { label: "Preview Final…", fn: previewFinal, off: !A.note },
     "-",
     { label: "Comment…", fn: addComment, keys: "Ctrl+Alt+M", off: !(A.note && A.note.comments) },
+    ...(rwOn() ? ["-",
+      { label: "Comments, Full Panel", on: S.settings.pfull === "comments" && !!S.settings.showComments, fn: () => fullPane("comments"), keys: "Ctrl+Alt+1" },
+      { label: "Review Panes, Full Panel", on: S.settings.pfull === "review" && !!S.settings.showComments, fn: () => fullPane("review"), keys: "Ctrl+Alt+2" }] : []),
   ];
 }
 // Ctrl+Z straight after an accept or reject: taken back (in the Word file)
@@ -12222,7 +12611,9 @@ function rwMenu(name) {
     const nt = takeOut(base("notes"), RW_TOOLS.notes).got, e = takeOut(base("edit"), RW_TOOLS.edit).got;
     const spelling = (v.find((it) => it.label === "Spelling") || { sub: [] }).sub;
     const thes = r.filter((it) => it.label === "Thesaurus…");
-    return tidySeps([...spelling, "-", ...thes, "-", ...nt, "-", ...e, "-", ...v.filter((it) => it.label === "Pop-up Draft" || it.label === "Typing Aids"), "-",
+    const checks = [{ label: "Close Reading…", keys: "Ctrl+Alt+3", on: !!S.settings.crShow && S.settings.ptab === "reading" && !!S.settings.showComments, off: !S.store, fn: toggleCloseReading },
+      { label: "Writing Check…", keys: "Ctrl+Alt+4", on: !!S.settings.wcShow, off: !S.store, fn: toggleWritingCheck }];
+    return tidySeps([...spelling, "-", ...checks, ...thes, "-", ...nt, "-", ...e, "-", ...v.filter((it) => it.label === "Pop-up Draft" || it.label === "Typing Aids"), "-",
       { label: "Find or Do Anything…", fn: commandPalette, keys: "Ctrl+F1" }]);
   }
   return RW_TOOLS[name] ? takeOut(base(name), RW_TOOLS[name]).left : base(name);
@@ -12241,6 +12632,7 @@ const RWB = {
   panel: () => toggleComments(),
   changes: () => openChangesPanel(),
   draft: () => togglePop(),
+  ideas: () => toggleIdeas(),
   dark: () => COMMANDS.dark(),
 };
 for (const b of document.querySelectorAll("#rwbar [data-rw]")) {
@@ -12422,6 +12814,217 @@ function rwPanelHead(p, tabs) {
   w.append(t, tabs);
   return w;
 }
+// ---- 1.28.0 (as Ross Writer): Ideas, cards for ideas and brainstorming, in the panel beside the page. Two notebooks:
+// This project / This document (kept with the work, where Ross Writer keeps them: a project's Ideas.json, inside
+// a Word file itself; other kinds of file in this browser) and Everywhere (in this browser). A card: a title, its
+// words, a colour and a pin; searched, put into the page at the caret, made from words chosen in the page.
+const IDEA_COLOURS = [["", "No colour"], ["red", "Red"], ["orange", "Orange"], ["yellow", "Yellow"], ["green", "Green"], ["blue", "Blue"], ["purple", "Purple"]];
+const IDEA_HEX = { red: "#d64541", orange: "#ec8a2f", yellow: "#e6c229", green: "#43a047", blue: "#3d7fd6", purple: "#8e5bc2" };
+const IDEAS = { which: "here", find: "", here: null, hereKey: null, every: null };
+const ideaNow = () => new Date().toISOString().slice(0, 19);
+function newIdea(title = "", text = "") { const t = ideaNow(); return { id: Math.random().toString(16).slice(2, 14).padEnd(12, "0"), title, text, html: "", colour: "", pinned: false, created: t, modified: t }; }
+function ideaTitleFrom(text) { const w = (text || "").replace(/\s+/g, " ").trim().split(" "); return w.slice(0, 7).join(" ") + (w.length > 7 ? "…" : ""); }
+function ideasHereLabel() { return S.store && S.store.isProject && !S.store.isDoc ? "This project" : "This document"; }
+// where This project / This document keeps its cards: { kind: "file" | "word" | "kv", key }
+function ideasPlace() {
+  const st = S.store;
+  if (!st) return null;
+  if (st.isProject && !st.isDoc && st.handle && !st.isScriv) return { kind: "file", key: "file:" + placeId(st) };
+  if (st.isDoc && !st.isMd && !st.isEpub && st.fileHandle && /\.docx$/i.test(st.fileHandle.name) && typeof st.ideasIn === "function") return { kind: "word", key: "word:" + placeId(st) };
+  return { kind: "kv", key: "ideas:" + placeId(st) };
+}
+async function ideasLoad(which) {
+  if (which === "every") {
+    if (!IDEAS.every) { try { IDEAS.every = (await kvGet("ideasEverywhere")) || []; } catch (e) { IDEAS.every = []; } }
+    return IDEAS.every;
+  }
+  const pl = ideasPlace();
+  if (!pl) return [];
+  if (IDEAS.here && IDEAS.hereKey === pl.key) return IDEAS.here;
+  let items = [];
+  try {
+    if (pl.kind === "file") {
+      const fh = await S.store.handle.getFileHandle("Ideas.json");
+      const data = JSON.parse(await (await fh.getFile()).text());
+      items = Array.isArray(data) ? data : (data && data.ideas) || [];
+    } else if (pl.kind === "word") {
+      const n = S.store.all ? S.store.all()[0] : null;
+      items = n ? await S.store.ideasIn(n) : [];
+    } else items = (await kvGet(pl.key)) || [];
+  } catch (e) { items = []; }
+  IDEAS.here = items.filter((x) => x && typeof x === "object").map((x) => ({ ...newIdea(), ...x, pinned: !!x.pinned, colour: IDEA_HEX[x.colour] ? x.colour : "" }));
+  IDEAS.hereKey = pl.key;
+  return IDEAS.here;
+}
+async function ideasSave(which) {
+  try {
+    if (which === "every") { await kvSet("ideasEverywhere", IDEAS.every || []); return true; }
+    const pl = ideasPlace();
+    if (!pl || IDEAS.hereKey !== pl.key) return false;
+    const items = IDEAS.here || [];
+    if (pl.kind === "file") {
+      const fh = await S.store.handle.getFileHandle("Ideas.json", { create: true });
+      const w = await fh.createWritable();
+      await w.write(JSON.stringify({ format: "ross-writer-ideas", version: 1, ideas: items }, null, 1));
+      await w.close();
+    } else if (pl.kind === "word") {
+      await flushSave();
+      const n = S.store.all()[0];
+      await queue(() => S.store.setIdeasIn(n, items));
+    } else await kvSet(pl.key, items);
+    return true;
+  } catch (e) { dialog("Ideas", "Couldn't keep the ideas: " + ((e && e.message) || e)); return false; }
+}
+function ideasOrdered(items) { return [...items.filter((x) => x.pinned), ...items.filter((x) => !x.pinned)]; }
+function toggleIdeas() {
+  if (!ED.project) return;
+  if (!rwOn()) { toast("Ideas are part of the Ross Writer look (View ▸ Look)."); return; }
+  if (S.settings.showComments && S.settings.ptab === "ideas") { S.settings.showComments = false; delete S.settings.pfull; }
+  else { S.settings.showComments = true; S.settings.ptab = "ideas"; delete S.settings.pfull; }
+  saveSettings();
+  for (const q of P) shownComments.delete(q.cpanel);
+  shownPanels();
+  renderComments();
+}
+function ideasRefresh() { if (S.settings.ptab === "ideas") { for (const q of P) shownComments.delete(q.cpanel); renderComments(); } }
+async function ideaDialog(idea, title) {
+  const box = document.createElement("div");
+  box.className = "cform ideaform";
+  box.innerHTML = '<label>Title<input type="text" class="ititle" placeholder="(made from its first words if left empty)"></label>' +
+    '<label>The idea<textarea class="itext" rows="8" spellcheck="true"></textarea></label><div class="icols"></div>' +
+    '<label class="ipin"><input type="checkbox" class="ipinned"> Pinned (kept at the top)</label>';
+  box.querySelector(".ititle").value = idea.title || "";
+  box.querySelector(".itext").value = idea.text || "";
+  box.querySelector(".ipinned").checked = !!idea.pinned;
+  let colour = idea.colour || "";
+  const cols = box.querySelector(".icols");
+  for (const [v, l] of IDEA_COLOURS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "icol" + (v === colour ? " on" : "");
+    b.title = l;
+    b.style.background = IDEA_HEX[v] || "transparent";
+    if (!v) b.textContent = "∅";
+    b.onclick = () => { colour = v; for (const x of cols.children) x.classList.toggle("on", x === b); };
+    cols.appendChild(b);
+  }
+  setTimeout(() => box.querySelector(idea.text ? ".itext" : ".ititle").focus(), 50);
+  const v = await ask(title, box, [["Save", "save", true]]);
+  if (v !== "save") return null;
+  const text = box.querySelector(".itext").value;
+  const changedText = text !== idea.text;
+  return { ...idea, title: box.querySelector(".ititle").value.trim() || ideaTitleFrom(text), text, html: changedText ? "" : idea.html || "",
+    colour, pinned: box.querySelector(".ipinned").checked, modified: ideaNow() };
+}
+async function addIdea(text = "", which = null) {
+  if (!ED.project || !S.store) return;
+  which = which || IDEAS.which;
+  const got = await ideaDialog(newIdea(text ? ideaTitleFrom(text) : "", text), "New Idea");
+  if (!got) return;
+  const items = await ideasLoad(which);
+  items.unshift(got);
+  await ideasSave(which);
+  if (!S.settings.showComments || S.settings.ptab !== "ideas") { IDEAS.which = which; toggleIdeas(); } else ideasRefresh();
+  toast(`Idea kept in ${which === "every" ? "Everywhere" : ideasHereLabel()}.`, 1800);
+}
+// right-click ▸ Send to Ideas: a card made from the chosen words
+function sendToIdeas() {
+  const sel = window.getSelection();
+  const t = sel.rangeCount && !sel.isCollapsed && A.page.contains(sel.anchorNode) ? sel.toString().split(md.OBJ).join("").trim() : "";
+  if (!t) { toast("Choose some words first."); return; }
+  addIdea(t, IDEAS.which);
+}
+async function renderIdeas(p, head) {
+  p.cpanel.textContent = "";
+  p.cpanel.appendChild(head);
+  const box = document.createElement("div");
+  box.className = "ideas";
+  p.cpanel.appendChild(box);
+  const bar = document.createElement("div");
+  bar.className = "ibar";
+  for (const [v, l] of [["here", ideasHereLabel()], ["every", "Everywhere"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "iseg" + (IDEAS.which === v ? " on" : "");
+    b.textContent = l;
+    b.onclick = () => { IDEAS.which = v; ideasRefresh(); };
+    bar.appendChild(b);
+  }
+  const nb = document.createElement("button");
+  nb.type = "button";
+  nb.className = "inew";
+  nb.textContent = "+ New Idea";
+  nb.title = "A new idea card (Ctrl+Alt+Shift+I)";
+  nb.onclick = () => addIdea("", IDEAS.which);
+  bar.appendChild(nb);
+  for (const [l, st] of [["A−", -1], ["A+", 1]]) { const z = document.createElement("button"); z.type = "button"; z.className = "isz"; z.textContent = l; z.onclick = () => commentSize(st); bar.appendChild(z); }
+  box.appendChild(bar);
+  const find = document.createElement("input");
+  find.type = "search";
+  find.className = "ifind";
+  find.placeholder = "Search the ideas…";
+  find.value = IDEAS.find;
+  box.appendChild(find);
+  const list = document.createElement("div");
+  list.className = "ilist";
+  box.appendChild(list);
+  const which = IDEAS.which;
+  const items = await ideasLoad(which);
+  const fill = () => {
+    list.textContent = "";
+    const q = IDEAS.find.trim().toLowerCase();
+    const shown = ideasOrdered(items).filter((x) => !q || (x.title + " " + x.text).toLowerCase().includes(q));
+    if (!shown.length) {
+      const e = document.createElement("div");
+      e.className = "rwempty";
+      e.textContent = items.length ? "No ideas with those words." : `No ideas yet in ${which === "every" ? "Everywhere" : ideasHereLabel()}. + New Idea makes one; or choose words in the page and right-click ▸ Send to Ideas.`;
+      list.appendChild(e);
+      return;
+    }
+    for (const it of shown) {
+      const c = document.createElement("div");
+      c.className = "icard";
+      if (it.colour) c.style.setProperty("--ic", IDEA_HEX[it.colour]);
+      c.innerHTML = '<div class="ihd"><b></b><span class="ipinmark"></span></div><div class="itx"></div><div class="ibtns"></div>';
+      c.querySelector("b").textContent = it.title || ideaTitleFrom(it.text) || "(no title)";
+      c.querySelector(".ipinmark").textContent = it.pinned ? "📌" : "";
+      c.querySelector(".itx").textContent = it.text;
+      const bt = c.querySelector(".ibtns");
+      const mk = (l, fn, tip) => { const b = document.createElement("button"); b.type = "button"; b.textContent = l; if (tip) b.title = tip; b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = fn; bt.appendChild(b); return b; };
+      mk("Edit", async () => { const got = await ideaDialog(it, "Edit Idea"); if (!got) return; Object.assign(it, got); await ideasSave(which); fill(); });
+      mk("Put in the Page", () => {
+        if (!A.note || A.page.contentEditable === "false") { toast("Open a page you can write in first."); return; }
+        A.page.focus();
+        pasteLines(md.parse(it.text), !/\n/.test(it.text.trim()));
+        afterEdit();
+      }, "The idea's words go in at the caret");
+      mk(it.pinned ? "Unpin" : "Pin", async () => { it.pinned = !it.pinned; it.modified = ideaNow(); await ideasSave(which); fill(); });
+      const more = mk("⋯", () => showMenu(more, [
+        { label: "Colour", sub: IDEA_COLOURS.map(([v, l]) => ({ label: l, on: (it.colour || "") === v, fn: async () => { it.colour = v; it.modified = ideaNow(); await ideasSave(which); fill(); } })) },
+        { label: which === "every" ? `Move to ${ideasHereLabel()}` : "Move to Everywhere", fn: async () => {
+          const other = which === "every" ? "here" : "every";
+          const dest = await ideasLoad(other);
+          items.splice(items.indexOf(it), 1);
+          dest.unshift(it);
+          await ideasSave(which); await ideasSave(other); fill();
+        } },
+        { label: "Copy the Words", fn: async () => { try { await navigator.clipboard.writeText(it.text); toast("Copied."); } catch (e) { toast("Couldn't copy."); } } },
+        "-",
+        { label: "Delete…", fn: async () => {
+          const v = await ask("Delete Idea", askText(`Delete “${it.title || ideaTitleFrom(it.text)}”?`), [["Delete", "del", true]]);
+          if (v !== "del") return;
+          items.splice(items.indexOf(it), 1);
+          await ideasSave(which); fill();
+        } },
+      ]), "More: colour, move, copy, delete");
+      list.appendChild(c);
+    }
+  };
+  fill();
+  find.oninput = () => { IDEAS.find = find.value; fill(); };
+}
+// a different project or document: its own ideas
+function ideasForget() { IDEAS.here = null; IDEAS.hereKey = null; }
 function rwChangesTab(p, cs, tab) {
   if (!rwOn() || p.joined) return;
   const n = p.note;
@@ -12450,6 +13053,13 @@ function renderChanges(p, head) {
   pob.classList.toggle("on", po);
   pob.title = "Just the paragraph without markup, filling the panel (Alt+Shift+P); again for the buttons and the list";
   pob.addEventListener("mousedown", (e) => e.preventDefault());
+  // (1.28.0) the panel's text size here too
+  for (const [l, st, tip] of [["A−", -1, "Smaller text in the panel (Ctrl+Alt+−, or Ctrl+wheel)"], ["A+", 1, "Larger text in the panel (Ctrl+Alt+=, or Ctrl+wheel)"]]) {
+    const z = mk(pobar, l, () => { commentSize(st); });
+    z.title = tip;
+    z.classList.add("rwsz");
+    z.addEventListener("mousedown", (e) => e.preventDefault());
+  }
   box.appendChild(pobar);
   const cbox = document.createElement("div");
   cbox.className = "rwcleanbox";
@@ -12743,124 +13353,197 @@ async function newBlankDoc() {
   return openWordDoc(h);
 }
 
-// the start page (and File bar ▸ Open, Ctrl+Shift+O): the ways in on the left, Recent on the right
+// the start page (and File bar ▸ Open, Ctrl+Shift+O). 1.28.0: deep blue, as Ross Writer's: Carry on where you were
+// (the last line you wrote), then Recent across the page; Open Other… and Blank Page at the foot
 var rwFilter = "all";
+// what's remembered for "Carry on where you were": the place, the scene or chapter, the last line you wrote, the words
+function placeKey(st) {
+  if (!st) return null;
+  if (st.isDoc || st.isEpub) return st.fileHandle ? { kind: "doc", name: st.fileHandle.name, file: "" } : null;
+  if (st.isProject && st.handle) return { kind: "project", name: st.label || st.fileName, file: st.fileName || "" };
+  if (st.handle) return { kind: "notes", name: st.handle.name, file: "" };
+  return null;
+}
+var carryT = 0;
+function noteCarry() {
+  clearTimeout(carryT);
+  carryT = setTimeout(() => {
+    const k = placeKey(S.store);
+    if (!k || !A.note || !ED.project) return;
+    const line = caretLine();
+    const t = line && A.page.contains(line) ? ed.lineText(line).replace(/\s+/g, " ").trim() : "";
+    const f = cornerFigures() || {};
+    const scene = f.chapter && f.chapter !== A.note ? `${f.chapter.title()} · ${A.note.title()}` : (S.store.isDoc ? "" : A.note.title());
+    const was = S.settings.carry || {};
+    S.settings.carry = { ...k, scene, line: t ? t.slice(0, 220) : (was.kind === k.kind && was.name === k.name ? was.line : ""),
+      words: f.project != null ? f.project : f.words, at: Date.now() };
+    saveSettings();
+  }, 1200);
+}
+for (const p of P) p.page.addEventListener("input", noteCarry);
+const START_IC = {
+  doc: "DOC", project: "PRJ", notes: "NB", epub: "EPUB", rtf: "RTF", md: "MD", txt: "TXT",
+};
 async function rwStart(kind, handle, was) {
   const st = $("start");
   st.hidden = false;
-  st.classList.add("rwstart");
+  st.classList.add("rwstart", "bluestart");
   st.classList.remove("raised");
+  st.classList.toggle("darker", !!S.settings.startDark);
   const back = !!S.store;
   st.classList.toggle("over", back);
-  st.innerHTML = `<div class="rwsbars"></div><div class="rwswrap"><div class="rwsacts">
-      <div class="rwsbrand"><img src="icons/icon-192.png" alt="" width="46" height="46"><div><b>${ED.name}</b><small>Version ${ED.version || SHOWN}</small></div></div>
-      <div class="rwsbtns"></div>
-      <div class="rwsfoot"></div></div>
-    <div class="rwsrecent"><h2>Recent <span>Click to reopen. Android may ask once to let ${ED.name} into it again.</span></h2>
-      <div class="rwsfilter"></div><div class="rwslist"></div>
-      <div class="rwsbottom"><button type="button" class="rwsclear">Clear All</button><button type="button" class="rwsless" title="Smaller (Ctrl+−)">A−</button><button type="button" class="rwsmore" title="Larger (Ctrl+=)">A+</button>
-        <span class="rwsnote">${back ? "Esc: back to your work" : ""}</span></div></div></div>`;
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ");
+  st.innerHTML = `<div class="bsw">
+    <div class="bshead"><div class="bsbrand"><div class="bsmark">RW</div><div><h1>${ED.name}</h1><div class="bsver">VERSION ${ED.version || SHOWN}</div></div></div>
+      <div class="bsdate">${today}</div></div>
+    <div class="bscarry" hidden></div>
+    <div class="bsrhead"><h2>Recent</h2><div class="bsfilter"></div><input class="bsfind" type="search" placeholder="Type to find a recent file…" aria-label="Find a recent file"></div>
+    <div class="bslist" role="listbox" tabindex="0"></div>
+  </div>
+  <div class="bsfoot"><button type="button" class="bsclear">Clear All</button><span class="sep"></span>
+    <button type="button" class="bsless" title="Smaller">A−</button><button type="button" class="bsmore" title="Larger">A+</button><span class="sep"></span>
+    <label class="bstoggle"><input type="checkbox" class="bsdark"><span class="sw"></span>Darker blue</label>
+    <span class="bskeys">↑ ↓ choose · Enter open · Del remove${back ? " · Esc back to your work" : ""}</span>
+    <span class="bsright"><button type="button" class="bsother">Open Other…</button><button type="button" class="bsblank primary">Blank Page</button></span></div>`;
   rwPlaceStart();
-  const ic = {
-    doc: '<svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 15h6M9 18h4"/></svg>',
-    project: '<svg viewBox="0 0 24 24"><path d="M8 3h10v14H8z"/><path d="M5 6v15h11"/><path d="M11 7h4M11 10h4M11 13h3"/></svg>',
-    notes: '<svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>',
-    blank: '<svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg>',
-    back: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
-  };
-  const btns = st.querySelector(".rwsbtns");
-  const act = (icon, label, sub, fn, main) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "rwsact" + (main ? " primary" : "");
-    b.innerHTML = `${ic[icon]}<span><span class="l"></span><small></small></span>`;
-    b.querySelector(".l").textContent = label;
-    b.querySelector("small").textContent = sub;
-    b.onclick = fn;
-    btns.appendChild(b);
-  };
   if (kind === "unsupported") {
-    btns.textContent = `This browser can't open a folder on this device. ${ED.name} needs Chrome or Edge (on Android, version 132 or later).`;
-  } else {
-    if (back) act("back", "Back to Your Work", A.note ? A.note.title() : "", () => { st.hidden = true; A.page.focus(); });
-    if (window.showOpenFilePicker || window.showDirectoryPicker) act("doc", "Open a Document…", "Word, Markdown, text, RTF, EPUB", () => { st.hidden = true; chooseWordDoc(); }, !back);
-    act("project", "Open a Ross Writer Project…", "Edited in place, as Ross Writer sees it", () => { st.hidden = true; chooseProject(); });
-    act("notes", "Choose the RossNotes Folder…", "Your notes, as a tree", () => { st.hidden = true; chooseFolder(); });
-    act("blank", "Blank Page", "A new Word document", () => newBlankDoc());
+    st.querySelector(".bslist").textContent = `This browser can't open a folder on this device. ${ED.name} needs Chrome or Edge (on Android, version 132 or later).`;
+    return;
   }
-  const foot = st.querySelector(".rwsfoot");
-  const dc = document.createElement("button");
-  dc.type = "button";
-  dc.className = "devlink";
-  dc.textContent = "Trouble opening? Device Check";
-  dc.onclick = () => deviceCheck();
-  const look = document.createElement("button");
-  look.type = "button";
-  look.className = "devlink";
-  look.textContent = "RossDraft's own look";
-  look.title = "View ▸ Look ▸ Ross Writer Look (Ctrl+Alt+W)";
-  look.onclick = () => { toggleRwLook(); st.classList.remove("rwstart", "over"); st.innerHTML = START_HTML; if (back) st.hidden = true; else showStart(kind, handle, was); };
-  foot.append(dc, document.createElement("br"), look);
-  // Recent
   const all = await recentList();
-  // (something kept from before 1.16.0's list: the last project and document)
   if (!all.length && was && was.h) all.push({ kind: was.where === "doc" ? "doc" : was.where === "project" ? "project" : "notes", h: was.h, file: was.f,
     name: was.where === "doc" ? (S.settings.lastDoc || {}).name || was.h.name : was.where === "project" ? (S.settings.lastProject || {}).name || was.h.name : was.h.name,
     type: was.where === "doc" ? "Document" : was.where === "project" ? "Ross Writer project" : "Notes folder", when: 0 });
-  const filt = st.querySelector(".rwsfilter"), list = st.querySelector(".rwslist");
+  const ext = (r) => ((r.name || "").match(/\.(\w+)$/) || ["", ""])[1].toLowerCase();
+  const reading = (r) => r.kind === "doc" && ["epub", "pdf"].includes(ext(r));
+  const icon = (r) => r.kind === "doc" ? (START_IC[ext(r)] || "DOC").slice(0, 4) : START_IC[r.kind] || "DOC";
+  // Carry on where you were
+  const carry = st.querySelector(".bscarry");
+  const c = S.settings.carry;
+  const cr = back ? null : all.find((r) => c && r.kind === c.kind && r.name === c.name && (r.file || "") === (c.file || "")) || all[0];
+  if (back || cr) {
+    carry.hidden = false;
+    const info = back ? placeKey(S.store) : cr;
+    const cc = c && info && c.kind === info.kind && c.name === info.name ? c : null;
+    const title = back ? (S.store.label || (S.store.fileHandle && S.store.fileHandle.name) || (S.store.handle && S.store.handle.name) || "") : cr.name;
+    const scene = back ? (A.note && !S.store.isDoc ? A.note.title() : "") : cc && cc.scene;
+    carry.innerHTML = `<div class="bsctx"><div class="bslabel">${back ? "Your work" : "Carry on where you were"}</div><h3><span class="t"></span><em></em></h3>
+      <div class="bswhere"></div><blockquote hidden></blockquote></div>
+      <div class="bsgo"><button type="button" class="bscont primary big"></button><small></small></div>`;
+    carry.querySelector(".t").textContent = title.replace(/\.docx$/i, "");
+    carry.querySelector("em").textContent = scene ? " · " + scene : "";
+    const where = [];
+    const r0 = back ? null : cr;
+    if (r0) where.push(r0.type || "", r0.info || "");
+    if (cc && cc.at) where.push(whenAgo(cc.at)); else if (r0 && r0.when) where.push(whenText(r0.when));
+    if (cc && cc.words) where.push(cc.words.toLocaleString("en") + " words");
+    carry.querySelector(".bswhere").textContent = where.filter(Boolean).join(" · ");
+    if (cc && cc.line) { const q = carry.querySelector("blockquote"); q.hidden = false; q.textContent = cc.line.length > 200 ? cc.line.slice(0, 199) + "…" : cc.line; }
+    const go = carry.querySelector(".bscont");
+    go.innerHTML = back ? "Back to Your Work&nbsp;&nbsp;⎋" : "Continue&nbsp;&nbsp;↵";
+    carry.querySelector("small").textContent = back ? "or press Esc" : cc && cc.line ? "at the last line you wrote" : "where you left off";
+    go.onclick = back ? () => { st.hidden = true; A.page.focus(); } : () => openRecent(cr);
+  }
+  const filt = st.querySelector(".bsfilter"), list = st.querySelector(".bslist"), find = st.querySelector(".bsfind");
+  let sel = 0;
+  const shownNow = () => all.filter((r) => (rwFilter === "all" || (rwFilter === "reading" ? reading(r) : r.kind === rwFilter && !(rwFilter === "doc" && reading(r)))) &&
+    (!find.value.trim() || r.name.toLowerCase().includes(find.value.trim().toLowerCase())));
+  const remove = async (r) => {
+    const k = all.indexOf(r);
+    if (k >= 0) all.splice(k, 1);
+    try { await kvSet("recentList", all); } catch (e) { /* this visit */ }
+    fill();
+  };
   const fill = () => {
     filt.textContent = "";
-    for (const [v, l] of [["all", "All"], ["project", "Projects"], ["doc", "Documents"], ["notes", "Notes"]]) {
+    for (const [v, l] of [["all", "All"], ["project", "Projects"], ["doc", "Documents"], ["notes", "Notes"], ["reading", "Reading"]]) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = rwFilter === v ? "on" : "";
+      b.className = "chip" + (rwFilter === v ? " on" : "");
       b.textContent = l;
-      b.onclick = () => { rwFilter = v; fill(); };
+      b.onclick = () => { rwFilter = v; sel = 0; fill(); };
       filt.appendChild(b);
     }
     list.textContent = "";
-    const shown = all.filter((r) => rwFilter === "all" || r.kind === rwFilter);
+    const shown = shownNow();
+    sel = Math.max(0, Math.min(sel, shown.length - 1));
     if (!shown.length) {
       const e = document.createElement("div");
-      e.className = "rwsempty";
-      e.textContent = all.length ? "None of these yet." : "Nothing yet: what you open is listed here, to reopen with one tap.";
+      e.className = "bsempty";
+      e.textContent = all.length ? "None of these." : "Nothing yet: what you open is listed here, to reopen with one tap.";
       list.appendChild(e);
+      return;
     }
-    const cur = S.store && placeId(S.store);
     shown.forEach((r, k) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "rwsitem" + (k === 0 && !back ? " cur" : "");
-      b.innerHTML = `<span class="ic">${ic[r.kind] || ic.doc}</span><span class="tx"><span class="t"><span class="nm"></span><span class="tag"></span></span><span class="p"></span></span><span class="when"></span>`;
-      b.querySelector(".nm").textContent = r.name;
-      b.querySelector(".tag").textContent = r.type || "";
-      b.querySelector(".tag").classList.add(r.kind);
-      b.querySelector(".p").textContent = r.info || (r.kind === "doc" ? "A document" : "");
-      b.querySelector(".when").textContent = r.when ? whenText(r.when) : "";
-      b.onclick = () => openRecent(r);
-      list.appendChild(b);
+      const row = document.createElement("div");
+      row.className = "bsrow" + (k === sel ? " sel" : "");
+      row.setAttribute("role", "option");
+      row.innerHTML = `<div class="ic ${r.kind}"></div><div class="bstx"><div class="nm"></div><div class="pt"></div></div>
+        <div class="bsmeta"><span class="ty"></span><span class="wh"></span></div><button type="button" class="bsx" title="Take it off the list (Del)">✕</button>`;
+      row.querySelector(".ic").textContent = icon(r);
+      row.querySelector(".nm").textContent = r.name;
+      row.querySelector(".pt").textContent = r.info || (r.h && r.h.name && r.h.name !== r.name ? "In “" + r.h.name + "”" : "");
+      row.querySelector(".ty").textContent = reading(r) ? (ext(r) === "epub" ? "E-book" : "PDF") : r.type || "";
+      row.querySelector(".wh").textContent = r.when ? whenText(r.when) : "";
+      row.onclick = (e) => { if (e.target.closest(".bsx")) return; openRecent(r); };
+      row.onmouseenter = () => { sel = k; for (const x of list.children) x.classList.toggle("sel", x === row); };
+      row.querySelector(".bsx").onclick = (e) => { e.stopPropagation(); remove(r); };
+      list.appendChild(row);
     });
-    void cur;
   };
   fill();
-  st.querySelector(".rwsclear").onclick = async () => { all.length = 0; try { await kvSet("recentList", []); } catch (e) { /* */ } fill(); };
+  find.oninput = () => { sel = 0; fill(); };
+  st.onkeydown = (e) => {
+    if (e.target === find && !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+    const shown = shownNow();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(0, Math.min(shown.length - 1, sel + (e.key === "ArrowDown" ? 1 : -1))); fill(); const x = list.querySelector(".sel"); if (x) x.scrollIntoView({ block: "nearest" }); }
+    else if (e.key === "Enter" && shown[sel] && !(e.target && e.target.closest && e.target.closest("button"))) { e.preventDefault(); openRecent(shown[sel]); }
+    else if ((e.key === "Delete" || e.key === "Backspace") && e.target !== find && shown[sel]) { e.preventDefault(); remove(shown[sel]); }
+  };
+  st.querySelector(".bsclear").onclick = async () => { all.length = 0; try { await kvSet("recentList", []); } catch (e) { /* */ } fill(); };
   const sz = (d) => { S.settings.startSize = Math.max(85, Math.min(150, (S.settings.startSize || 100) + d)); saveSettings(); st.style.setProperty("--rwsz", S.settings.startSize / 100); };
-  st.querySelector(".rwsless").onclick = () => sz(-10);
-  st.querySelector(".rwsmore").onclick = () => sz(10);
+  st.querySelector(".bsless").onclick = () => sz(-10);
+  st.querySelector(".bsmore").onclick = () => sz(10);
   st.style.setProperty("--rwsz", (S.settings.startSize || 100) / 100);
-  const first = st.querySelector(".rwsitem") || st.querySelector(".rwsact.primary");
-  if (first && back) first.focus();
+  const dk = st.querySelector(".bsdark");
+  dk.checked = !!S.settings.startDark;
+  dk.onchange = () => { S.settings.startDark = dk.checked; saveSettings(); st.classList.toggle("darker", dk.checked); };
+  const other = st.querySelector(".bsother");
+  other.onclick = () => showMenu(other, [
+    ...(window.showOpenFilePicker || window.showDirectoryPicker ? [{ label: "Open a Document…", fn: () => { st.hidden = true; chooseWordDoc(); }, keys: "Ctrl+O" }] : []),
+    { label: "Open a Ross Writer Project…", fn: () => { st.hidden = true; chooseProject(); } },
+    { label: "Choose the RossNotes Folder…", fn: () => { st.hidden = true; chooseFolder(); } },
+    "-",
+    { label: "Trouble opening? Device Check…", fn: () => deviceCheck() },
+    { label: "RossDraft's Own Look", fn: () => { toggleRwLook(); st.classList.remove("rwstart", "bluestart", "over", "darker"); st.innerHTML = START_HTML; if (back) st.hidden = true; else showStart(kind, handle, was); } },
+  ]);
+  st.querySelector(".bsblank").onclick = () => newBlankDoc();
+  if (back) carry.querySelector(".bscont").focus(); else list.focus();
+}
+function whenAgo(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + (m === 1 ? " minute ago" : " minutes ago");
+  const h = Math.round(m / 60);
+  if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
+  return whenText(t);
 }
 const START_HTML = $("start").innerHTML;
 // below the bars (they work over it), above the status bar
 function rwPlaceStart() {
   const st = $("start");
   if (!st.classList.contains("rwstart")) return;
-  const t = $("rwfmt").getBoundingClientRect().bottom, b = $("status").getBoundingClientRect();
+  const t = st.classList.contains("bluestart") ? $("menubar").getBoundingClientRect().bottom : $("rwfmt").getBoundingClientRect().bottom, b = $("status").getBoundingClientRect();
   st.style.setProperty("--rwtop", Math.max(0, t) + "px");
   st.style.setProperty("--rwbot", (b.height ? Math.max(0, window.innerHeight - b.top) : 0) + "px");
 }
 window.addEventListener("resize", rwPlaceStart);
+// (1.28.0) while the start page shows, only the menu bar: the toolbars come back with the work
+new MutationObserver(() => {
+  const st = $("start");
+  document.body.classList.toggle("onstart", !st.hidden && st.classList.contains("bluestart"));
+  rwPlaceStart();
+}).observe($("start"), { attributes: true, attributeFilter: ["hidden", "class"] });
 function rwOpenPage() { rwStart("open", null, null); }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("start").classList.contains("over") && !$("start").hidden && $("dialog").hidden) {
@@ -12870,7 +13553,1334 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-window.RN = { shownPanels, renderComments, rwCleanUpdate, rwFollowChanges, togglePreviewOnly, openChangesPanel, previewOnly, learnWords, get TA() { return TA; }, ghostTake, typingAidsMenu, predictWordsDialog, applyLook, rwOn, toggleRwLook, rwMenu, rwSync, rwStart, rememberPlace, recentList, openRecent, newBlankDoc, renderChanges, menuClearOf, TM, setMenuSee, showMenu, languageDialog, langTagAt, docLangTag, dictAt, thesaurus, measuredPage, previewPages, printPreview, closePreview, renderPreview, exportComments, commentEntries, PV, insertToc, updateToc, tocLines, pageBreaks, pageGeom, paintPageEnds, applyPageWidth, pageSetupDialog, toggleTrack, trackingHere, TRK, headerFooterDialog, mergeCells, splitCells, insertField, updateFields, fieldResult, stepChange, changeAtCaret, changesInPage, decideHere, decideIds, decideAll, changesDialog, toggleMarkup, setMarkup, nextMarkup, markupView, previewFinal, reviewItems, undoDecision, paintAuthors, specialCharDialog, convertQuotes, curlyFor, linkDialog, copyFormat, pasteFormat, get copiedFormat() { return copiedFormat; }, pastedLines, pasteMode, setPasteMode, pageStarts, browse, searchWeb, wordsToSearch, bookWhole, setDocDir: (d) => { docDir = d; }, bookMarksBlob, BK, bookHighlight, bookComment, bookCommentOp, bookBookmarkOp, exportBookMarks, paintBook, bookOn, setWordsLook, growFont, supSub, paraSpacing, pageBreak, startNewPage, fontWordsDialog, insertTableAt, tableRow, tableCol, tableDelete, tableEqual, tableLines, tableItems, cellOfSel, toggleTree, treeHidden, menuItems, menuItemsAll, toggleSpread, sizeSpread, saveAs, saveAsBlob, removeColours, changeCase, listLevel, restartNumbering, listItems, insertBookmark, goToBookmark, bookmarkName, toggleBookmarksPane, refreshBookmarksPane, BMP, bmOn, SRP, srOn, listAll, setOlTab, renderOutline, toggleOutline, outlineMove, outlineMoveMany, olStep, olLevelBy, undoOutline, OL, setOlTab, olTab, olCopy, olSaveSections, olSplitIntoProject, olChoose, olChooseClick, olChosenItems, olToggleBranch, olAllBranches, olMax, popNew, popListShow, popInsert, popOpenDraft, PN, draftOn, pmeta, setStatus, toggleInclude, targetsDialog, targetFigures, showInspector, moveTo, ED, selectAllShown, openJoined, selectClick, clearSel, joinedPieces, chooseAnotherFolder, noteFolders, chooseFolder, chooseProjectsFolder, pickFromFolder, lostPick, keepSpot, restoreSpot, showStart, toggleClassic, commandPalette, toggleFocus, chooseColour, colourOf, setGoal, goalNow, sideWidth, showSaved, importNoble, S, P, commentSize, importProject, newProject, importWord, listAll, replaceEverywhere, togglePop, popSave, goTo, showRecent, togglePageView, updateCorner, cornerFigures, pageMenu, spell, spellCheckNow, showDictionary, saveDictionary, openWordDoc, openMdFile, openDocFile, chooseWordDoc, addComment,
+// -- (1.28.0) Tools ▸ Writing Check (Ctrl+Alt+4), as Ross Writer's: a proofreader beside the page. Wavy underlines
+// in the page (a colour for each kind), the list in the side panel's Check tab, the fix on a right-click. Slips,
+// confused words, agreement, consistency and clarity (checkrules.js, the rules shared with Ross Writer), offline.
+// Dialogue is left alone unless asked; Creole is voice, never an error; every rule can be switched off for a
+// document, and every flag dismissed.
+const WC_COLOURS = { slip: "#d64541", confused: "#d64541", agree: "#e08a1e", consist: "#7b5ea7", clarity: "#2f7fc1" };
+const WC_RULE = { doubled: "Doubled words", "a-an": "A and an", spaces: "Two spaces", "space-before": "Space before punctuation",
+  "space-after": "No space after punctuation", "punct-repeat": "Repeated punctuation", bracket: "Unclosed brackets",
+  capital: "Capital after a full stop", "capital-i": "A small i", confused: "Confused words", agree: "Agreement",
+  "spelling-variant": "British and American spellings", "ise-ize": "-ise and -ize", dash: "Dashes",
+  quotes: "Straight and curly quotes", wordy: "Wordy phrases", redundant: "Redundancies", nominal: "Hidden verbs",
+  very: "Very + a weak word", passive: "Passives", long: "Very long sentences" };
+const WC_GROUPS = [["slip", ["doubled", "a-an", "spaces", "space-before", "space-after", "punct-repeat", "bracket", "capital", "capital-i"]],
+  ["confused", ["confused"]], ["agree", ["agree"]], ["consist", ["spelling-variant", "ise-ize", "dash", "quotes"]],
+  ["clarity", ["wordy", "redundant", "nominal", "very", "passive", "long"]]];
+const WC = { mod: null, issues: new Map(), done: new Map(), cur: null, timers: new Map(), busy: new Set() };
+async function wcModules() {
+  if (!WC.mod) {
+    const [C, R] = await Promise.all([import("./closeread.js?v=1.9.22-d1.28.0"), import("./checkrules.js?v=1.9.22-d1.28.0")]);
+    await R.loadRules();
+    WC.mod = { C, R };
+  }
+  return WC.mod;
+}
+const wcShown = () => !!S.settings.wcShow;
+function wcKey(p) { return (S.store ? placeId(S.store) : "") + "|" + (p.note ? p.note.key() : ""); }
+function wcPrefs(p) {
+  const d = (S.settings.wcDocs || {})[wcKey(p)] || {};
+  return { off: d.off || ["long"], ignored: d.ignored || [], dialogue: !!d.dialogue };   // very long sentences: only when asked
+}
+function wcSetPrefs(p, change) {
+  const pr = wcPrefs(p);
+  change(pr);
+  S.settings.wcDocs = S.settings.wcDocs || {};
+  S.settings.wcDocs[wcKey(p)] = { off: [...new Set(pr.off)].sort(), ignored: [...new Set(pr.ignored)].slice(-3000), dialogue: pr.dialogue };
+  saveSettings();
+  wcRun(p);
+}
+function toggleWritingCheck() {
+  if (!S.store || !A.note) { toast("Open something to check first."); return; }
+  if (wcShown() && S.settings.showComments && S.settings.ptab === "check") {
+    S.settings.wcShow = false;
+    S.settings.showComments = false;
+    saveSettings();
+    wcPaint();
+    shownPanels();
+    renderComments();
+    return;
+  }
+  S.settings.wcShow = true;
+  S.settings.showComments = true;
+  S.settings.ptab = "check";
+  delete S.settings.pfull;
+  saveSettings();
+  for (const p of P) WC.done.delete(p);
+  shownPanels();
+  renderComments();
+}
+// each pane, checked again when what it shows changes (a pause after typing)
+function wcSoon(p, ms = 900) {
+  if (!wcShown()) return;
+  clearTimeout(WC.timers.get(p));
+  WC.timers.set(p, setTimeout(() => wcRun(p), ms));
+}
+function wcStale() { if (wcShown()) for (const p of P) if (!p.el.hidden && p.note && WC.done.get(p) !== wcKey(p)) wcSoon(p, 50); }
+for (const p of P) p.page.addEventListener("input", () => wcSoon(p));
+async function wcRun(p) {
+  if (!wcShown()) return;
+  if (!p.note || p.el.hidden || !p.page.dataset.loaded) { WC.issues.delete(p); WC.done.delete(p); wcPaint(); return; }
+  WC.busy.add(p);
+  let mod;
+  try { mod = await wcModules(); } catch (e) { WC.busy.delete(p); toast("Writing Check couldn't load its rules: " + e.message); return; }
+  const lines = [...p.page.querySelectorAll(":scope > .ln")];
+  const texts = lines.map((l) => ed.lineText(l));
+  const part = new mod.C.Part(p.note.title ? p.note.title() : "", texts);
+  const pr = wcPrefs(p);
+  const list = mod.R.check(part, { off: pr.off, dialogue: pr.dialogue, ignored: pr.ignored });
+  for (const it of list) { it.el = lines[it.par]; it.la = it.a - part.pos[it.par]; it.lb = it.b - part.pos[it.par]; it.p = p; it.orig = texts[it.par].slice(it.la, it.lb); }
+  WC.issues.set(p, list);
+  WC.done.set(p, wcKey(p));
+  WC.busy.delete(p);
+  if (WC.next != null) { WC.cur = list[Math.min(WC.next, list.length - 1)] || null; WC.next = null; }
+  else if (WC.cur && !list.some((x) => x.key === WC.cur.key && x.a === WC.cur.a)) WC.cur = null;
+  wcPaint();
+  if (S.settings.showComments && S.settings.ptab === "check") renderCheck(p);
+}
+function wcRange(it) {
+  if (!it.el || !it.el.isConnected) return null;
+  try {
+    const r = document.createRange();
+    r.setStart(...ed.pointAt(it.el, it.la));
+    r.setEnd(...ed.pointAt(it.el, it.lb));
+    return r;
+  } catch (e) { return null; }
+}
+function wcPaint() {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+  for (const k of [...Object.keys(WC_COLOURS), "cur"]) CSS.highlights.delete("wc-" + k);
+  if (!wcShown()) return;
+  const by = {};
+  for (const [p, list] of WC.issues) {
+    if (p.el.hidden) continue;
+    for (const it of list) {
+      const r = wcRange(it);
+      if (!r) continue;
+      (by[it.cat] = by[it.cat] || []).push(r);
+      if (WC.cur && WC.cur.p === p && WC.cur.key === it.key && WC.cur.a === it.a) CSS.highlights.set("wc-cur", new Highlight(r));
+    }
+  }
+  for (const k in by) CSS.highlights.set("wc-" + k, new Highlight(...by[k]));
+}
+function wcIssueAt(p, node, off) {
+  const list = WC.issues.get(p);
+  if (!wcShown() || !list || !node) return null;
+  for (const it of list) {
+    const r = wcRange(it);
+    if (!r) continue;
+    try { if (r.isPointInRange(node, off) || (r.collapsed && r.startContainer === node && r.startOffset === off)) return it; } catch (e) { /* elsewhere */ }
+  }
+  return null;
+}
+function wcGo(it) {
+  WC.cur = it;
+  wcPaint();
+  const r = wcRange(it);
+  if (!r) return;
+  const sel = window.getSelection();
+  it.p.page.focus({ preventScroll: true });
+  const c = r.cloneRange();
+  c.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(c);
+  const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+  if (el) el.scrollIntoView({ block: "center" });
+  renderCheck(it.p);
+  // the list keeps the keys (↑ ↓, Enter for the fix, Delete to dismiss); the caret waits in the page
+  const ul = it.p.cpanel.querySelector(".wclist");
+  if (ul) ul.focus({ preventScroll: true });
+}
+function wcFix(it, text) {
+  const p = it.p;
+  if (p.note && p.note.readOnly) { toast(`Read-only: “${p.note.title()}”.`); return; }
+  const r = wcRange(it);
+  if (!r || ed.lineText(it.el).slice(it.la, it.lb) !== it.orig) { toast("The text has changed there; checking again."); wcRun(p); return; }
+  setActive(p);
+  p.page.focus({ preventScroll: true });
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  if (text) document.execCommand("insertText", false, text);
+  else document.execCommand("delete");
+  toast(text ? `Changed to “${text}”.` : "Taken out.", 2000);
+  WC.next = wcIndex(it);
+  WC.cur = null;
+  wcSoon(p, 150);
+}
+const wcIndex = (it) => (WC.issues.get(it.p) || []).findIndex((x) => x.key === it.key && x.a === it.a);
+function wcDismiss(it) {
+  WC.next = wcIndex(it);
+  WC.cur = null;
+  wcSetPrefs(it.p, (pr) => pr.ignored.push(it.key));
+}
+function wcRuleOff(it) {
+  wcSetPrefs(it.p, (pr) => pr.off.push(it.rule));
+  toast(`“${WC_RULE[it.rule] || it.rule}” won't be checked in this document.`);
+}
+// the right-click's first items, and the list's
+function wcItems(it) {
+  const fx = it.fixes.slice(0, 4).map((f) => ({ label: f ? `“${f}”` : "Leave It Out", fn: () => wcFix(it, f) }));
+  return [{ label: it.msg, off: true, fn: () => {} }, ...fx,
+    { label: "Dismiss", fn: () => wcDismiss(it) },
+    { label: `Don't Check “${WC_RULE[it.rule] || it.rule}” in This Document`, fn: () => wcRuleOff(it) }];
+}
+function wcRulesMenu(anchor, p) {
+  const pr = wcPrefs(p);
+  const items = [];
+  for (const [cat, rules] of WC_GROUPS) {
+    items.push({ label: (WC.mod ? WC.mod.R.CAT_LABEL[cat] : cat), off: true, fn: () => {} });
+    for (const r of rules) {
+      items.push({ label: "   " + WC_RULE[r], on: !pr.off.includes(r) && !pr.off.includes(cat), off: pr.off.includes(cat),
+        fn: () => wcSetPrefs(p, (q) => { q.off = q.off.includes(r) ? q.off.filter((x) => x !== r) : [...q.off, r]; }) });
+    }
+    items.push("-");
+  }
+  const n = pr.ignored.length;
+  items.push({ label: n ? `Bring Back the ${n} Dismissed` : "Nothing Dismissed", off: !n, fn: () => wcSetPrefs(p, (q) => { q.ignored = []; }) });
+  showMenu(anchor, items);
+}
+function renderCheck(p, head) {
+  if (!S.settings.showComments || S.settings.ptab !== "check" || p.cpanel.hidden) return;
+  if (!head) head = rwPanelHead(p, panelTabs(p, (p.note && p.note.comments) || []));
+  const keepScroll = p.cpanel.querySelector(".wclist") ? p.cpanel.querySelector(".wclist").scrollTop : 0;
+  const hadKeys = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("wclist") && p.cpanel.contains(document.activeElement));
+  p.cpanel.textContent = "";
+  p.cpanel.appendChild(head);
+  const box = document.createElement("div");
+  box.className = "wcheck";
+  p.cpanel.appendChild(box);
+  const list = WC.issues.get(p);
+  const pr = wcPrefs(p);
+  const note = document.createElement("div");
+  note.className = "wcnote";
+  if (!p.note) note.textContent = "Nothing open to check.";
+  else if (!list) note.textContent = "Checking…";
+  else if (list.length) note.innerHTML = `<b>${list.length}</b> thing${list.length === 1 ? "" : "s"} to look at. Click one to see it in the page; right-click it in the page for the fix.`;
+  else note.textContent = "Nothing to flag." + (pr.dialogue ? "" : " (Dialogue isn't checked.)");
+  box.appendChild(note);
+  const cats = document.createElement("div");
+  cats.className = "wccats";
+  const counts = {};
+  for (const it of list || []) counts[it.cat] = (counts[it.cat] || 0) + 1;
+  for (const [cat, label, tip] of (WC.mod ? WC.mod.R.CATS : [])) {
+    const l = document.createElement("label");
+    l.title = tip;
+    l.style.color = WC_COLOURS[cat];
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !pr.off.includes(cat);
+    cb.onchange = () => wcSetPrefs(p, (q) => { q.off = cb.checked ? q.off.filter((x) => x !== cat) : [...q.off, cat]; });
+    l.append(cb, ` ${label}${cb.checked && list ? "  " + (counts[cat] || 0) : ""}`);
+    cats.appendChild(l);
+  }
+  box.appendChild(cats);
+  const bar = document.createElement("div");
+  bar.className = "wcbar";
+  const dl = document.createElement("label");
+  const dcb = document.createElement("input");
+  dcb.type = "checkbox";
+  dcb.checked = pr.dialogue;
+  dcb.onchange = () => wcSetPrefs(p, (q) => { q.dialogue = dcb.checked; });
+  dl.append(dcb, " Check dialogue too");
+  dl.title = "Speech is left alone unless you tick this";
+  bar.appendChild(dl);
+  const btn = (label, tip, fn, cls = "") => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.title = tip; b.className = cls; b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = (e) => { e.stopPropagation(); fn(b); }; bar.appendChild(b); return b; };
+  btn("Rules ▾", "Switch rules on or off for this document; bring back what you dismissed", (b) => wcRulesMenu(b, p));
+  btn("Check Again", "Check the page again now", () => wcRun(p));
+  btn("A−", "Smaller text in the panel", () => commentSize(-1), "rwsz");
+  btn("A+", "Larger text in the panel", () => commentSize(1), "rwsz");
+  box.appendChild(bar);
+  const ul = document.createElement("div");
+  ul.className = "wclist";
+  ul.tabIndex = 0;
+  for (const it of list || []) {
+    const row = document.createElement("div");
+    const isCur = WC.cur && WC.cur.key === it.key && WC.cur.a === it.a;
+    row.className = "wcrow" + (isCur ? " on" : "");
+    row.title = `${WC_RULE[it.rule] || it.rule} · right-click for more`;
+    const t = it.el ? ed.lineText(it.el) : "";
+    const s = Math.max(0, it.la - 40), e = Math.min(t.length, it.lb + 40, s + 160);
+    const f0 = it.fixes.length ? it.fixes[0] : null;
+    const lowMsg = it.msg.toLowerCase().split("\u2019").join("'");
+    const fix = f0 == null || (f0 && lowMsg.includes(f0.toLowerCase().split("\u2019").join("'"))) ? "" : f0 ? ` → “${f0}”` : " → (leave it out)";
+    const dot = document.createElement("span");
+    dot.className = "wcdot";
+    dot.style.background = WC_COLOURS[it.cat];
+    const msg = document.createElement("div");
+    msg.className = "wcmsg";
+    msg.textContent = it.msg + fix;
+    const ctx = document.createElement("div");
+    ctx.className = "wcctx";
+    ctx.append((s ? "…" : "") + t.slice(s, it.la));
+    const em = document.createElement("mark");
+    em.textContent = t.slice(it.la, it.lb);
+    em.style.textDecorationColor = WC_COLOURS[it.cat];
+    ctx.append(em, t.slice(it.lb, e) + (e < t.length ? "…" : ""));
+    row.append(dot, msg, ctx);
+    if (isCur) {
+      const acts = document.createElement("div");
+      acts.className = "wcacts";
+      for (const f of it.fixes.slice(0, 3)) { const b = document.createElement("button"); b.type = "button"; b.className = "wcfix"; b.textContent = f ? `“${f}”` : "Leave It Out"; b.title = "Put this in the page (Enter)"; b.onclick = (ev) => { ev.stopPropagation(); wcFix(it, f); }; acts.appendChild(b); }
+      const d = document.createElement("button"); d.type = "button"; d.textContent = "Dismiss"; d.title = "Don't flag this again in this document (Delete)"; d.onclick = (ev) => { ev.stopPropagation(); wcDismiss(it); };
+      acts.appendChild(d);
+      row.appendChild(acts);
+    }
+    row.addEventListener("mousedown", (ev) => { if (ev.target.tagName !== "BUTTON") ev.preventDefault(); });
+    row.onclick = () => wcGo(it);
+    row.oncontextmenu = (ev) => { ev.preventDefault(); WC.cur = it; showMenu(row, wcItems(it)); };
+    ul.appendChild(row);
+  }
+  ul.onkeydown = (ev) => {
+    const l = WC.issues.get(p) || [];
+    const k = WC.cur ? l.findIndex((x) => x.key === WC.cur.key && x.a === WC.cur.a) : -1;
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); const n = Math.max(0, Math.min(l.length - 1, k + (ev.key === "ArrowDown" ? 1 : -1))); if (l[n]) { wcGo(l[n]); p.cpanel.querySelector(".wclist").focus(); } }
+    else if (ev.key === "Enter" && WC.cur && WC.cur.fixes.length) { ev.preventDefault(); wcFix(WC.cur, WC.cur.fixes[0]); }
+    else if (ev.key === "Delete" && WC.cur) { ev.preventDefault(); wcDismiss(WC.cur); }
+  };
+  box.appendChild(ul);
+  ul.scrollTop = keepScroll;
+  const on = ul.querySelector(".wcrow.on");
+  if (on) on.scrollIntoView({ block: "nearest" });
+  if (hadKeys) ul.focus({ preventScroll: true });
+}
+
+// -- (1.28.0) Tools ▸ Close Reading (Ctrl+Alt+3), as Ross Writer's: what a good editor hears on a first read, laid
+// out without verdicts. Lenses (Summary, Echoes, Habits, Rhythm, Distance, Load, Presence, Edges, Voices, Texture,
+// Over Time) on this chapter, the whole document (or project) or the selection. Every line opens the passages
+// behind it, marked in the page; the marks show only while the panel is open and never go into the file. Dialogue
+// and narration kept apart throughout; Creole (and any dialect) read as voice, never counted against the reading.
+// The engine is closeread.js (Ross Writer's closeread.py); nothing leaves the device.
+const CR_TABS = [["summary", "Summary"], ["echoes", "Echoes"], ["habits", "Habits"], ["rhythm", "Rhythm"], ["distance", "Distance"], ["load", "Load"],
+  ["presence", "Presence"], ["edges", "Edges"], ["voices", "Voices"], ["texture", "Texture"], ["time", "Over Time"]];
+const CR_SCOPES = [["here", "This chapter", "The chapter (or story) the caret is in, from one top-level heading to the next"],
+  ["all", "Whole document", "Everything in the document (in a project: every entry)"], ["sel", "Selection", "Only the chosen words"]];
+const CR_KIND = { again: "“again”", figure: "figure", opening: "same opening", refrain: "refrain", riff: "riff" };
+const CR_TEX = { dialogue: "#3b6ea8", action: "#c8823a", thought: "#7b5ea7", description: "#5a9a6e" };
+const CR_SENSE = { sight: "#d9a92c", sound: "#3b8ea8", smell: "#8a6d3b", touch: "#b5532f", taste: "#a0478a" };
+const CR = { mod: null, scope: "here", tab: "summary", pane: null, part: null, m: null, chapters: [], scenes: [], habitParts: [], habitList: [],
+  cycle: new Map(), soft: [], act: [], wide: false, voiceMode: 0, voiceFilter: "", edgeEnd: false, otMode: 0, otA: null, otB: null,
+  timer: 0, chTitle: null, busy: false, msg: "", took: 0, lines: [], profiles: [], pairs: [], charNames: {}, charKeys: [], presence: [], units: [], edgeUnits: [], texRows: [], foot: "" };
+async function crModule() { if (!CR.mod) { CR.mod = await import("./closeread.js?v=1.9.22-d1.28.0"); await CR.mod.loadData(); } return CR.mod; }
+const crOn = () => !!S.settings.showComments && S.settings.ptab === "reading" && !!S.settings.crShow;
+const crKey = () => (S.store ? placeId(S.store) : "");
+const crVoice = () => new Set((S.settings.crVoice || []).map((x) => String(x).toLowerCase()));
+const crE = escapeHtml;
+const crProject = () => !!(S.store && S.store.isProject && !S.store.isDoc);
+function toggleCloseReading() {
+  if (!S.store || !A.note) { toast("Open something to read first."); return; }
+  if (crOn()) {
+    S.settings.crShow = false;
+    S.settings.showComments = false;
+    saveSettings();
+    crClearMarks();
+    shownPanels();
+    renderComments();
+    return;
+  }
+  S.settings.crShow = true;
+  S.settings.showComments = true;
+  S.settings.ptab = "reading";
+  delete S.settings.pfull;
+  saveSettings();
+  shownPanels();
+  renderComments();
+  crRefresh();
+}
+// -- the text, as Ross Writer's blocks: each paragraph with its level (a heading's), its kind, where it is
+const crClean = (t) => t.replace(/\uE000[fe]-?\d+\uE001/g, (m) => " ".repeat(m.length));
+function crBlocksOfPane(p) {
+  return [...p.page.querySelectorAll(":scope > .ln")].map((el, i) => {
+    const k = el.dataset.kind || "";
+    const h = /^h([1-6])$/.exec(k);
+    const text = crClean(ed.lineText(el));
+    return { text, level: h ? +h[1] : 0, style: k || "p", indent: 0, top: 0, italic: false, ref: { note: p.note, line: i, text } };
+  });
+}
+function crBlocksOfNote(n) {
+  const pane = P.find((q) => q.note === n && q.page.dataset.loaded);
+  if (pane) return crBlocksOfPane(pane);
+  return md.parse(n.text || "").map((ln, i) => {
+    const text = crClean((ln.runs || []).map((r) => (r.img ? md.OBJ : r.t)).join(""));
+    const h = /^h([1-6])$/.exec(ln.kind || "");
+    return { text, level: h ? +h[1] : 0, style: ln.kind || "p", indent: 0, top: 0, italic: false, ref: { note: n, line: i, text } };
+  });
+}
+function crChapters(blocks, title0 = "") {
+  if (!blocks.some((b) => b.level)) {
+    const pat = /^((chapter|part|book)\s+)?([0-9]{1,3}|[ivxlc]{1,7}|one|two|three|four|five|six|seven|eight|nine|ten)[.:]?$/i;
+    const marks = new Set();
+    blocks.forEach((b, i) => {
+      const t = b.text.trim();
+      if (!t || t.length > 40) return;
+      if (pat.test(t) || (t.toUpperCase() === t && [...t].filter((ch) => /\p{L}/u.test(ch)).length >= 3 && t.split(/\s+/).length <= 6)) {
+        const nxt = blocks.slice(i + 1, i + 4).find((x) => x.text.trim());
+        if (nxt && nxt.text.trim().length > 100) marks.add(i);
+      }
+    });
+    if (marks.size >= 3) blocks = blocks.map((b, i) => (marks.has(i) ? { ...b, level: 1 } : b));
+  }
+  const levels = blocks.filter((b) => b.level).map((b) => b.level);
+  const top = levels.length ? Math.min(...levels) : 0;
+  const chs = [];
+  let cur = { title: title0, pars: [], refs: [], meta: [], start: 0 };
+  blocks.forEach((b, i) => {
+    if (top && b.level === top && b.text.trim()) {
+      if (cur.pars.length || cur.title) chs.push(cur);
+      cur = { title: b.text.replace(/[\u200b\u200c\u200d\ufeff ]+/g, " ").trim(), pars: [], refs: [], meta: [], start: i };
+      return;
+    }
+    if (b.level) { if (cur.meta.length) cur.meta[cur.meta.length - 1] = { ...cur.meta[cur.meta.length - 1], heading_after: true }; return; }
+    cur.pars.push(b.text);
+    cur.refs.push(b.ref);
+    cur.meta.push(b);
+  });
+  chs.push(cur);
+  chs.forEach((c, i) => { c.end = i + 1 < chs.length ? chs[i + 1].start : blocks.length; });
+  return chs;
+}
+function crPart(C, title, pars, refs, meta) {
+  const part = new C.Part(title, pars, null, [...crVoice()]);
+  part.refs = refs;
+  part.meta = meta;
+  return part;
+}
+async function crMakePart(C) {
+  const p = CR.pane;
+  if (CR.scope === "sel") {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !p.page.contains(sel.anchorNode)) return [null, "Choose some words in the page first: Selection reads only those."];
+    const r = sel.getRangeAt(0);
+    const lines = ed.selectedLines(p.page);
+    const all = crBlocksOfPane(p);
+    const kids = [...p.page.children];
+    const pars = [], refs = [], meta = [];
+    for (const el of lines) {
+      const b = all[kids.indexOf(el)];
+      if (!b || b.level) continue;
+      let s = 0, e = b.text.length;
+      if (el.contains(r.startContainer) || el === r.startContainer) s = ed.offsetIn(el, r.startContainer, r.startOffset);
+      if (el.contains(r.endContainer) || el === r.endContainer) e = ed.offsetIn(el, r.endContainer, r.endOffset);
+      pars.push(" ".repeat(s) + b.text.slice(s, e));      // (keeps the places right)
+      refs.push(b.ref);
+      meta.push(b);
+    }
+    CR.chapters = crChapters(all);
+    CR.scenes = C.sceneStarts(meta);
+    return [crPart(C, "The selection", pars, refs, meta), ""];
+  }
+  if (CR.scope === "all" && crProject()) {
+    const notes = S.store.all().filter((n) => !n.raw.pdf && n.raw.include !== false);
+    await queue(() => S.store.readAll(notes));
+    const chs = [];
+    for (const n of notes) {
+      const bl = crBlocksOfNote(n).filter((b) => !b.level);
+      if (!bl.length) continue;
+      chs.push({ title: n.title(), pars: bl.map((b) => b.text), refs: bl.map((b) => b.ref), meta: bl, start: 0, end: 0 });
+    }
+    CR.chapters = chs;
+  } else {
+    CR.chapters = crChapters(crBlocksOfPane(p));
+    if (CR.chapters.length === 1 && !CR.chapters[0].title) CR.chapters[0].title = p.note.title();
+  }
+  const chs = CR.chapters;
+  if (CR.scope === "all") {
+    const pars = [], refs = [], meta = [];
+    CR.scenes = [];
+    for (const c of chs) { CR.scenes.push(pars.length); pars.push(...c.pars); refs.push(...c.refs); meta.push(...c.meta); }
+    const name = crProject() ? (S.store.label || "The project") : (p.note.title() || "The document");
+    return [crPart(C, name, pars, refs, meta), ""];
+  }
+  const cl = ed.caret(p.page);
+  const here = cl ? cl.a.line : 0;
+  let ch = chs[0];
+  for (const c of chs) if (c.start <= here && here < c.end) { ch = c; break; }
+  CR.scenes = C.sceneStarts(ch.meta);
+  CR.chTitle = ch.title;
+  return [crPart(C, ch.title || "Before the first heading", ch.pars, ch.refs, ch.meta), ""];
+}
+// -- the writer's corrections, kept for this document (as Ross Writer keeps them): characters and speakers
+function crAllCorr() { return ((S.settings.crChars || {})[crKey()]) || {}; }
+function crCorr(title = null, own = false) {
+  const d = crAllCorr();
+  const g = { merge: { ...(d.merge || {}) }, not: [...(d.not || [])], add: [...(d.add || [])] };
+  if (title === null) title = CR.part && CR.scope === "here" ? CR.part.title : "";
+  const ch = ((d.chapters || {})[title]) || {};
+  if (own) return title ? { merge: { ...(ch.merge || {}) }, not: [...(ch.not || [])], add: [...(ch.add || [])] } : g;
+  Object.assign(g.merge, ch.merge || {});
+  g.not.push(...(ch.not || []));
+  g.add.push(...(ch.add || []));
+  return g;
+}
+function crSetCorr(c, title = null) {
+  const all = S.settings.crChars || (S.settings.crChars = {});
+  const d = all[crKey()] || (all[crKey()] = {});
+  if (title === null) title = CR.part && CR.scope === "here" ? CR.part.title : "";
+  if (title) (d.chapters || (d.chapters = {}))[title] = c;
+  else Object.assign(d, { merge: c.merge || {}, not: c.not || [], add: c.add || [] });
+  saveSettings();
+}
+function crLineCorr() { return ((S.settings.crLines || {})[crKey()]) || {}; }
+function crSetLineCorr(key, who) {
+  const all = S.settings.crLines || (S.settings.crLines = {});
+  const d = all[crKey()] || (all[crKey()] = {});
+  if (who == null) delete d[key]; else d[key] = who;
+  saveSettings();
+}
+function crDisplay(key) {
+  const C = CR.mod;
+  return CR.charNames[key] || (key === C.NARRATOR ? key : key ? key.split(" ").map((x) => (["the", "his", "her", "my", "their"].includes(x) ? x : x[0].toUpperCase() + x.slice(1))).join(" ") : "?");
+}
+const crNorm = (k) => { const v = (CR.mod.summaryNorms()[k] || {}).median; return v == null ? "—" : v; };
+// -- reading
+function crSoon(ms = 1800) { if (!crOn()) return; clearTimeout(CR.timer); CR.timer = setTimeout(crRefresh, ms); }
+for (const p of P) p.page.addEventListener("input", () => { if (crOn() && CR.pane === p) crSoon(); });
+document.addEventListener("selectionchange", () => {
+  if (!crOn() || CR.scope !== "here" || !CR.pane || CR.busy || !CR.chapters.length) return;
+  clearTimeout(CR.selT);
+  CR.selT = setTimeout(() => {
+    const p = CR.pane, cl = ed.caret(p.page);
+    if (!cl || document.activeElement !== p.page) return;
+    const ch = CR.chapters.find((c) => c.start <= cl.a.line && cl.a.line < c.end);
+    if (ch && ch.title !== CR.chTitle) crRefresh();
+  }, 700);
+});
+async function crRefresh() {
+  if (!crOn()) return;
+  if (CR.busy) { crSoon(300); return; }
+  CR.busy = true;
+  const t0 = performance.now();
+  try {
+    const C = await crModule();
+    CR.pane = A.note ? A : P.find((q) => q.note) || A;
+    if (!CR.pane.note) { CR.part = null; CR.m = null; CR.msg = "Nothing open to read."; return; }
+    CR.act = []; CR.soft = [];
+    const [part, why] = await crMakePart(C);
+    CR.part = part;
+    if (!part || part.n < 40) { CR.m = null; CR.msg = why || "Not enough prose here to read closely yet."; return; }
+    CR.msg = "";
+    CR.m = C.measures(part);
+    // habits are the whole document's, always (a habit is across the book)
+    const parts = [];
+    for (const c of CR.chapters) if (c.pars.reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0) >= 300) { const q = crPart(C, c.title, c.pars, c.refs, c.meta); parts.push(q); }
+    CR.habitParts = parts.length ? parts : [part];
+    CR.habitList = C.habits(CR.habitParts);
+    crPresence(C);
+    crEdges(C);
+    crVoices(C);
+    crTexture(C);
+    CR.took = (performance.now() - t0) / 1000;
+    const names = (C.SHELF.shelf_names || []).length || 19;
+    CR.foot = `${part.title.slice(0, 40)} · ${part.n.toLocaleString("en-GB")} words · compared with ${names} public-domain books (Joyce, Mansfield, Chekhov, Conrad, Woolf, Chesnutt…). Nothing leaves your device. (${CR.took.toFixed(1)} s)`;
+  } catch (e) {
+    CR.part = null; CR.m = null; CR.msg = "Close Reading couldn't read this: " + e.message;
+  } finally {
+    CR.busy = false;
+    crRender();
+    crMarks();
+  }
+}
+function crUnits() {
+  const p = CR.part;
+  if (CR.scope === "all") return CR.habitParts.map((hp) => [hp.title, hp, 0, hp.n]);
+  const bounds = [...(CR.scenes.length ? CR.scenes : [0]), p.pars.length];
+  const out = [];
+  for (let k = 0; k < bounds.length - 1; k++) {
+    const a = bounds[k], z = bounds[k + 1];
+    let f = -1, l = -1;
+    p.words.forEach((w, i) => { if (a <= w[1] && w[1] < z) { if (f < 0) f = i; l = i; } });
+    if (f >= 0) out.push([`Scene ${k + 1}`, p, f, l + 1]);
+  }
+  return out.length ? out : [["All", p, 0, p.n]];
+}
+function crPresence(C) {
+  const units = crUnits();
+  const rows = new Map(), order = [];
+  if (CR.scope === "all") {
+    units.forEach(([, part], u) => {
+      for (const c of C.characters(part, crCorr(part.title))) {
+        let r = rows.get(c.key);
+        if (!r) { r = { name: c.name, kind: c.kind, hits: new Map(), total: 0, first: u }; rows.set(c.key, r); order.push(c.key); }
+        r.hits.set(u, [part, c.at]);
+        r.total += c.count;
+      }
+    });
+  } else {
+    for (const c of C.characters(CR.part, crCorr())) {
+      const r = { name: c.name, kind: c.kind, hits: new Map(), total: c.count };
+      rows.set(c.key, r);
+      order.push(c.key);
+      units.forEach(([, part, a, z], u) => { const at = c.at.filter((i) => a <= i && i < z); if (at.length) r.hits.set(u, [part, at]); });
+      r.first = r.hits.size ? Math.min(...r.hits.keys()) : 0;
+    }
+  }
+  let keep = order.filter((k) => rows.get(k).total >= (CR.scope === "all" ? 5 : 3));
+  keep.sort((a, b) => rows.get(a).first - rows.get(b).first || rows.get(b).total - rows.get(a).total);
+  if (CR.scope !== "all") keep.sort((a, b) => rows.get(b).total - rows.get(a).total);
+  CR.presence = keep.map((k) => ({ ...rows.get(k), key: k }));
+  CR.units = units;
+}
+function crEdges(C) {
+  const units = [];
+  if (CR.scope === "all") { for (const hp of CR.habitParts) for (const e of C.edges(hp, [0])) units.push([hp.title, hp, e]); }
+  else for (const e of C.edges(CR.part, CR.scenes.length ? CR.scenes : [0])) units.push([`Scene ${e.scene + 1}`, CR.part, e]);
+  CR.edgeUnits = units;
+}
+function crVoices(C) {
+  const p = CR.part, corr = crCorr();
+  const chars = C.characters(p, corr);
+  const merge = new Map(Object.entries(corr.merge || {}).map(([k, v]) => [k.toLowerCase(), String(v).toLowerCase()]));
+  const NL = C.NARRATOR.toLowerCase();
+  const nar = [...[...merge].filter(([, b]) => b === NL).map(([a]) => a), ...[...merge].filter(([a]) => a === NL).map(([, b]) => b)];
+  const lines = C.speakers(p, chars, crLineCorr(), nar, CR.scenes.length ? CR.scenes : []);
+  for (const ln of lines) { let k = ln.speaker; k = merge.get(k.toLowerCase()) || k; ln.speaker = k.toLowerCase() === NL ? C.NARRATOR : k; }
+  CR.lines = lines;
+  CR.charNames = Object.fromEntries(chars.map((c) => [c.key, c.name]));
+  CR.charKeys = chars.map((c) => c.key);
+  if (lines.some((ln) => ln.speaker === C.NARRATOR)) CR.charKeys.unshift(C.NARRATOR);
+  [CR.profiles, CR.pairs] = C.voiceProfiles(p, lines, CR.scope === "all" ? 120 : 60);
+}
+function crTexture(C) {
+  const rows = [];
+  if (CR.scope === "all") { for (const hp of CR.habitParts) for (const t of C.texture(hp, [0], C.characters(hp, crCorr(hp.title)))) rows.push([hp.title, hp, t]); }
+  else for (const t of C.texture(CR.part, CR.scenes.length ? CR.scenes : [0], C.characters(CR.part, crCorr()))) rows.push([`Scene ${t.scene + 1}`, CR.part, t]);
+  CR.texRows = rows;
+}
+// -- places: [part, paragraph, start, end]
+const crW = (part, i) => { const w = part.words[i]; return [part, w[1], w[2], w[3]]; };
+const crS = (part, si) => { const s = part.sents[si]; return [part, s[0], s[1], s[2]]; };
+function crSnip(part, pi, a, b, pad = 50) { return part.snippet(pi, a, b, pad); }
+function crSentText(part, s0, n = 120) { const t = part.pars[s0[0]].slice(s0[1], s0[2]).trim(); if (t.length <= n) return t; const c = t.slice(0, n); return (c.lastIndexOf(" ") > 0 ? c.slice(0, c.lastIndexOf(" ")) : c) + "…"; }
+function crLineEl(ref) {
+  const pane = P.find((q) => q.note === ref.note && !q.el.hidden && q.page.dataset.loaded);
+  if (!pane) return null;
+  const kids = [...pane.page.querySelectorAll(":scope > .ln")];
+  let el = kids[ref.line];
+  if (!el || crClean(ed.lineText(el)) !== ref.text) el = kids.find((x) => crClean(ed.lineText(x)) === ref.text) || null;
+  return el;
+}
+function crRange([part, pi, a, b]) {
+  const ref = part.refs && part.refs[pi];
+  if (!ref) return null;
+  const el = crLineEl(ref);
+  if (!el) return null;
+  try {
+    const r = document.createRange();
+    r.setStart(...ed.pointAt(el, a));
+    r.setEnd(...ed.pointAt(el, Math.max(a, b)));
+    return r;
+  } catch (e) { return null; }
+}
+function crClearMarks() { if (window.CSS && CSS.highlights) { CSS.highlights.delete("cr-soft"); CSS.highlights.delete("cr-act"); } }
+function crLensMarks() {
+  if (!CR.m || CR.tab !== "echoes") return [];
+  const out = [];
+  for (const e of crLoud()) out.push(crW(CR.part, e.first), crW(CR.part, e.second));
+  return out;
+}
+function crMarks() {
+  crClearMarks();
+  if (!crOn() || !CR.part || !(window.CSS && CSS.highlights && window.Highlight)) return;
+  const soft = (CR.soft.length ? CR.soft : crLensMarks()).map(crRange).filter(Boolean);
+  const act = CR.act.map(crRange).filter(Boolean);
+  if (soft.length) CSS.highlights.set("cr-soft", new Highlight(...soft));
+  if (act.length) CSS.highlights.set("cr-act", new Highlight(...act));
+}
+async function crGo(span, also = null) {
+  const [part, pi] = span;
+  const ref = part.refs[pi];
+  if (!ref) return;
+  if (!crLineEl(ref)) {
+    // another entry of the project: open it, then mark there
+    await openNote(ref.note, CR.pane);
+    for (let k = 0; k < 30 && !crLineEl(ref); k++) await new Promise((ok) => setTimeout(ok, 100));
+    crMarks();
+  }
+  const r = crRange(span);
+  if (!r) return;
+  const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+  const first = also ? crRange(also) : null;
+  if (first) {
+    const fe = first.startContainer.nodeType === 1 ? first.startContainer : first.startContainer.parentElement;
+    const sc = fe && fe.closest(".scroller");
+    if (sc && Math.abs(r.getBoundingClientRect().top - first.getBoundingClientRect().top) < sc.clientHeight * 0.8) { fe.scrollIntoView({ block: "start" }); sc.scrollTop -= 40; }
+    else if (el) el.scrollIntoView({ block: "center" });
+  } else if (el) el.scrollIntoView({ block: "center" });
+  const sel = window.getSelection();
+  const c = r.cloneRange();
+  c.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(c);
+}
+function crShow(act, soft = [], also = null) { CR.act = act; CR.soft = soft; crMarks(); if (act.length) crGo(act[0], also); }
+function crCycle(key, spans, label) {
+  if (!spans.length) return;
+  const k = ((CR.cycle.has(key) ? CR.cycle.get(key) : -1) + 1) % spans.length;
+  CR.cycle.set(key, k);
+  crShow([spans[k]], spans);
+  if (label) toast(`${label}: ${k + 1} of ${spans.length}`, 2500);
+}
+const crLoud = () => CR.m.echoes.filter((e) => !e.kind && e.score >= 1.2);
+// -- the panel
+function crRender() {
+  for (const p of P) if (!p.cpanel.hidden && S.settings.showComments && S.settings.ptab === "reading") { shownComments.delete(p.cpanel); }
+  if (crOn()) renderComments();
+}
+function renderReading(p, head) {
+  p.cpanel.textContent = "";
+  p.cpanel.classList.toggle("crwide", CR.wide);
+  p.cpanel.appendChild(head);
+  const box = document.createElement("div");
+  box.className = "cread";
+  p.cpanel.appendChild(box);
+  if (CR.pane && CR.pane !== p && P.includes(CR.pane) && !CR.pane.el.hidden) { box.innerHTML = `<div class="crnote">Close Reading is reading the other page. Click in this one and press Read Again.</div>`; crBar(box, p, true); return; }
+  crBar(box, p);
+  const tabs = document.createElement("div");
+  tabs.className = "crtabs";
+  for (const [v, l] of CR_TABS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "crtab" + (CR.tab === v ? " on" : "");
+    b.textContent = l;
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.onclick = () => { CR.tab = v; CR.soft = []; CR.act = []; crRender(); crMarks(); };
+    tabs.appendChild(b);
+  }
+  box.appendChild(tabs);
+  const body = document.createElement("div");
+  body.className = "crbody";
+  box.appendChild(body);
+  if (CR.busy && !CR.m) { body.innerHTML = `<div class="crnote">Reading…</div>`; return; }
+  if (!CR.m) { body.innerHTML = `<div class="crnote">${crE(CR.msg || "Reading…")}</div>`; return; }
+  const fill = { summary: crFillSummary, echoes: crFillEchoes, habits: crFillHabits, rhythm: crFillRhythm, distance: crFillDistance, load: crFillLoad,
+    presence: crFillPresence, edges: crFillEdges, voices: crFillVoices, texture: crFillTexture, time: crFillTime }[CR.tab] || crFillSummary;
+  fill(body);
+  const foot = document.createElement("div");
+  foot.className = "crfoot";
+  foot.textContent = CR.foot;
+  box.appendChild(foot);
+}
+function crBtn(label, tip, fn, cls = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.title = tip;
+  if (cls) b.className = cls;
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.onclick = (e) => { e.stopPropagation(); fn(b, e); };
+  return b;
+}
+function crBar(box, p, minimal = false) {
+  const row = document.createElement("div");
+  row.className = "crbar";
+  if (!minimal) {
+    const seg = document.createElement("span");
+    seg.className = "crseg";
+    for (const [v, l, tip] of CR_SCOPES) {
+      const label = v === "all" && crProject() ? "Whole project" : l;
+      const b = crBtn(label, tip, () => { CR.scope = v; crRefresh(); }, CR.scope === v ? "on" : "");
+      seg.appendChild(b);
+    }
+    row.appendChild(seg);
+  }
+  row.appendChild(crBtn("Read Again", "Read the page again now", () => crRefresh()));
+  row.appendChild(crBtn("A−", "Smaller text in the panel", () => commentSize(-1), "rwsz"));
+  row.appendChild(crBtn("A+", "Larger text in the panel", () => commentSize(1), "rwsz"));
+  row.appendChild(crBtn("⤢", CR.wide ? "Back to the panel's usual width" : "Widen the panel (most of the window)", () => { CR.wide = !CR.wide; crRender(); }, CR.wide ? "on" : ""));
+  box.appendChild(row);
+}
+function crList(body, items, empty) {
+  const ul = document.createElement("div");
+  ul.className = "crlist";
+  if (!items.length && empty) { const d = document.createElement("div"); d.className = "critem muted"; d.textContent = empty; ul.appendChild(d); }
+  for (const it of items) {
+    const d = document.createElement("div");
+    d.className = "critem" + (it.cls ? " " + it.cls : "") + (it.go ? " go" : "");
+    if (it.html) d.innerHTML = it.html; else d.textContent = it.text;
+    if (it.tip) d.title = it.tip;
+    if (it.go) { d.onclick = () => { for (const x of ul.querySelectorAll(".critem.on")) x.classList.remove("on"); d.classList.add("on"); it.go(); }; }
+    if (it.menu) d.oncontextmenu = (e) => { e.preventDefault(); showMenu(d, it.menu()); };
+    ul.appendChild(d);
+  }
+  body.appendChild(ul);
+  return ul;
+}
+const crNote = (body, html) => { const d = document.createElement("div"); d.className = "crnote"; d.innerHTML = html; body.appendChild(d); return d; };
+function crCard(body, title, note) {
+  const c = document.createElement("div");
+  c.className = "crcard";
+  c.innerHTML = `<div class="crhd"><b>${crE(title)}</b><span>${crE(note || "")}</span></div>`;
+  body.appendChild(c);
+  return c;
+}
+function crLine(card, html, links) {
+  const d = document.createElement("div");
+  d.className = "crln";
+  d.innerHTML = html;
+  if (links) for (const a of d.querySelectorAll("a[data-go]")) a.onclick = (e) => { e.preventDefault(); crLink(a.dataset.go); };
+  card.appendChild(d);
+  return d;
+}
+function crLink(href) {
+  const [kind, val] = href.split(/:(.*)/s);
+  if (kind === "person") { CR.tab = "presence"; crRender(); crPresencePick(+val, null); return; }
+  if (kind === "voices") { CR.tab = "voices"; CR.voiceMode = 0; crRender(); return; }
+  if (kind === "edges") { CR.tab = "edges"; CR.edgeEnd = val === "1"; crRender(); return; }
+  if (kind === "echo") { const e = CR.m.echoes.find((x) => x.second === +val); CR.tab = "echoes"; crRender(); if (e) crShow([crW(CR.part, e.second), crW(CR.part, e.first)], [], crW(CR.part, e.first)); return; }
+  if (kind === "habit") { CR.tab = "habits"; crRender(); crHabitPick(val); return; }
+  if (kind === "rhythm") { CR.tab = "rhythm"; crRender(); crWavePick(+val); }
+}
+// a word read as voice from now on (Creole or dialect): never an echo or a habit
+function crWordMenu(words) {
+  return [...words.map((w) => ({ label: `Read “${w}” as Voice (Creole or Dialect)`, fn: () => crAddVoice(w) })), "-",
+    { label: "Words Read as Voice…", fn: crEditVoice }];
+}
+function crAddVoice(w) {
+  const v = crVoice();
+  v.add(w.toLowerCase());
+  S.settings.crVoice = [...v].sort();
+  saveSettings();
+  toast(`“${w}” is read as voice from now on.`, 3000);
+  crRefresh();
+}
+async function crEditVoice() {
+  const d = document.createElement("div");
+  d.innerHTML = `<p>Your own words read as Creole or dialect voice (one a line). The built-in list and words spoken in the text are read as voice anyway.</p><textarea rows="10" style="width:100%"></textarea>`;
+  const ta = d.querySelector("textarea");
+  ta.value = [...crVoice()].sort().join("\n");
+  const ok = await ask("Words Read as Voice", d, [["OK", 1, true]]);
+  if (!ok) return;
+  S.settings.crVoice = [...new Set(ta.value.split("\n").map((x) => x.trim().toLowerCase()).filter(Boolean))].sort();
+  saveSettings();
+  crRefresh();
+}
+// -- Summary
+function crFillSummary(body) {
+  const C = CR.mod, p = CR.part, m = CR.m;
+  const loud = crLoud().sort((a, b) => b.score - a.score);
+  const pat = m.echoes.filter((e) => e.kind);
+  let c = crCard(body, "Echoes", "words heard twice, close together");
+  crLine(c, `<span class="crbig">${loud.length}</span> worth a look · ${C.perK(loud.length, p.n_narr).toFixed(1)} per 1,000 words (shelf ${crNorm("echo_per_k")}) · ${pat.length} patterned ones set aside`);
+  for (const e of loud.slice(0, 4)) {
+    const w0 = p.words[e.second];
+    crLine(c, `<a href="#" data-go="echo:${e.second}"><b>${crE(e.word)}</b></a> <span class="muted">${e.dist} words apart</span><br>${crE(crSnip(p, w0[1], w0[2], w0[3], 45))}`, true);
+  }
+  const r = m.rhythm;
+  c = crCard(body, "Rhythm", "every sentence of narration");
+  crWave(c, r, 64, (i) => crLink("rhythm:" + i));
+  if (r.n) crLine(c, `Sentences average <b>${r.mean} words</b> (shelf ${crNorm("mean")}) · variation ${r.var} (shelf ${crNorm("var")}) · ${r.short} of five words or fewer · ${r.flat_runs.length} flat stretch${r.flat_runs.length === 1 ? "" : "es"}`);
+  c = crCard(body, "Habits", "whole document, narration, against the shelf");
+  if (CR.habitList.length) for (const h of CR.habitList.slice(0, 5)) crLine(c, `<a href="#" data-go="habit:${crE(h.phrase)}"><b>${crE(h.phrase)}</b></a> ${h.count} times <span class="muted">×${h.ratio}</span>`, true);
+  else crLine(c, `<span class="muted">Nothing used far more than the shelf uses it.</span>`);
+  const d = m.distance;
+  c = crCard(body, "Distance", "per 1,000 words of narration");
+  const bits = C.DIST_GROUPS.map(([key, label]) => `${crE(label)} <b>${C.perK(Object.values(d[key]).reduce((a, b) => a + b, 0), d.n).toFixed(1)}</b> <span class="muted">(shelf ${crNorm(key)})</span>`);
+  bits.push(`adverbs on speech tags <b>${d.tags.length}</b>`);
+  crLine(c, bits.join(" · "));
+  const ld = m.load;
+  c = crCard(body, "Load", "for reference, not a grade");
+  crLine(c, `${ld.long_sents.length} sentences over 35 words · ${ld.clusters.length} cluster${ld.clusters.length === 1 ? "" : "s"} of long sentences · ${ld.long_pars.length} paragraph${ld.long_pars.length === 1 ? "" : "s"} over 220 words · reading ease ${C.rnd(ld.flesch)} <span class="muted">(shelf ${crNorm("flesch")}; Creole not counted against it)</span>`);
+  // the scenes and the people
+  const what = CR.scope === "all" ? "chapters" : "scenes";
+  c = crCard(body, "People and scenes", "Presence and Edges");
+  const names = CR.presence.slice(0, 6).map((r, i) => `<a href="#" data-go="person:${i}">${crE(r.name)}</a> ${r.total}`).join(", ");
+  crLine(c, `${CR.units.length} ${what} · ${names || "no characters found yet"}`, true);
+  if (CR.lines.length) {
+    const guess = CR.lines.filter((ln) => ["turn", "spoken to", "unknown"].includes(ln.how)).length;
+    const pr = CR.profiles.slice(0, 3);
+    crLine(c, `<a href="#" data-go="voices:0">Voices</a>: ${CR.lines.length} lines of dialogue (${guess} of them guessed)${pr.length ? " · most heard: " + pr.map((x) => `${crE(crDisplay(x.speaker))} ${x.lines}`).join(", ") : ""}`, true);
+  }
+  const opens = new Map();
+  for (const [, , e] of CR.edgeUnits) opens.set(e.open_kind, (opens.get(e.open_kind) || 0) + 1);
+  const top = C.mostCommon(opens, 2);
+  if (top.length) crLine(c, `<a href="#" data-go="edges:0">Openings</a>: mostly ${top.map(([k, n]) => `${C.EDGE_LABEL[k].toLowerCase()} (${n})`).join(" and ")} · <a href="#" data-go="edges:1">endings</a>`, true);
+  c = crCard(body, "Voice", "read as voice, never as error");
+  const tv = new Map();
+  for (const wd of p.words) { const k = C.base(wd[0]); if (p.voice.has(k)) tv.set(k, (tv.get(k) || 0) + 1); }
+  const common = C.mostCommon(tv, 10);
+  crLine(c, `${p.voice_count} words of Creole or dialect (${tv.size} different)${common.length ? ": " + common.map(([k]) => crE(k)).join(", ") : ""}. They're left out of Echoes and Habits and not counted against the reading. Right-click a word in Echoes or Habits to add it.`);
+}
+// -- Echoes
+function crFillEchoes(body) {
+  const p = CR.part;
+  const loud = CR.m.echoes.filter((e) => !e.kind && e.score >= 0.9).sort((a, b) => b.score - a.score);
+  const pat = CR.m.echoes.filter((e) => e.kind);
+  crNote(body, `${loud.length} echoes in narration, loudest first: how unusual the word is × how close the two are. Click one to see both in the page.`);
+  const items = loud.map((e) => {
+    const w0 = p.words[e.second];
+    const n = Math.max(1, Math.min(5, CR.mod.rnd(e.score * 1.6)));
+    return { html: `<b>${crE(e.word)}</b> · ${e.dist} words apart <span class="crdots">${"●".repeat(n)}${"○".repeat(5 - n)}</span><br>${crE(crSnip(p, w0[1], w0[2], w0[3], 50))}`,
+      tip: `Loudness ${e.score.toFixed(1)}. Right-click: read “${e.word}” as voice from now on.`,
+      go: () => crShow([crW(p, e.second), crW(p, e.first)], [], crW(p, e.first)), menu: () => crWordMenu([CR.mod.base(e.word)]) };
+  });
+  if (pat.length) {
+    items.push({ text: `SET ASIDE AS PATTERNED · ${pat.length}`, cls: "crhead" });
+    for (const e of pat) { const w0 = p.words[e.second]; items.push({ html: `${crE(e.word)} [${crE(CR_KIND[e.kind] || e.kind)}]<br>${crE(crSnip(p, w0[1], w0[2], w0[3], 40))}`, cls: "muted", go: () => crShow([crW(p, e.second), crW(p, e.first)], [], crW(p, e.first)) }); }
+  }
+  crList(body, items, "No echoes to speak of.");
+}
+// -- Habits
+function crHabitPlaces(phrase) {
+  const out = [];
+  for (const hp of CR.habitParts) for (const [i, n] of hp.find(phrase)) { const a = hp.words[i], b = hp.words[i + n - 1]; out.push([hp, a[1], a[2], b[1] === a[1] ? b[3] : hp.pars[a[1]].length]); }
+  return out;
+}
+function crHabitPick(phrase) { crCycle("h|" + phrase, crHabitPlaces(phrase), `“${phrase}”`); }
+function crFillHabits(body) {
+  crNote(body, "Phrases of common words used far more than the shelf uses them, in narration: your recurring moves, across the whole document. Click one to mark every instance; click again for the next.");
+  const t = document.createElement("table");
+  t.className = "crtable";
+  t.innerHTML = `<thead><tr><th>Phrase</th><th>Times</th><th>× shelf</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  for (const h of CR.habitList) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${crE(h.phrase)}</td><td>${h.count}</td><td>×${h.ratio}</td>`;
+    tr.title = `${h.per_k.toFixed(2)} per 1,000 words here; the shelf ${h.ref_per_k.toFixed(3)}`;
+    tr.onclick = () => { for (const x of tb.querySelectorAll("tr.on")) x.classList.remove("on"); tr.classList.add("on"); crHabitPick(h.phrase); };
+    tr.oncontextmenu = (e) => { e.preventDefault(); const ws = h.phrase.split(" ").filter((w) => !CR.mod.STOP.has(w)); if (ws.length) showMenu(tr, crWordMenu(ws)); };
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  body.appendChild(t);
+  if (!CR.habitList.length) crNote(body, `<span class="muted">Nothing used far more than the shelf uses it.</span>`);
+}
+// -- Rhythm: every sentence of narration as a bar, start to end; flat stretches shaded
+function crWave(parent, r, height, pick) {
+  const cv = document.createElement("canvas");
+  cv.className = "crwave";
+  cv.style.height = height + "px";
+  cv.title = "Every sentence of narration, start to end: the taller the bar, the longer the sentence. Shaded: a flat stretch (six or more sentences of much the same length). Click a bar to go to that sentence.";
+  parent.appendChild(cv);
+  const draw = () => {
+    const w = cv.clientWidth || 300, h = height, dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext("2d");
+    g.scale(dpr, dpr);
+    const dark = document.body.classList.contains("dark");
+    const lens = r.lens || [], n = lens.length;
+    if (!n) { g.fillStyle = "#999"; g.font = "12px sans-serif"; g.textAlign = "center"; g.fillText("No narration here", w / 2, h / 2); return; }
+    const bw = w / n;
+    g.fillStyle = dark ? "rgba(243,210,122,0.27)" : "rgba(243,210,122,0.43)";
+    for (const [a, b] of r.flat_runs || []) g.fillRect(a * bw, 0, Math.max(2, (b - a + 1) * bw), h);
+    const mid = h / 2;
+    g.fillStyle = "rgba(120,125,135,0.47)";
+    g.fillRect(0, mid, w, 1);
+    lens.forEach((L, i) => {
+      const v = Math.min(L, 45) / 45 * (mid - 2);
+      let c = L >= 35 ? (dark ? "#e08a62" : "#b5532f") : (dark ? "#6d9fd6" : "#3b6ea8");
+      if (i === CR.waveCur) c = "#d9a92c";
+      g.globalAlpha = L <= 5 && i !== CR.waveCur ? 0.6 : 1;
+      g.fillStyle = c;
+      g.fillRect(i * bw, mid - v, Math.max(1, bw - 0.4), Math.max(1, 2 * v));
+    });
+    g.globalAlpha = 1;
+  };
+  requestAnimationFrame(draw);
+  cv.addEventListener("redraw", draw);
+  cv.onclick = (e) => {
+    const n = (r.lens || []).length;
+    if (!n) return;
+    const rc = cv.getBoundingClientRect();
+    const i = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - rc.left) / Math.max(1, rc.width) * n)));
+    CR.waveCur = i;
+    draw();
+    pick(i);
+  };
+  return cv;
+}
+function crWavePick(i) {
+  const r = CR.m.rhythm;
+  if (!r.n) return;
+  CR.waveCur = i;
+  crShow([crS(CR.part, r.sents[i])]);
+  toast(`Sentence ${i + 1} of ${r.lens.length}: ${r.lens[i]} words`, 2500);
+  for (const cv of document.querySelectorAll(".cread .crwave")) cv.dispatchEvent(new Event("redraw"));
+}
+function crFillRhythm(body) {
+  const r = CR.m.rhythm, p = CR.part;
+  crWave(body, r, 110, crWavePick);
+  if (!r.n) { crNote(body, "No narration here."); return; }
+  const ops = r.top_openings.slice(0, 5).map(([w, n]) => `${crE(w[0].toUpperCase() + w.slice(1))} ${n}`).join(", ");
+  crNote(body, `Sentences of narration: <b>${r.n}</b>, averaging <b>${r.mean} words</b> (shelf ${crNorm("mean")}); variation ${r.var} (shelf ${crNorm("var")}; higher is more varied). ${r.short} of five words or fewer, ${r.long} of forty or more. Most common openings: ${ops}. A pronoun or his/her opens ${CR.mod.rnd(r.pronoun_lead * 100)}% (shelf ${CR.mod.rnd((+crNorm("pronoun_lead") || 0) * 100)}%).`);
+  const items = [];
+  for (const [a, b] of r.flat_runs) {
+    const ls = r.lens.slice(a, b + 1);
+    items.push({ html: `<b>Flat stretch</b>: ${b - a + 1} sentences of ${Math.min(...ls)}–${Math.max(...ls)} words<br>${crE(crSentText(p, p.sents[r.sents[a]]))}`, go: () => crShow(r.sents.slice(a, b + 1).map((x) => crS(p, x))) });
+  }
+  for (const [w, a, b] of r.open_runs) {
+    items.push({ html: `<b>${b - a + 1} sentences in a row</b> open with “${crE(w[0].toUpperCase() + w.slice(1))}”<br>${crE(crSentText(p, p.sents[r.sents[a]]))}`, go: () => crShow(r.sents.slice(a, b + 1).map((x) => crW(p, p.sents[x][5]))) });
+  }
+  crList(body, items, "No flat stretches and no runs of the same opening.");
+}
+// -- Distance
+function crFillDistance(body) {
+  const C = CR.mod, d = CR.m.distance, p = CR.part;
+  crNote(body, "The words that put a layer between reader and character, per 1,000 words of narration. Click a word to mark it in the page.");
+  const t = document.createElement("table");
+  t.className = "crtable crdist";
+  t.innerHTML = `<thead><tr><th></th><th>Here</th><th>Shelf</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  const row = (cells, cls, go) => { const tr = document.createElement("tr"); if (cls) tr.className = cls; tr.innerHTML = cells.map((x) => `<td>${x}</td>`).join(""); if (go) tr.onclick = () => { for (const x of tb.querySelectorAll("tr.on")) x.classList.remove("on"); tr.classList.add("on"); go(); }; tb.appendChild(tr); };
+  for (const [key, label] of C.DIST_GROUPS) {
+    const tot = Object.values(d[key]).reduce((a, b) => a + b, 0);
+    row([`<b>${crE(label)}</b>`, C.perK(tot, d.n).toFixed(1), crNorm(key)], "grp");
+    for (const [wd, n] of Object.entries(d[key]).sort((a, b) => b[1] - a[1])) {
+      row([crE(wd), n, ""], "sub", () => { const spans = p.find(wd).map(([i, k]) => { const a = p.words[i], b = p.words[i + k - 1]; return [p, a[1], a[2], b[3]]; }); crCycle("d|" + wd, spans, `“${wd}”`); });
+    }
+  }
+  row([`<b>Adverbs on speech tags</b>`, d.tags.length, `${crNorm("tags")} /1,000`], "grp");
+  for (const k of d.tags) { const w0 = p.words[k], w1 = p.words[k + 1]; row([`${crE(w0[0])} ${crE(w1[0])}`, "", ""], "sub", () => crShow([[p, w0[1], w0[2], w1[3]]])); }
+  t.appendChild(tb);
+  body.appendChild(t);
+}
+// -- Load
+function crFillLoad(body) {
+  const ld = CR.m.load, p = CR.part;
+  crNote(body, `Reading ease ${CR.mod.rnd(ld.flesch)} (shelf ${crNorm("flesch")}), for reference only: Creole isn't counted against it. Long sentences, clusters of them and very long paragraphs, to look at, not to cut.`);
+  const items = [];
+  for (const grp of ld.clusters) items.push({ html: `<b>Cluster</b>: ${grp.map((g) => p.sents[g][3]).join(" + ")} words in four sentences<br>${crE(crSentText(p, p.sents[grp[0]]))}`, go: () => crShow(grp.map((g) => crS(p, g))) });
+  for (const si of ld.long_sents) items.push({ html: `<b>${p.sents[si][3]} words</b><br>${crE(crSentText(p, p.sents[si]))}`, go: () => crShow([crS(p, si)]) });
+  for (const pi of ld.long_pars) { const n = p.words.filter((w) => w[1] === pi).length; items.push({ html: `<b>Paragraph of ${n} words</b><br>${crE(crSentText(p, [pi, 0, p.pars[pi].length]))}`, go: () => crShow([[p, pi, 0, p.pars[pi].length]]) }); }
+  crList(body, items, "No sentence over 35 words and no very long paragraph.");
+}
+// -- Presence: a track per character, a square per chapter or scene, darker for more mentions
+function crPresencePick(row, col) {
+  const r = CR.presence[row];
+  if (!r) return;
+  let spans = [];
+  if (col == null) { for (const u of [...r.hits.keys()].sort((a, b) => a - b)) { const [part, at] = r.hits.get(u); spans.push(...at.map((i) => crW(part, i))); } }
+  else { const h = r.hits.get(col); spans = h ? h[1].map((i) => crW(h[0], i)) : []; }
+  crCycle(`p|${r.key}|${col}`, spans, r.name + (col == null ? "" : ` in ${CR.units[col][0]}`));
+}
+function crFillPresence(body) {
+  const what = CR.scope === "all" ? "chapter" : "scene";
+  const top = document.createElement("div");
+  top.className = "crtop";
+  crNote(top, `Who appears where, ${what} by ${what} (${CR.units.length} ${what}s): the darker, the more often named. Click a square to mark them there. Roles count too (the boy, her mother); use Characters… to join a role to a name.`);
+  top.appendChild(crBtn("Characters…", "Put right who the characters are: the same person under two names, a name that isn't a character, a name it missed", crEditCharacters));
+  body.appendChild(top);
+  if (!CR.presence.length) { crNote(body, `<span class="muted">No characters found here yet.</span>`); return; }
+  const mx = Math.max(1, ...CR.presence.map((r) => Math.max(0, ...[...r.hits.values()].map((h) => h[1].length))));
+  const t = document.createElement("table");
+  t.className = "crgrid";
+  const hd = document.createElement("tr");
+  hd.innerHTML = `<th></th>` + CR.units.map((u, i) => `<th title="${crE(u[0])}">${CR.units.length <= 30 ? i + 1 : ""}</th>`).join("");
+  t.appendChild(hd);
+  CR.presence.forEach((r, ri) => {
+    const tr = document.createElement("tr");
+    const nm = document.createElement("td");
+    nm.className = "crname";
+    nm.textContent = r.name;
+    nm.title = `${r.name}: ${r.total} mentions. Click for each in turn.`;
+    nm.onclick = () => crPresencePick(ri, null);
+    tr.appendChild(nm);
+    CR.units.forEach((u, ci) => {
+      const td = document.createElement("td");
+      const n = r.hits.has(ci) ? r.hits.get(ci)[1].length : 0;
+      td.className = "crcell" + (n ? "" : " none");
+      if (n) { td.style.background = `rgba(59,110,168,${(0.18 + 0.82 * Math.min(1, n / mx)).toFixed(2)})`; td.title = `${r.name} in ${u[0]}: ${n}`; td.onclick = () => crPresencePick(ri, ci); }
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  const wrap = document.createElement("div");
+  wrap.className = "crgridwrap";
+  wrap.appendChild(t);
+  body.appendChild(wrap);
+}
+async function crEditCharacters() {
+  const C = CR.mod;
+  const names = CR.presence.map((r) => r.name);
+  if (CR.lines.some((ln) => ln.speaker === C.NARRATOR)) names.unshift(C.NARRATOR);
+  const corr = crCorr(null, true);
+  const where = CR.scope === "here" && CR.part ? `for “${CR.part.title}” only` : "for the whole document";
+  const d = document.createElement("div");
+  d.className = "crchars";
+  d.innerHTML = `<p>The characters Close Reading found here. Choose one, then say what's right. Your corrections are kept with this document, ${crE(where)}.</p>
+    <select size="9" style="width:100%"></select>
+    <div class="crrow"><button type="button" data-a="same">Same Person As…</button><button type="button" data-a="not">Not a Character</button><button type="button" data-a="add">Add a Name…</button><button type="button" data-a="forget">Forget My Corrections</button></div>
+    <div class="crsum muted"></div>
+    <div class="crsub" hidden><label><span></span> <input list="crnames" style="width:100%"></label><datalist id="crnames"></datalist><div class="crrow"><button type="button" data-a="ok">OK</button><button type="button" data-a="cancel">Cancel</button></div></div>`;
+  const sel = d.querySelector("select"), sum = d.querySelector(".crsum"), sub = d.querySelector(".crsub"), inp = sub.querySelector("input");
+  const fillSel = () => { sel.textContent = ""; for (const n of names) { const o = document.createElement("option"); o.textContent = n; sel.appendChild(o); } };
+  const show = () => {
+    const bits = [...Object.entries(corr.merge).map(([a, b]) => `${a} = ${b}`), ...corr.not.map((x) => `not ${x}`), ...corr.add.map((x) => `added ${x}`)];
+    sum.textContent = "Your corrections: " + (bits.length ? bits.join("; ") : "none yet.");
+  };
+  let pending = null;
+  const askSub = (label, opts, then) => { sub.hidden = false; sub.querySelector("span").textContent = label; inp.value = ""; d.querySelector("#crnames").innerHTML = opts.map((o) => `<option value="${crE(o)}">`).join(""); pending = then; inp.focus(); };
+  d.onclick = (e) => {
+    const a = e.target.dataset && e.target.dataset.a;
+    if (!a) return;
+    const name = sel.value;
+    if (a === "same" && name) askSub(`${name} is the same person as:`, names.filter((x) => x !== name), (v) => { corr.merge[name.toLowerCase()] = v; names.splice(names.indexOf(name), 1); });
+    else if (a === "not" && name) { corr.not.push(name.toLowerCase()); names.splice(names.indexOf(name), 1); }
+    else if (a === "add") askSub("A name (or a role, like the old man) it missed:", [], (v) => { corr.add.push(v); names.push(v); });
+    else if (a === "forget") { corr.merge = {}; corr.not = []; corr.add = []; }
+    else if (a === "ok") { const v = inp.value.trim(); if (v && pending) pending(v); sub.hidden = true; pending = null; }
+    else if (a === "cancel") { sub.hidden = true; pending = null; }
+    fillSel(); show();
+  };
+  fillSel(); show();
+  const ok = await ask("Characters", d, [["OK", 1, true]]);
+  if (!ok) return;
+  crSetCorr(corr);
+  CR.tab = "presence";
+  crRefresh();
+}
+// -- Edges: how each scene (or chapter) opens and closes
+function crFillEdges(body) {
+  const C = CR.mod, units = CR.edgeUnits;
+  const what = CR.scope === "all" ? "chapters" : "scenes";
+  const tally = (key) => C.mostCommon(new Map(units.reduce((m, [, , e]) => m.set(e[key], (m.get(e[key]) || 0) + 1), new Map()))).map(([k, n]) => `${C.EDGE_LABEL[k]} ${n}`).join(" · ");
+  crNote(body, `How the ${units.length} ${what} open and close, read in sequence. <b>Openings:</b> ${tally("open_kind") || "—"}<br><b>Endings:</b> ${tally("close_kind") || "—"}`);
+  const seg = document.createElement("div");
+  seg.className = "crseg";
+  for (const [l, v] of [["Openings", false], ["Endings", true]]) seg.appendChild(crBtn(l, "", () => { CR.edgeEnd = v; crRender(); }, CR.edgeEnd === v ? "on" : ""));
+  body.appendChild(seg);
+  crList(body, units.map(([title, part, e]) => {
+    const si = e[CR.edgeEnd ? "close" : "open"], kind = e[CR.edgeEnd ? "close_kind" : "open_kind"];
+    return { html: `<b>${crE(title.slice(0, 40))}</b> · ${crE(C.EDGE_LABEL[kind])}<br>${crE(crSentText(part, part.sents[si], 160))}`, go: () => crShow([crS(part, si)]) };
+  }), "No scenes to read here.");
+}
+// -- Voices: who speaks each line; each speaker's profile; how alike any two sound
+function crFillVoices(body) {
+  const C = CR.mod, lines = CR.lines, p = CR.part;
+  const sure = lines.filter((ln) => ["tag", "yours", "tag (he/she)", "speech runs on"].includes(ln.how)).length;
+  const acted = lines.filter((ln) => ln.how.startsWith("action")).length;
+  const guess = lines.filter((ln) => ["turn", "spoken to", "unknown"].includes(ln.how)).length;
+  crNote(body, `${lines.length} lines of dialogue: ${sure} credited by a tag (she said) or by you, ${acted} by an action beside them, ${guess} guessed from the turn of the exchange. Right-click a line to say who speaks it.`);
+  const row = document.createElement("div");
+  row.className = "crbar";
+  const seg = document.createElement("span");
+  seg.className = "crseg";
+  ["Voices", "How Alike", "Lines"].forEach((l, i) => seg.appendChild(crBtn(l, "", () => { CR.voiceMode = i; crRender(); }, CR.voiceMode === i ? "on" : "")));
+  row.appendChild(seg);
+  const f = document.createElement("select");
+  f.title = "Show the lines of one speaker, or the ones that are only a guess";
+  const counts = new Map();
+  for (const ln of lines) if (ln.speaker) counts.set(ln.speaker, (counts.get(ln.speaker) || 0) + 1);
+  for (const [v, l] of [["", "All the lines"], ["?", "Only the guesses"], ...C.mostCommon(counts).map(([k, n]) => [k, `${crDisplay(k)} (${n})`])]) { const o = document.createElement("option"); o.value = v; o.textContent = l; f.appendChild(o); }
+  f.value = CR.voiceFilter;
+  f.onchange = () => { CR.voiceFilter = f.value; CR.voiceMode = 2; crRender(); };
+  row.appendChild(f);
+  body.appendChild(row);
+  const pct = (x) => CR.mod.rnd(x * 100);
+  if (CR.voiceMode === 0) {
+    crList(body, CR.profiles.map((pr) => {
+      const theirs = pr.theirs.slice(0, 8).map(([w]) => w).join(", ");
+      const phrases = pr.phrases.slice(0, 4).map(([g]) => `“${g}”`).join(" · ");
+      return { html: `<b>${crE(crDisplay(pr.speaker))}</b> — ${pr.lines} lines, ${pr.words.toLocaleString("en-GB")} words, ${pr.per_line} words a line<br>Questions in ${pct(pr.questions)}% of lines, exclamations in ${pct(pr.exclaims)}%, Creole ${pct(pr.creole)}% of words<br>Theirs: ${crE(theirs || "—")}${phrases ? "<br>Phrases: " + crE(phrases) : ""}`,
+        tip: "Click to list their lines", go: () => { CR.voiceFilter = pr.speaker; CR.voiceMode = 2; crRender(); } };
+    }), "Nobody here has enough to say for a profile yet (about 60 words of speech each in a chapter, 120 in the whole document).");
+  } else if (CR.voiceMode === 1) {
+    const ds = CR.pairs.map((x) => x.delta).sort((a, b) => a - b);
+    const med = ds.length ? ds[Math.floor(ds.length / 2)] : 1;
+    const dispIn = (text) => { for (const k of [...CR.charKeys].sort((a, b) => b.length - a.length)) if (text.startsWith(k + ":") || text.startsWith(k + " ")) return crDisplay(k) + text.slice(k.length); return text; };
+    crList(body, CR.pairs.map((x) => {
+      const feel = x.delta < 0.85 * med ? "among the most alike here" : x.delta <= 1.15 * med ? "as alike as most here" : "further apart than most here";
+      return { html: `<b>${crE(crDisplay(x.a))} and ${crE(crDisplay(x.b))}</b>: ${feel} (${x.delta.toFixed(2)})<br>${x.shared.length ? "Both lean on " + x.shared.map((w) => `“${crE(w)}”`).join(", ") + ". " : ""}Apart: ${x.apart.slice(0, 3).map((t) => crE(dispIn(t))).join("; ")}`,
+        tip: "Burrows's Delta on the commonest words of their speech, line length, questions and Creole: the lower, the more alike they sound" };
+    }), "Two speakers with a profile are needed to compare.");
+  } else {
+    const want = CR.voiceFilter;
+    const items = [];
+    for (const ln of lines) {
+      if (want === "?" && !["turn", "spoken to", "unknown"].includes(ln.how)) continue;
+      if (want && want !== "?" && ln.speaker !== want) continue;
+      const mark = { yours: " (yours)", turn: " ?", "spoken to": " ?", unknown: " ?" }[ln.how] || "";
+      items.push({ html: `<b>${crE(ln.speaker ? crDisplay(ln.speaker) : "Who?")}${mark}</b> · ${crE(ln.how)}<br>${crE(ln.text.slice(0, 220))}`, cls: mark.endsWith("?") ? "muted" : "",
+        go: () => crShow(ln.spans.map(([a, b]) => [p, ln.para, a, b])),
+        menu: () => [{ label: "Spoken By", sub: [...CR.charKeys.slice(0, 30).map((k) => ({ label: crDisplay(k), on: k === ln.speaker, fn: () => crCredit(ln, k) })), "-",
+          { label: "Someone Else…", fn: () => crCreditOther(ln) }] }, ...(ln.how === "yours" ? [{ label: "Back to the Guess", fn: () => crCredit(ln, null) }] : [])] });
+    }
+    crList(body, items, "No lines of dialogue here.");
+  }
+}
+function crCredit(ln, who) {
+  crSetLineCorr(ln.key, who);
+  CR.voiceMode = 2;
+  toast(who ? `Credited to ${crDisplay(who)}.` : "Back to the guess.", 2500);
+  crRefresh();
+}
+async function crCreditOther(ln) {
+  const d = document.createElement("div");
+  d.innerHTML = `<label>Who speaks this line? <input style="width:100%"></label>`;
+  const inp = d.querySelector("input");
+  setTimeout(() => inp.focus(), 50);
+  const ok = await ask("Spoken By", d, [["OK", 1, true]]);
+  if (ok && inp.value.trim()) crCredit(ln, inp.value.trim().toLowerCase());
+}
+// -- Texture: each scene's mix of dialogue, action, thought and description; its senses
+function crFillTexture(body) {
+  const C = CR.mod, rows = CR.texRows;
+  const tot = {}, sense = {};
+  let words = 0;
+  for (const [, , t] of rows) {
+    for (const [k, v] of Object.entries(t.mix)) tot[k] = (tot[k] || 0) + v * t.words;
+    for (const [k, v] of Object.entries(t.sense_counts)) sense[k] = (sense[k] || 0) + v;
+    words += t.words;
+  }
+  words = words || 1;
+  const mix = C.TEXTURE_LABEL.map(([k, lab]) => `<span style="color:${CR_TEX[k]}">■</span> ${lab} ${C.rnd(100 * (tot[k] || 0) / words)}%`).join(" · ");
+  const sn = Object.values(sense).reduce((a, b) => a + b, 0) || 1;
+  const senses = Object.keys(C.SENSES).map((k) => `${k} ${C.rnd(100 * (sense[k] || 0) / sn)}%`).join(" · ");
+  const what = CR.scope === "all" ? "chapter" : "scene";
+  crNote(body, `Each ${what}'s mix, in words: ${mix}<br>Senses (of the words of sense): ${senses}. Bands show tendencies, not exact proportions. Click a ${what} to go there.`);
+  const mx = Math.max(1, ...rows.map(([, , t]) => Math.max(...Object.values(t.senses))));
+  const box = document.createElement("div");
+  box.className = "crbands";
+  box.innerHTML = `<div class="crbrow hd"><span class="crbn"></span><span class="crbb muted">dialogue · action · thought · description</span><span class="crbs muted">senses</span></div>`;
+  rows.forEach(([name, part, t]) => {
+    const r = document.createElement("div");
+    r.className = "crbrow";
+    r.title = `${name} (${t.words} words): ${C.TEXTURE_LABEL.map(([k, lab]) => `${lab.toLowerCase()} ${C.rnd(100 * (t.mix[k] || 0))}%`).join(", ")}\nSenses per 1,000 words: ${Object.entries(t.senses).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}`;
+    r.innerHTML = `<span class="crbn">${crE(name)}</span><span class="crbb">${C.TEXTURE_LABEL.map(([k]) => `<i style="flex:${t.mix[k] || 0};background:${CR_TEX[k]}"></i>`).join("")}</span><span class="crbs">${Object.keys(C.SENSES).map((k) => `<i style="height:${Math.max(4, 100 * Math.min(1, (t.senses[k] || 0) / mx))}%;background:${CR_SENSE[k]}"></i>`).join("")}</span>`;
+    r.onclick = () => crShow([crS(part, t.first)]);
+    box.appendChild(r);
+  });
+  body.appendChild(box);
+}
+// -- Over Time: snapshots, then and now; or two chapters side by side (kept on this device, for this document)
+const CR_ROWS = [["words", "Words", 0, ""], ["speech_pct", "Dialogue (% of words)", 0, "%"], ["echoes_k", "Echoes per 1,000 words", 1, ""], ["echoes", "Echoes worth a look", 0, ""],
+  ["sent_mean", "Words to a sentence", 1, ""], ["sent_var", "Variation in sentence length", 2, ""], ["flat", "Flat stretches", 0, ""], ["short_pct", "Sentences of 5 words or fewer", 0, "%"],
+  ["filter_k", "Filter verbs per 1,000", 1, ""], ["began_k", "“Began to” per 1,000", 2, ""], ["hedges_k", "Hedges per 1,000", 1, ""], ["intens_k", "Intensifiers per 1,000", 1, ""],
+  ["tags_k", "Adverbs on speech tags per 1,000", 2, ""], ["long_k", "Sentences over 35 words per 1,000", 1, ""], ["clusters", "Clusters of long sentences", 0, ""], ["flesch", "Reading ease", 0, ""],
+  ["voice_pct", "Creole and dialect (% of words)", 1, "%"], ["tex_dialogue", "Texture: dialogue", 0, "%"], ["tex_action", "Texture: action", 0, "%"], ["tex_thought", "Texture: thought", 0, "%"],
+  ["tex_description", "Texture: description", 0, "%"], ["sense_sight", "Senses: sight (of the sense words)", 0, "%"], ["sense_sound", "Senses: sound", 0, "%"], ["sense_smell", "Senses: smell", 0, "%"],
+  ["sense_touch", "Senses: touch", 0, "%"], ["sense_taste", "Senses: taste", 0, "%"], ["scenes", "Scenes", 0, ""], ["lines", "Lines of dialogue", 0, ""]];
+function crDigest(part, scenes, chars, lines, profiles, habits) {
+  const C = CR.mod;
+  const m = C.measures(part), r = m.rhythm, d = m.distance, ld = m.load, n = d.n || 1;
+  const loud = m.echoes.filter((e) => !e.kind && e.score >= 1.2);
+  if (!chars) chars = C.characters(part);
+  const tex = C.texture(part, scenes.length ? scenes : [0], chars);
+  const words = tex.reduce((a, t) => a + t.words, 0) || 1;
+  const sense = {};
+  for (const t of tex) for (const [k, v] of Object.entries(t.sense_counts)) sense[k] = (sense[k] || 0) + v;
+  const sn = Object.values(sense).reduce((a, b) => a + b, 0) || 1;
+  const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+  const opens = {};
+  for (const e of C.edges(part, scenes.length ? scenes : [0])) opens[e.open_kind] = (opens[e.open_kind] || 0) + 1;
+  const out = { words: part.n, speech_pct: 100 * (1 - part.n_narr / Math.max(1, part.n)), echoes_k: C.perK(loud.length, n), echoes: loud.length,
+    sent_mean: r.mean || 0, sent_var: r.var || 0, flat: (r.flat_runs || []).length, short_pct: 100 * (r.short || 0) / Math.max(1, r.n || 0),
+    filter_k: C.perK(sum(d.filter), n), began_k: C.perK(sum(d.began), n), hedges_k: C.perK(sum(d.hedges), n), intens_k: C.perK(sum(d.intens), n),
+    tags_k: C.perK(d.tags.length, n), long_k: C.perK(ld.long_sents.length, n), clusters: ld.clusters.length, flesch: ld.flesch,
+    voice_pct: 100 * part.voice_count / Math.max(1, part.n), scenes: (scenes.length ? scenes : [0]).length, lines: (lines || []).length, openings: opens,
+    echo_words: [...loud].sort((a, b) => b.score - a.score).slice(0, 12).map((e) => e.word), people: chars.slice(0, 10).map((c) => [c.name, c.count]) };
+  for (const [k] of C.TEXTURE_LABEL) out["tex_" + k] = 100 * tex.reduce((a, t) => a + (t.mix[k] || 0) * t.words, 0) / words;
+  for (const k of Object.keys(C.SENSES)) out["sense_" + k] = 100 * (sense[k] || 0) / sn;
+  if (profiles) out.voices = profiles.slice(0, 8).map((p) => ({ who: p.speaker, lines: p.lines, per_line: p.per_line, questions: p.questions, creole: p.creole, theirs: p.theirs.slice(0, 6).map(([w]) => w) }));
+  if (habits) out.habits = habits.slice(0, 12).map((h) => [h.phrase, h.count, h.ratio]);
+  return out;
+}
+const crSnapKey = () => "crsnaps:" + crKey();
+const crHereTitle = () => (CR.part ? { here: CR.part.title, all: "(whole document)", sel: "(the selection)" }[CR.scope] : "");
+function crNow() { return crDigest(CR.part, CR.scenes, CR.mod.characters(CR.part, crCorr()), CR.lines, CR.profiles, CR.scope === "all" ? CR.habitList : null); }
+async function crTake() {
+  if (!CR.part || !CR.m) return;
+  const snaps = (await kvGet(crSnapKey())) || [];
+  const now = new Date();
+  const when = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  snaps.push({ when, title: crHereTitle(), scope: CR.scope, data: crNow() });
+  await kvSet(crSnapKey(), snaps.slice(-200));
+  toast(`Snapshot kept: ${crHereTitle()}, ${when}.`, 3000);
+  CR.otMode = 0; CR.otA = null; CR.otB = null;
+  crRender();
+}
+function crFmt(key, v) {
+  const r = CR_ROWS.find((x) => x[0] === key);
+  if (!r || typeof v !== "number") return v == null ? "—" : String(v);
+  return (r[2] === 0 ? Math.round(v).toLocaleString("en-GB") : v.toFixed(r[2])) + r[3];
+}
+async function crFillTime(body) {
+  const C = CR.mod;
+  const note = crNote(body, "");
+  const row = document.createElement("div");
+  row.className = "crbar";
+  const seg = document.createElement("span");
+  seg.className = "crseg";
+  ["Over Time", "Two Chapters"].forEach((l, i) => seg.appendChild(crBtn(l, "", () => { CR.otMode = i; CR.otA = null; CR.otB = null; crRender(); }, CR.otMode === i ? "on" : "")));
+  row.appendChild(seg);
+  row.appendChild(crBtn("Take a Snapshot", "Keep every measure of what's read now, to compare with later", crTake));
+  body.appendChild(row);
+  const pick = document.createElement("div");
+  pick.className = "crbar";
+  const a = document.createElement("select"), b = document.createElement("select");
+  const la = document.createElement("span"), lb = document.createElement("span");
+  pick.append(la, a, lb, b);
+  body.appendChild(pick);
+  const table = document.createElement("table");
+  table.className = "crtable crtime";
+  body.appendChild(table);
+  const now = crNow();
+  let snaps = [];
+  let chs = [];
+  const opt = (sel, v, l) => { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.appendChild(o); };
+  if (CR.otMode === 0) {
+    snaps = (await kvGet(crSnapKey())) || [];
+    const title = crHereTitle();
+    const mine = snaps.map((s, i) => [i, s]).filter(([, s]) => s.title === title);
+    la.textContent = "From"; lb.textContent = "to";
+    for (const [i, s] of [...mine].reverse()) { opt(a, i, `Snapshot of ${s.when}`); opt(b, i, `Snapshot of ${s.when}`); }
+    const nb = document.createElement("option"); nb.value = "now"; nb.textContent = "Now"; b.insertBefore(nb, b.firstChild);
+    b.value = CR.otB != null ? CR.otB : "now";
+    if (mine.length) a.value = CR.otA != null ? CR.otA : String(mine[0][0]);
+    const del = crBtn("✕", "Delete the snapshot chosen on the left", async () => { const i = +a.value; if (!mine.length || !(i >= 0)) return; snaps.splice(i, 1); await kvSet(crSnapKey(), snaps); CR.otA = null; crRender(); });
+    pick.appendChild(del);
+    note.innerHTML = mine.length ? `<b>${crE(title)}</b>: ${mine.length} snapshot${mine.length === 1 ? "" : "s"}. Take one before you revise and one after, and the change shows here. Snapshots are kept on this device, for this document.`
+      : `<b>${crE(title)}</b>: no snapshots yet. Take one now, revise, and come back: every measure will show then and now.`;
+  } else {
+    la.textContent = ""; lb.textContent = "and";
+    chs = CR.chapters.filter((c) => c.pars.reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0) >= 200);
+    chs.forEach((c, i) => { opt(a, i, c.title || "Before the first heading"); opt(b, i, c.title || "Before the first heading"); });
+    const here = Math.max(0, chs.findIndex((c) => CR.part && c.title === CR.part.title));
+    a.value = CR.otA != null ? CR.otA : String(here);
+    b.value = CR.otB != null ? CR.otB : String(Math.min(here + 1, Math.max(0, chs.length - 1)));
+    note.textContent = "Any two chapters side by side, every measure.";
+  }
+  a.onchange = () => { CR.otA = a.value; crRender(); };
+  b.onchange = () => { CR.otB = b.value; crRender(); };
+  const chDigest = (c) => {
+    const part = crPart(C, c.title, c.pars, c.refs, c.meta);
+    const scenes = c.meta && c.meta.length ? C.sceneStarts(c.meta) : [0];
+    const chars = C.characters(part, crCorr(c.title));
+    return crDigest(part, scenes, chars, C.speakers(part, chars, {}, [], scenes));
+  };
+  let A_ = null, B_ = null, ha = "Then", hb = "Now";
+  if (CR.otMode === 0) {
+    const ia = parseInt(a.value, 10);
+    A_ = snaps[ia] ? snaps[ia].data : null;
+    B_ = b.value === "now" ? now : (snaps[+b.value] ? snaps[+b.value].data : null);
+    if (b.value !== "now") hb = "Later";
+  } else {
+    A_ = chs[+a.value] ? chDigest(chs[+a.value]) : null;
+    B_ = chs[+b.value] ? chDigest(chs[+b.value]) : null;
+    ha = (chs[+a.value] || {}).title || "A"; hb = (chs[+b.value] || {}).title || "B";
+  }
+  if (!B_) return;
+  table.innerHTML = `<thead><tr><th></th><th>${crE(A_ ? ha.slice(0, 18) : "")}</th><th>${crE(hb.slice(0, 18))}</th><th>${A_ ? "Change" : ""}</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  for (const [k, label] of CR_ROWS) {
+    const va = A_ ? A_[k] : null, vb = B_[k];
+    let ch = "";
+    if (A_ && typeof va === "number" && typeof vb === "number") { const dd = vb - va; ch = Math.abs(dd) < 1e-9 ? "" : (dd > 0 ? "+" : "−") + crFmt(k, Math.abs(dd)); }
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${crE(label)}</td><td>${A_ ? crE(crFmt(k, va)) : ""}</td><td>${crE(crFmt(k, vb))}</td><td>${crE(ch)}</td>`;
+    tb.appendChild(tr);
+  }
+  const list = (x) => (x || []).map((y) => (Array.isArray(y) ? `${y[0]} ${y[1]}` : y)).join(", ");
+  for (const [k, label] of [["echo_words", "Loudest echoes"], ["people", "People"]]) {
+    const tr = document.createElement("tr");
+    tr.className = "wide";
+    tr.innerHTML = `<td>${label}</td><td colspan="3">${A_ ? crE(list(A_[k])) + "<br>→ " : ""}${crE(list(B_[k]))}</td>`;
+    tb.appendChild(tr);
+  }
+  table.appendChild(tb);
+}
+
+window.RN = { toggleCloseReading, CR, crRefresh, toggleWritingCheck, wcRun, WC, wcItems, wcFix, shownPanels, renderComments, rwCleanUpdate, rwFollowChanges, togglePreviewOnly, openChangesPanel, previewOnly, learnWords, get TA() { return TA; }, ghostTake, typingAidsMenu, predictWordsDialog, applyLook, rwOn, toggleRwLook, rwMenu, rwSync, rwStart, rememberPlace, recentList, openRecent, newBlankDoc, renderChanges, menuClearOf, TM, setMenuSee, showMenu, languageDialog, langTagAt, docLangTag, dictAt, thesaurus, measuredPage, previewPages, printPreview, closePreview, renderPreview, exportComments, commentEntries, PV, insertToc, updateToc, tocLines, pageBreaks, pageGeom, paintPageEnds, applyPageWidth, pageSetupDialog, toggleTrack, trackingHere, TRK, headerFooterDialog, mergeCells, splitCells, insertField, updateFields, fieldResult, stepChange, changeAtCaret, changesInPage, decideHere, decideIds, decideAll, changesDialog, toggleMarkup, setMarkup, nextMarkup, markupView, previewFinal, reviewItems, undoDecision, paintAuthors, specialCharDialog, convertQuotes, curlyFor, linkDialog, copyFormat, pasteFormat, get copiedFormat() { return copiedFormat; }, pastedLines, pasteMode, setPasteMode, pageStarts, browse, searchWeb, wordsToSearch, bookWhole, setDocDir: (d) => { docDir = d; }, bookMarksBlob, BK, bookHighlight, bookComment, bookCommentOp, bookBookmarkOp, exportBookMarks, paintBook, bookOn, setWordsLook, growFont, supSub, paraSpacing, pageBreak, startNewPage, fontWordsDialog, insertTableAt, tableRow, tableCol, tableDelete, tableEqual, tableLines, tableItems, cellOfSel, toggleTree, treeHidden, menuItems, menuItemsAll, toggleSpread, sizeSpread, saveAs, saveAsBlob, removeColours, changeCase, listLevel, restartNumbering, listItems, insertBookmark, goToBookmark, bookmarkName, toggleBookmarksPane, refreshBookmarksPane, BMP, bmOn, SRP, srOn, listAll, setOlTab, renderOutline, toggleOutline, outlineMove, outlineMoveMany, olStep, olLevelBy, undoOutline, OL, setOlTab, olTab, olCopy, olSaveSections, olSplitIntoProject, olChoose, olChooseClick, olChosenItems, olToggleBranch, olAllBranches, olMax, popNew, popListShow, popInsert, popOpenDraft, PN, draftOn, pmeta, setStatus, toggleInclude, targetsDialog, targetFigures, showInspector, moveTo, ED, selectAllShown, openJoined, selectClick, clearSel, joinedPieces, chooseAnotherFolder, noteFolders, chooseFolder, chooseProjectsFolder, pickFromFolder, lostPick, keepSpot, restoreSpot, showStart, toggleClassic, commandPalette, toggleFocus, chooseColour, colourOf, setGoal, goalNow, sideWidth, showSaved, importNoble, S, P, commentSize, importProject, newProject, importWord, listAll, replaceEverywhere, togglePop, popSave, goTo, showRecent, togglePageView, updateCorner, cornerFigures, pageMenu, spell, spellCheckNow, showDictionary, saveDictionary, openWordDoc, openMdFile, openDocFile, chooseWordDoc, addComment,
   commentAction, askAuthor, renderComments, toggleComments, goToWords, openProject, chooseProject, backToNotes, closeToStart, reopenProject, reopenDoc, openRoot, updateWordCopy, wordFlush, get wordDue() { return [...wordDue]; }, wordsIn, countWords, countBranch, codes, get findCur() { return findCur; }, openFind, findAll, findGo, replaceOne, replaceAll, showHeadings, importNotebook, shareNote, shareText, shareWord, copyForEmail, importWord, exportNotes, rtfBlob, saveOriginalRtf, useDocDir: (d) => { docDir = d; }, pickedNothing, deviceCheck, diag, renderTree, showPdfIn, addPdfEntry, openPdfReader, openSlides, closeReader, choosePdf, get reader() { return reader; }, exportProject, exportProjectTo, set testNoAsk(v) { RN_TEST_NOASK = v; }, newScrivener, scrivBackups, insertNote, fnOn, renderFootnotes, fontsDialog, PAGE_FONTS, compileDialog, compileBook, compileLines, compilePrint, compileModule, kvGet, kvSet, joinedParts, wordModule, saveFile, setActive, setSplit, get A() { return A; }, md, ed, flushSave, refresh, openNote, newNote, moveNote, addPictures, pasteLines, COMMANDS, VERSION };
 
 start();
