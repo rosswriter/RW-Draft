@@ -1089,6 +1089,7 @@ function panelTabs(p, cs) {
   rwChangesTab(p, cs, tab);
   if (rw && ED.project && !p.joined) tab("Ideas", "ideas");
   if (S.settings.wcShow && !p.joined) { const l = WC.issues.get(p); tab(l && l.length ? `Check ${l.length}` : "Check", "check"); }
+  if (S.settings.crShow && !p.joined) tab("Reading", "reading");
   const x = document.createElement("button");
   x.type = "button";
   x.className = "pclose";
@@ -2363,6 +2364,7 @@ for (const p of P) p.page.addEventListener("input", paintCommentWordsSoon);
 function renderComments() {
   paintCommentWordsSoon();
   wcStale();
+  if (typeof crOn === "function" && !crOn()) { crClearMarks(); for (const q of P) q.cpanel.classList.remove("crwide"); }
   for (const p of P) {
     const cs = (p.note && p.note.comments) || [];
     const open = cs.filter((c) => !c.done).length;
@@ -2372,7 +2374,7 @@ function renderComments() {
     p.hcomments.title = S.settings.showComments ? "Hide the comments" : "Show the comments";
     const insp = inspectorOn(p);
     const fn = fnOn(p);
-    const show = !!S.settings.showComments && (cs.length > 0 || insp || fn || rwOn() || (S.settings.wcShow && S.settings.ptab === "check")) && !p.el.hidden;
+    const show = !!S.settings.showComments && (cs.length > 0 || insp || fn || rwOn() || (S.settings.wcShow && S.settings.ptab === "check") || (S.settings.crShow && S.settings.ptab === "reading")) && !p.el.hidden;
     p.cpanel.hidden = !show;
     p.el.classList.toggle("cbelow", p.el.clientWidth < 760);
     if (!show) continue;
@@ -2381,6 +2383,7 @@ function renderComments() {
     if (rw && S.settings.ptab === "changes" && !p.joined) { renderChanges(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (rw && S.settings.ptab === "ideas" && !p.joined) { renderIdeas(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (S.settings.wcShow && S.settings.ptab === "check" && !p.joined) { renderCheck(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
+    if (S.settings.crShow && S.settings.ptab === "reading" && !p.joined) { renderReading(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && S.settings.ptab === "footnotes") { renderFootnotes(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (insp && ((S.settings.ptab || "notes") === "notes" || (!cs.length && !rw))) { renderInspector(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && !cs.length && !rw) { renderFootnotes(p, panelTabs(p, cs)); continue; }
@@ -5272,6 +5275,7 @@ document.addEventListener("keydown", (e) => {
   else if (c && e.altKey && !e.shiftKey && (k === "0" || e.code === "Digit0")) fn = () => commentSize(0);
   else if (c && e.altKey && !e.shiftKey && (k === "1" || e.code === "Digit1")) fn = () => fullPane("comments");
   else if (c && e.altKey && !e.shiftKey && (k === "2" || e.code === "Digit2")) fn = () => fullPane("review");
+  else if (c && e.altKey && !e.shiftKey && (k === "3" || e.code === "Digit3")) fn = toggleCloseReading;   // (1.28.0) as Ross Writer
   else if (c && e.altKey && !e.shiftKey && (k === "4" || e.code === "Digit4")) fn = toggleWritingCheck;   // (1.28.0) as Ross Writer
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === ">" || e.code === "Period") && hasWordsChosen()) fn = () => growFont(1);
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === "<" || e.code === "Comma") && hasWordsChosen()) fn = () => growFont(-1);
@@ -12607,7 +12611,8 @@ function rwMenu(name) {
     const nt = takeOut(base("notes"), RW_TOOLS.notes).got, e = takeOut(base("edit"), RW_TOOLS.edit).got;
     const spelling = (v.find((it) => it.label === "Spelling") || { sub: [] }).sub;
     const thes = r.filter((it) => it.label === "Thesaurus…");
-    const checks = [{ label: "Writing Check…", keys: "Ctrl+Alt+4", on: !!S.settings.wcShow, off: !S.store, fn: toggleWritingCheck }];
+    const checks = [{ label: "Close Reading…", keys: "Ctrl+Alt+3", on: !!S.settings.crShow && S.settings.ptab === "reading" && !!S.settings.showComments, off: !S.store, fn: toggleCloseReading },
+      { label: "Writing Check…", keys: "Ctrl+Alt+4", on: !!S.settings.wcShow, off: !S.store, fn: toggleWritingCheck }];
     return tidySeps([...spelling, "-", ...checks, ...thes, "-", ...nt, "-", ...e, "-", ...v.filter((it) => it.label === "Pop-up Draft" || it.label === "Typing Aids"), "-",
       { label: "Find or Do Anything…", fn: commandPalette, keys: "Ctrl+F1" }]);
   }
@@ -13841,7 +13846,1041 @@ function renderCheck(p, head) {
   if (hadKeys) ul.focus({ preventScroll: true });
 }
 
-window.RN = { toggleWritingCheck, wcRun, WC, wcItems, wcFix, shownPanels, renderComments, rwCleanUpdate, rwFollowChanges, togglePreviewOnly, openChangesPanel, previewOnly, learnWords, get TA() { return TA; }, ghostTake, typingAidsMenu, predictWordsDialog, applyLook, rwOn, toggleRwLook, rwMenu, rwSync, rwStart, rememberPlace, recentList, openRecent, newBlankDoc, renderChanges, menuClearOf, TM, setMenuSee, showMenu, languageDialog, langTagAt, docLangTag, dictAt, thesaurus, measuredPage, previewPages, printPreview, closePreview, renderPreview, exportComments, commentEntries, PV, insertToc, updateToc, tocLines, pageBreaks, pageGeom, paintPageEnds, applyPageWidth, pageSetupDialog, toggleTrack, trackingHere, TRK, headerFooterDialog, mergeCells, splitCells, insertField, updateFields, fieldResult, stepChange, changeAtCaret, changesInPage, decideHere, decideIds, decideAll, changesDialog, toggleMarkup, setMarkup, nextMarkup, markupView, previewFinal, reviewItems, undoDecision, paintAuthors, specialCharDialog, convertQuotes, curlyFor, linkDialog, copyFormat, pasteFormat, get copiedFormat() { return copiedFormat; }, pastedLines, pasteMode, setPasteMode, pageStarts, browse, searchWeb, wordsToSearch, bookWhole, setDocDir: (d) => { docDir = d; }, bookMarksBlob, BK, bookHighlight, bookComment, bookCommentOp, bookBookmarkOp, exportBookMarks, paintBook, bookOn, setWordsLook, growFont, supSub, paraSpacing, pageBreak, startNewPage, fontWordsDialog, insertTableAt, tableRow, tableCol, tableDelete, tableEqual, tableLines, tableItems, cellOfSel, toggleTree, treeHidden, menuItems, menuItemsAll, toggleSpread, sizeSpread, saveAs, saveAsBlob, removeColours, changeCase, listLevel, restartNumbering, listItems, insertBookmark, goToBookmark, bookmarkName, toggleBookmarksPane, refreshBookmarksPane, BMP, bmOn, SRP, srOn, listAll, setOlTab, renderOutline, toggleOutline, outlineMove, outlineMoveMany, olStep, olLevelBy, undoOutline, OL, setOlTab, olTab, olCopy, olSaveSections, olSplitIntoProject, olChoose, olChooseClick, olChosenItems, olToggleBranch, olAllBranches, olMax, popNew, popListShow, popInsert, popOpenDraft, PN, draftOn, pmeta, setStatus, toggleInclude, targetsDialog, targetFigures, showInspector, moveTo, ED, selectAllShown, openJoined, selectClick, clearSel, joinedPieces, chooseAnotherFolder, noteFolders, chooseFolder, chooseProjectsFolder, pickFromFolder, lostPick, keepSpot, restoreSpot, showStart, toggleClassic, commandPalette, toggleFocus, chooseColour, colourOf, setGoal, goalNow, sideWidth, showSaved, importNoble, S, P, commentSize, importProject, newProject, importWord, listAll, replaceEverywhere, togglePop, popSave, goTo, showRecent, togglePageView, updateCorner, cornerFigures, pageMenu, spell, spellCheckNow, showDictionary, saveDictionary, openWordDoc, openMdFile, openDocFile, chooseWordDoc, addComment,
+// -- (1.28.0) Tools ▸ Close Reading (Ctrl+Alt+3), as Ross Writer's: what a good editor hears on a first read, laid
+// out without verdicts. Lenses (Summary, Echoes, Habits, Rhythm, Distance, Load, Presence, Edges, Voices, Texture,
+// Over Time) on this chapter, the whole document (or project) or the selection. Every line opens the passages
+// behind it, marked in the page; the marks show only while the panel is open and never go into the file. Dialogue
+// and narration kept apart throughout; Creole (and any dialect) read as voice, never counted against the reading.
+// The engine is closeread.js (Ross Writer's closeread.py); nothing leaves the device.
+const CR_TABS = [["summary", "Summary"], ["echoes", "Echoes"], ["habits", "Habits"], ["rhythm", "Rhythm"], ["distance", "Distance"], ["load", "Load"],
+  ["presence", "Presence"], ["edges", "Edges"], ["voices", "Voices"], ["texture", "Texture"], ["time", "Over Time"]];
+const CR_SCOPES = [["here", "This chapter", "The chapter (or story) the caret is in, from one top-level heading to the next"],
+  ["all", "Whole document", "Everything in the document (in a project: every entry)"], ["sel", "Selection", "Only the chosen words"]];
+const CR_KIND = { again: "“again”", figure: "figure", opening: "same opening", refrain: "refrain", riff: "riff" };
+const CR_TEX = { dialogue: "#3b6ea8", action: "#c8823a", thought: "#7b5ea7", description: "#5a9a6e" };
+const CR_SENSE = { sight: "#d9a92c", sound: "#3b8ea8", smell: "#8a6d3b", touch: "#b5532f", taste: "#a0478a" };
+const CR = { mod: null, scope: "here", tab: "summary", pane: null, part: null, m: null, chapters: [], scenes: [], habitParts: [], habitList: [],
+  cycle: new Map(), soft: [], act: [], wide: false, voiceMode: 0, voiceFilter: "", edgeEnd: false, otMode: 0, otA: null, otB: null,
+  timer: 0, chTitle: null, busy: false, msg: "", took: 0, lines: [], profiles: [], pairs: [], charNames: {}, charKeys: [], presence: [], units: [], edgeUnits: [], texRows: [], foot: "" };
+async function crModule() { if (!CR.mod) { CR.mod = await import("./closeread.js?v=1.9.22-d1.27.3"); await CR.mod.loadData(); } return CR.mod; }
+const crOn = () => !!S.settings.showComments && S.settings.ptab === "reading" && !!S.settings.crShow;
+const crKey = () => (S.store ? placeId(S.store) : "");
+const crVoice = () => new Set((S.settings.crVoice || []).map((x) => String(x).toLowerCase()));
+const crE = escapeHtml;
+const crProject = () => !!(S.store && S.store.isProject && !S.store.isDoc);
+function toggleCloseReading() {
+  if (!S.store || !A.note) { toast("Open something to read first."); return; }
+  if (crOn()) {
+    S.settings.crShow = false;
+    S.settings.showComments = false;
+    saveSettings();
+    crClearMarks();
+    shownPanels();
+    renderComments();
+    return;
+  }
+  S.settings.crShow = true;
+  S.settings.showComments = true;
+  S.settings.ptab = "reading";
+  delete S.settings.pfull;
+  saveSettings();
+  shownPanels();
+  renderComments();
+  crRefresh();
+}
+// -- the text, as Ross Writer's blocks: each paragraph with its level (a heading's), its kind, where it is
+const crClean = (t) => t.replace(/\uE000[fe]-?\d+\uE001/g, (m) => " ".repeat(m.length));
+function crBlocksOfPane(p) {
+  return [...p.page.querySelectorAll(":scope > .ln")].map((el, i) => {
+    const k = el.dataset.kind || "";
+    const h = /^h([1-6])$/.exec(k);
+    const text = crClean(ed.lineText(el));
+    return { text, level: h ? +h[1] : 0, style: k || "p", indent: 0, top: 0, italic: false, ref: { note: p.note, line: i, text } };
+  });
+}
+function crBlocksOfNote(n) {
+  const pane = P.find((q) => q.note === n && q.page.dataset.loaded);
+  if (pane) return crBlocksOfPane(pane);
+  return md.parse(n.text || "").map((ln, i) => {
+    const text = crClean((ln.runs || []).map((r) => (r.img ? md.OBJ : r.t)).join(""));
+    const h = /^h([1-6])$/.exec(ln.kind || "");
+    return { text, level: h ? +h[1] : 0, style: ln.kind || "p", indent: 0, top: 0, italic: false, ref: { note: n, line: i, text } };
+  });
+}
+function crChapters(blocks, title0 = "") {
+  if (!blocks.some((b) => b.level)) {
+    const pat = /^((chapter|part|book)\s+)?([0-9]{1,3}|[ivxlc]{1,7}|one|two|three|four|five|six|seven|eight|nine|ten)[.:]?$/i;
+    const marks = new Set();
+    blocks.forEach((b, i) => {
+      const t = b.text.trim();
+      if (!t || t.length > 40) return;
+      if (pat.test(t) || (t.toUpperCase() === t && [...t].filter((ch) => /\p{L}/u.test(ch)).length >= 3 && t.split(/\s+/).length <= 6)) {
+        const nxt = blocks.slice(i + 1, i + 4).find((x) => x.text.trim());
+        if (nxt && nxt.text.trim().length > 100) marks.add(i);
+      }
+    });
+    if (marks.size >= 3) blocks = blocks.map((b, i) => (marks.has(i) ? { ...b, level: 1 } : b));
+  }
+  const levels = blocks.filter((b) => b.level).map((b) => b.level);
+  const top = levels.length ? Math.min(...levels) : 0;
+  const chs = [];
+  let cur = { title: title0, pars: [], refs: [], meta: [], start: 0 };
+  blocks.forEach((b, i) => {
+    if (top && b.level === top && b.text.trim()) {
+      if (cur.pars.length || cur.title) chs.push(cur);
+      cur = { title: b.text.replace(/[\u200b\u200c\u200d\ufeff ]+/g, " ").trim(), pars: [], refs: [], meta: [], start: i };
+      return;
+    }
+    if (b.level) { if (cur.meta.length) cur.meta[cur.meta.length - 1] = { ...cur.meta[cur.meta.length - 1], heading_after: true }; return; }
+    cur.pars.push(b.text);
+    cur.refs.push(b.ref);
+    cur.meta.push(b);
+  });
+  chs.push(cur);
+  chs.forEach((c, i) => { c.end = i + 1 < chs.length ? chs[i + 1].start : blocks.length; });
+  return chs;
+}
+function crPart(C, title, pars, refs, meta) {
+  const part = new C.Part(title, pars, null, [...crVoice()]);
+  part.refs = refs;
+  part.meta = meta;
+  return part;
+}
+async function crMakePart(C) {
+  const p = CR.pane;
+  if (CR.scope === "sel") {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !p.page.contains(sel.anchorNode)) return [null, "Choose some words in the page first: Selection reads only those."];
+    const r = sel.getRangeAt(0);
+    const lines = ed.selectedLines(p.page);
+    const all = crBlocksOfPane(p);
+    const kids = [...p.page.children];
+    const pars = [], refs = [], meta = [];
+    for (const el of lines) {
+      const b = all[kids.indexOf(el)];
+      if (!b || b.level) continue;
+      let s = 0, e = b.text.length;
+      if (el.contains(r.startContainer) || el === r.startContainer) s = ed.offsetIn(el, r.startContainer, r.startOffset);
+      if (el.contains(r.endContainer) || el === r.endContainer) e = ed.offsetIn(el, r.endContainer, r.endOffset);
+      pars.push(" ".repeat(s) + b.text.slice(s, e));      // (keeps the places right)
+      refs.push(b.ref);
+      meta.push(b);
+    }
+    CR.chapters = crChapters(all);
+    CR.scenes = C.sceneStarts(meta);
+    return [crPart(C, "The selection", pars, refs, meta), ""];
+  }
+  if (CR.scope === "all" && crProject()) {
+    const notes = S.store.all().filter((n) => !n.raw.pdf && n.raw.include !== false);
+    await queue(() => S.store.readAll(notes));
+    const chs = [];
+    for (const n of notes) {
+      const bl = crBlocksOfNote(n).filter((b) => !b.level);
+      if (!bl.length) continue;
+      chs.push({ title: n.title(), pars: bl.map((b) => b.text), refs: bl.map((b) => b.ref), meta: bl, start: 0, end: 0 });
+    }
+    CR.chapters = chs;
+  } else {
+    CR.chapters = crChapters(crBlocksOfPane(p));
+    if (CR.chapters.length === 1 && !CR.chapters[0].title) CR.chapters[0].title = p.note.title();
+  }
+  const chs = CR.chapters;
+  if (CR.scope === "all") {
+    const pars = [], refs = [], meta = [];
+    CR.scenes = [];
+    for (const c of chs) { CR.scenes.push(pars.length); pars.push(...c.pars); refs.push(...c.refs); meta.push(...c.meta); }
+    const name = crProject() ? (S.store.label || "The project") : (p.note.title() || "The document");
+    return [crPart(C, name, pars, refs, meta), ""];
+  }
+  const cl = ed.caret(p.page);
+  const here = cl ? cl.a.line : 0;
+  let ch = chs[0];
+  for (const c of chs) if (c.start <= here && here < c.end) { ch = c; break; }
+  CR.scenes = C.sceneStarts(ch.meta);
+  CR.chTitle = ch.title;
+  return [crPart(C, ch.title || "Before the first heading", ch.pars, ch.refs, ch.meta), ""];
+}
+// -- the writer's corrections, kept for this document (as Ross Writer keeps them): characters and speakers
+function crAllCorr() { return ((S.settings.crChars || {})[crKey()]) || {}; }
+function crCorr(title = null, own = false) {
+  const d = crAllCorr();
+  const g = { merge: { ...(d.merge || {}) }, not: [...(d.not || [])], add: [...(d.add || [])] };
+  if (title === null) title = CR.part && CR.scope === "here" ? CR.part.title : "";
+  const ch = ((d.chapters || {})[title]) || {};
+  if (own) return title ? { merge: { ...(ch.merge || {}) }, not: [...(ch.not || [])], add: [...(ch.add || [])] } : g;
+  Object.assign(g.merge, ch.merge || {});
+  g.not.push(...(ch.not || []));
+  g.add.push(...(ch.add || []));
+  return g;
+}
+function crSetCorr(c, title = null) {
+  const all = S.settings.crChars || (S.settings.crChars = {});
+  const d = all[crKey()] || (all[crKey()] = {});
+  if (title === null) title = CR.part && CR.scope === "here" ? CR.part.title : "";
+  if (title) (d.chapters || (d.chapters = {}))[title] = c;
+  else Object.assign(d, { merge: c.merge || {}, not: c.not || [], add: c.add || [] });
+  saveSettings();
+}
+function crLineCorr() { return ((S.settings.crLines || {})[crKey()]) || {}; }
+function crSetLineCorr(key, who) {
+  const all = S.settings.crLines || (S.settings.crLines = {});
+  const d = all[crKey()] || (all[crKey()] = {});
+  if (who == null) delete d[key]; else d[key] = who;
+  saveSettings();
+}
+function crDisplay(key) {
+  const C = CR.mod;
+  return CR.charNames[key] || (key === C.NARRATOR ? key : key ? key.split(" ").map((x) => (["the", "his", "her", "my", "their"].includes(x) ? x : x[0].toUpperCase() + x.slice(1))).join(" ") : "?");
+}
+const crNorm = (k) => { const v = (CR.mod.summaryNorms()[k] || {}).median; return v == null ? "—" : v; };
+// -- reading
+function crSoon(ms = 1800) { if (!crOn()) return; clearTimeout(CR.timer); CR.timer = setTimeout(crRefresh, ms); }
+for (const p of P) p.page.addEventListener("input", () => { if (crOn() && CR.pane === p) crSoon(); });
+document.addEventListener("selectionchange", () => {
+  if (!crOn() || CR.scope !== "here" || !CR.pane || CR.busy || !CR.chapters.length) return;
+  clearTimeout(CR.selT);
+  CR.selT = setTimeout(() => {
+    const p = CR.pane, cl = ed.caret(p.page);
+    if (!cl || document.activeElement !== p.page) return;
+    const ch = CR.chapters.find((c) => c.start <= cl.a.line && cl.a.line < c.end);
+    if (ch && ch.title !== CR.chTitle) crRefresh();
+  }, 700);
+});
+async function crRefresh() {
+  if (!crOn()) return;
+  if (CR.busy) { crSoon(300); return; }
+  CR.busy = true;
+  const t0 = performance.now();
+  try {
+    const C = await crModule();
+    CR.pane = A.note ? A : P.find((q) => q.note) || A;
+    if (!CR.pane.note) { CR.part = null; CR.m = null; CR.msg = "Nothing open to read."; return; }
+    CR.act = []; CR.soft = [];
+    const [part, why] = await crMakePart(C);
+    CR.part = part;
+    if (!part || part.n < 40) { CR.m = null; CR.msg = why || "Not enough prose here to read closely yet."; return; }
+    CR.msg = "";
+    CR.m = C.measures(part);
+    // habits are the whole document's, always (a habit is across the book)
+    const parts = [];
+    for (const c of CR.chapters) if (c.pars.reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0) >= 300) { const q = crPart(C, c.title, c.pars, c.refs, c.meta); parts.push(q); }
+    CR.habitParts = parts.length ? parts : [part];
+    CR.habitList = C.habits(CR.habitParts);
+    crPresence(C);
+    crEdges(C);
+    crVoices(C);
+    crTexture(C);
+    CR.took = (performance.now() - t0) / 1000;
+    const names = (C.SHELF.shelf_names || []).length || 19;
+    CR.foot = `${part.title.slice(0, 40)} · ${part.n.toLocaleString("en-GB")} words · compared with ${names} public-domain books (Joyce, Mansfield, Chekhov, Conrad, Woolf, Chesnutt…). Nothing leaves your device. (${CR.took.toFixed(1)} s)`;
+  } catch (e) {
+    CR.part = null; CR.m = null; CR.msg = "Close Reading couldn't read this: " + e.message;
+  } finally {
+    CR.busy = false;
+    crRender();
+    crMarks();
+  }
+}
+function crUnits() {
+  const p = CR.part;
+  if (CR.scope === "all") return CR.habitParts.map((hp) => [hp.title, hp, 0, hp.n]);
+  const bounds = [...(CR.scenes.length ? CR.scenes : [0]), p.pars.length];
+  const out = [];
+  for (let k = 0; k < bounds.length - 1; k++) {
+    const a = bounds[k], z = bounds[k + 1];
+    let f = -1, l = -1;
+    p.words.forEach((w, i) => { if (a <= w[1] && w[1] < z) { if (f < 0) f = i; l = i; } });
+    if (f >= 0) out.push([`Scene ${k + 1}`, p, f, l + 1]);
+  }
+  return out.length ? out : [["All", p, 0, p.n]];
+}
+function crPresence(C) {
+  const units = crUnits();
+  const rows = new Map(), order = [];
+  if (CR.scope === "all") {
+    units.forEach(([, part], u) => {
+      for (const c of C.characters(part, crCorr(part.title))) {
+        let r = rows.get(c.key);
+        if (!r) { r = { name: c.name, kind: c.kind, hits: new Map(), total: 0, first: u }; rows.set(c.key, r); order.push(c.key); }
+        r.hits.set(u, [part, c.at]);
+        r.total += c.count;
+      }
+    });
+  } else {
+    for (const c of C.characters(CR.part, crCorr())) {
+      const r = { name: c.name, kind: c.kind, hits: new Map(), total: c.count };
+      rows.set(c.key, r);
+      order.push(c.key);
+      units.forEach(([, part, a, z], u) => { const at = c.at.filter((i) => a <= i && i < z); if (at.length) r.hits.set(u, [part, at]); });
+      r.first = r.hits.size ? Math.min(...r.hits.keys()) : 0;
+    }
+  }
+  let keep = order.filter((k) => rows.get(k).total >= (CR.scope === "all" ? 5 : 3));
+  keep.sort((a, b) => rows.get(a).first - rows.get(b).first || rows.get(b).total - rows.get(a).total);
+  if (CR.scope !== "all") keep.sort((a, b) => rows.get(b).total - rows.get(a).total);
+  CR.presence = keep.map((k) => ({ ...rows.get(k), key: k }));
+  CR.units = units;
+}
+function crEdges(C) {
+  const units = [];
+  if (CR.scope === "all") { for (const hp of CR.habitParts) for (const e of C.edges(hp, [0])) units.push([hp.title, hp, e]); }
+  else for (const e of C.edges(CR.part, CR.scenes.length ? CR.scenes : [0])) units.push([`Scene ${e.scene + 1}`, CR.part, e]);
+  CR.edgeUnits = units;
+}
+function crVoices(C) {
+  const p = CR.part, corr = crCorr();
+  const chars = C.characters(p, corr);
+  const merge = new Map(Object.entries(corr.merge || {}).map(([k, v]) => [k.toLowerCase(), String(v).toLowerCase()]));
+  const NL = C.NARRATOR.toLowerCase();
+  const nar = [...[...merge].filter(([, b]) => b === NL).map(([a]) => a), ...[...merge].filter(([a]) => a === NL).map(([, b]) => b)];
+  const lines = C.speakers(p, chars, crLineCorr(), nar, CR.scenes.length ? CR.scenes : []);
+  for (const ln of lines) { let k = ln.speaker; k = merge.get(k.toLowerCase()) || k; ln.speaker = k.toLowerCase() === NL ? C.NARRATOR : k; }
+  CR.lines = lines;
+  CR.charNames = Object.fromEntries(chars.map((c) => [c.key, c.name]));
+  CR.charKeys = chars.map((c) => c.key);
+  if (lines.some((ln) => ln.speaker === C.NARRATOR)) CR.charKeys.unshift(C.NARRATOR);
+  [CR.profiles, CR.pairs] = C.voiceProfiles(p, lines, CR.scope === "all" ? 120 : 60);
+}
+function crTexture(C) {
+  const rows = [];
+  if (CR.scope === "all") { for (const hp of CR.habitParts) for (const t of C.texture(hp, [0], C.characters(hp, crCorr(hp.title)))) rows.push([hp.title, hp, t]); }
+  else for (const t of C.texture(CR.part, CR.scenes.length ? CR.scenes : [0], C.characters(CR.part, crCorr()))) rows.push([`Scene ${t.scene + 1}`, CR.part, t]);
+  CR.texRows = rows;
+}
+// -- places: [part, paragraph, start, end]
+const crW = (part, i) => { const w = part.words[i]; return [part, w[1], w[2], w[3]]; };
+const crS = (part, si) => { const s = part.sents[si]; return [part, s[0], s[1], s[2]]; };
+function crSnip(part, pi, a, b, pad = 50) { return part.snippet(pi, a, b, pad); }
+function crSentText(part, s0, n = 120) { const t = part.pars[s0[0]].slice(s0[1], s0[2]).trim(); if (t.length <= n) return t; const c = t.slice(0, n); return (c.lastIndexOf(" ") > 0 ? c.slice(0, c.lastIndexOf(" ")) : c) + "…"; }
+function crLineEl(ref) {
+  const pane = P.find((q) => q.note === ref.note && !q.el.hidden && q.page.dataset.loaded);
+  if (!pane) return null;
+  const kids = [...pane.page.querySelectorAll(":scope > .ln")];
+  let el = kids[ref.line];
+  if (!el || crClean(ed.lineText(el)) !== ref.text) el = kids.find((x) => crClean(ed.lineText(x)) === ref.text) || null;
+  return el;
+}
+function crRange([part, pi, a, b]) {
+  const ref = part.refs && part.refs[pi];
+  if (!ref) return null;
+  const el = crLineEl(ref);
+  if (!el) return null;
+  try {
+    const r = document.createRange();
+    r.setStart(...ed.pointAt(el, a));
+    r.setEnd(...ed.pointAt(el, Math.max(a, b)));
+    return r;
+  } catch (e) { return null; }
+}
+function crClearMarks() { if (window.CSS && CSS.highlights) { CSS.highlights.delete("cr-soft"); CSS.highlights.delete("cr-act"); } }
+function crLensMarks() {
+  if (!CR.m || CR.tab !== "echoes") return [];
+  const out = [];
+  for (const e of crLoud()) out.push(crW(CR.part, e.first), crW(CR.part, e.second));
+  return out;
+}
+function crMarks() {
+  crClearMarks();
+  if (!crOn() || !CR.part || !(window.CSS && CSS.highlights && window.Highlight)) return;
+  const soft = (CR.soft.length ? CR.soft : crLensMarks()).map(crRange).filter(Boolean);
+  const act = CR.act.map(crRange).filter(Boolean);
+  if (soft.length) CSS.highlights.set("cr-soft", new Highlight(...soft));
+  if (act.length) CSS.highlights.set("cr-act", new Highlight(...act));
+}
+async function crGo(span, also = null) {
+  const [part, pi] = span;
+  const ref = part.refs[pi];
+  if (!ref) return;
+  if (!crLineEl(ref)) {
+    // another entry of the project: open it, then mark there
+    await openNote(ref.note, CR.pane);
+    for (let k = 0; k < 30 && !crLineEl(ref); k++) await new Promise((ok) => setTimeout(ok, 100));
+    crMarks();
+  }
+  const r = crRange(span);
+  if (!r) return;
+  const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+  const first = also ? crRange(also) : null;
+  if (first) {
+    const fe = first.startContainer.nodeType === 1 ? first.startContainer : first.startContainer.parentElement;
+    const sc = fe && fe.closest(".scroller");
+    if (sc && Math.abs(r.getBoundingClientRect().top - first.getBoundingClientRect().top) < sc.clientHeight * 0.8) { fe.scrollIntoView({ block: "start" }); sc.scrollTop -= 40; }
+    else if (el) el.scrollIntoView({ block: "center" });
+  } else if (el) el.scrollIntoView({ block: "center" });
+  const sel = window.getSelection();
+  const c = r.cloneRange();
+  c.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(c);
+}
+function crShow(act, soft = [], also = null) { CR.act = act; CR.soft = soft; crMarks(); if (act.length) crGo(act[0], also); }
+function crCycle(key, spans, label) {
+  if (!spans.length) return;
+  const k = ((CR.cycle.has(key) ? CR.cycle.get(key) : -1) + 1) % spans.length;
+  CR.cycle.set(key, k);
+  crShow([spans[k]], spans);
+  if (label) toast(`${label}: ${k + 1} of ${spans.length}`, 2500);
+}
+const crLoud = () => CR.m.echoes.filter((e) => !e.kind && e.score >= 1.2);
+// -- the panel
+function crRender() {
+  for (const p of P) if (!p.cpanel.hidden && S.settings.showComments && S.settings.ptab === "reading") { shownComments.delete(p.cpanel); }
+  if (crOn()) renderComments();
+}
+function renderReading(p, head) {
+  p.cpanel.textContent = "";
+  p.cpanel.classList.toggle("crwide", CR.wide);
+  p.cpanel.appendChild(head);
+  const box = document.createElement("div");
+  box.className = "cread";
+  p.cpanel.appendChild(box);
+  if (CR.pane && CR.pane !== p && P.includes(CR.pane) && !CR.pane.el.hidden) { box.innerHTML = `<div class="crnote">Close Reading is reading the other page. Click in this one and press Read Again.</div>`; crBar(box, p, true); return; }
+  crBar(box, p);
+  const tabs = document.createElement("div");
+  tabs.className = "crtabs";
+  for (const [v, l] of CR_TABS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "crtab" + (CR.tab === v ? " on" : "");
+    b.textContent = l;
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.onclick = () => { CR.tab = v; CR.soft = []; CR.act = []; crRender(); crMarks(); };
+    tabs.appendChild(b);
+  }
+  box.appendChild(tabs);
+  const body = document.createElement("div");
+  body.className = "crbody";
+  box.appendChild(body);
+  if (CR.busy && !CR.m) { body.innerHTML = `<div class="crnote">Reading…</div>`; return; }
+  if (!CR.m) { body.innerHTML = `<div class="crnote">${crE(CR.msg || "Reading…")}</div>`; return; }
+  const fill = { summary: crFillSummary, echoes: crFillEchoes, habits: crFillHabits, rhythm: crFillRhythm, distance: crFillDistance, load: crFillLoad,
+    presence: crFillPresence, edges: crFillEdges, voices: crFillVoices, texture: crFillTexture, time: crFillTime }[CR.tab] || crFillSummary;
+  fill(body);
+  const foot = document.createElement("div");
+  foot.className = "crfoot";
+  foot.textContent = CR.foot;
+  box.appendChild(foot);
+}
+function crBtn(label, tip, fn, cls = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.title = tip;
+  if (cls) b.className = cls;
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.onclick = (e) => { e.stopPropagation(); fn(b, e); };
+  return b;
+}
+function crBar(box, p, minimal = false) {
+  const row = document.createElement("div");
+  row.className = "crbar";
+  if (!minimal) {
+    const seg = document.createElement("span");
+    seg.className = "crseg";
+    for (const [v, l, tip] of CR_SCOPES) {
+      const label = v === "all" && crProject() ? "Whole project" : l;
+      const b = crBtn(label, tip, () => { CR.scope = v; crRefresh(); }, CR.scope === v ? "on" : "");
+      seg.appendChild(b);
+    }
+    row.appendChild(seg);
+  }
+  row.appendChild(crBtn("Read Again", "Read the page again now", () => crRefresh()));
+  row.appendChild(crBtn("A−", "Smaller text in the panel", () => commentSize(-1), "rwsz"));
+  row.appendChild(crBtn("A+", "Larger text in the panel", () => commentSize(1), "rwsz"));
+  row.appendChild(crBtn("⤢", CR.wide ? "Back to the panel's usual width" : "Widen the panel (most of the window)", () => { CR.wide = !CR.wide; crRender(); }, CR.wide ? "on" : ""));
+  box.appendChild(row);
+}
+function crList(body, items, empty) {
+  const ul = document.createElement("div");
+  ul.className = "crlist";
+  if (!items.length && empty) { const d = document.createElement("div"); d.className = "critem muted"; d.textContent = empty; ul.appendChild(d); }
+  for (const it of items) {
+    const d = document.createElement("div");
+    d.className = "critem" + (it.cls ? " " + it.cls : "") + (it.go ? " go" : "");
+    if (it.html) d.innerHTML = it.html; else d.textContent = it.text;
+    if (it.tip) d.title = it.tip;
+    if (it.go) { d.onclick = () => { for (const x of ul.querySelectorAll(".critem.on")) x.classList.remove("on"); d.classList.add("on"); it.go(); }; }
+    if (it.menu) d.oncontextmenu = (e) => { e.preventDefault(); showMenu(d, it.menu()); };
+    ul.appendChild(d);
+  }
+  body.appendChild(ul);
+  return ul;
+}
+const crNote = (body, html) => { const d = document.createElement("div"); d.className = "crnote"; d.innerHTML = html; body.appendChild(d); return d; };
+function crCard(body, title, note) {
+  const c = document.createElement("div");
+  c.className = "crcard";
+  c.innerHTML = `<div class="crhd"><b>${crE(title)}</b><span>${crE(note || "")}</span></div>`;
+  body.appendChild(c);
+  return c;
+}
+function crLine(card, html, links) {
+  const d = document.createElement("div");
+  d.className = "crln";
+  d.innerHTML = html;
+  if (links) for (const a of d.querySelectorAll("a[data-go]")) a.onclick = (e) => { e.preventDefault(); crLink(a.dataset.go); };
+  card.appendChild(d);
+  return d;
+}
+function crLink(href) {
+  const [kind, val] = href.split(/:(.*)/s);
+  if (kind === "person") { CR.tab = "presence"; crRender(); crPresencePick(+val, null); return; }
+  if (kind === "voices") { CR.tab = "voices"; CR.voiceMode = 0; crRender(); return; }
+  if (kind === "edges") { CR.tab = "edges"; CR.edgeEnd = val === "1"; crRender(); return; }
+  if (kind === "echo") { const e = CR.m.echoes.find((x) => x.second === +val); CR.tab = "echoes"; crRender(); if (e) crShow([crW(CR.part, e.second), crW(CR.part, e.first)], [], crW(CR.part, e.first)); return; }
+  if (kind === "habit") { CR.tab = "habits"; crRender(); crHabitPick(val); return; }
+  if (kind === "rhythm") { CR.tab = "rhythm"; crRender(); crWavePick(+val); }
+}
+// a word read as voice from now on (Creole or dialect): never an echo or a habit
+function crWordMenu(words) {
+  return [...words.map((w) => ({ label: `Read “${w}” as Voice (Creole or Dialect)`, fn: () => crAddVoice(w) })), "-",
+    { label: "Words Read as Voice…", fn: crEditVoice }];
+}
+function crAddVoice(w) {
+  const v = crVoice();
+  v.add(w.toLowerCase());
+  S.settings.crVoice = [...v].sort();
+  saveSettings();
+  toast(`“${w}” is read as voice from now on.`, 3000);
+  crRefresh();
+}
+async function crEditVoice() {
+  const d = document.createElement("div");
+  d.innerHTML = `<p>Your own words read as Creole or dialect voice (one a line). The built-in list and words spoken in the text are read as voice anyway.</p><textarea rows="10" style="width:100%"></textarea>`;
+  const ta = d.querySelector("textarea");
+  ta.value = [...crVoice()].sort().join("\n");
+  const ok = await ask("Words Read as Voice", d, [["OK", 1, true]]);
+  if (!ok) return;
+  S.settings.crVoice = [...new Set(ta.value.split("\n").map((x) => x.trim().toLowerCase()).filter(Boolean))].sort();
+  saveSettings();
+  crRefresh();
+}
+// -- Summary
+function crFillSummary(body) {
+  const C = CR.mod, p = CR.part, m = CR.m;
+  const loud = crLoud().sort((a, b) => b.score - a.score);
+  const pat = m.echoes.filter((e) => e.kind);
+  let c = crCard(body, "Echoes", "words heard twice, close together");
+  crLine(c, `<span class="crbig">${loud.length}</span> worth a look · ${C.perK(loud.length, p.n_narr).toFixed(1)} per 1,000 words (shelf ${crNorm("echo_per_k")}) · ${pat.length} patterned ones set aside`);
+  for (const e of loud.slice(0, 4)) {
+    const w0 = p.words[e.second];
+    crLine(c, `<a href="#" data-go="echo:${e.second}"><b>${crE(e.word)}</b></a> <span class="muted">${e.dist} words apart</span><br>${crE(crSnip(p, w0[1], w0[2], w0[3], 45))}`, true);
+  }
+  const r = m.rhythm;
+  c = crCard(body, "Rhythm", "every sentence of narration");
+  crWave(c, r, 64, (i) => crLink("rhythm:" + i));
+  if (r.n) crLine(c, `Sentences average <b>${r.mean} words</b> (shelf ${crNorm("mean")}) · variation ${r.var} (shelf ${crNorm("var")}) · ${r.short} of five words or fewer · ${r.flat_runs.length} flat stretch${r.flat_runs.length === 1 ? "" : "es"}`);
+  c = crCard(body, "Habits", "whole document, narration, against the shelf");
+  if (CR.habitList.length) for (const h of CR.habitList.slice(0, 5)) crLine(c, `<a href="#" data-go="habit:${crE(h.phrase)}"><b>${crE(h.phrase)}</b></a> ${h.count} times <span class="muted">×${h.ratio}</span>`, true);
+  else crLine(c, `<span class="muted">Nothing used far more than the shelf uses it.</span>`);
+  const d = m.distance;
+  c = crCard(body, "Distance", "per 1,000 words of narration");
+  const bits = C.DIST_GROUPS.map(([key, label]) => `${crE(label)} <b>${C.perK(Object.values(d[key]).reduce((a, b) => a + b, 0), d.n).toFixed(1)}</b> <span class="muted">(shelf ${crNorm(key)})</span>`);
+  bits.push(`adverbs on speech tags <b>${d.tags.length}</b>`);
+  crLine(c, bits.join(" · "));
+  const ld = m.load;
+  c = crCard(body, "Load", "for reference, not a grade");
+  crLine(c, `${ld.long_sents.length} sentences over 35 words · ${ld.clusters.length} cluster${ld.clusters.length === 1 ? "" : "s"} of long sentences · ${ld.long_pars.length} paragraph${ld.long_pars.length === 1 ? "" : "s"} over 220 words · reading ease ${C.rnd(ld.flesch)} <span class="muted">(shelf ${crNorm("flesch")}; Creole not counted against it)</span>`);
+  // the scenes and the people
+  const what = CR.scope === "all" ? "chapters" : "scenes";
+  c = crCard(body, "People and scenes", "Presence and Edges");
+  const names = CR.presence.slice(0, 6).map((r, i) => `<a href="#" data-go="person:${i}">${crE(r.name)}</a> ${r.total}`).join(", ");
+  crLine(c, `${CR.units.length} ${what} · ${names || "no characters found yet"}`, true);
+  if (CR.lines.length) {
+    const guess = CR.lines.filter((ln) => ["turn", "spoken to", "unknown"].includes(ln.how)).length;
+    const pr = CR.profiles.slice(0, 3);
+    crLine(c, `<a href="#" data-go="voices:0">Voices</a>: ${CR.lines.length} lines of dialogue (${guess} of them guessed)${pr.length ? " · most heard: " + pr.map((x) => `${crE(crDisplay(x.speaker))} ${x.lines}`).join(", ") : ""}`, true);
+  }
+  const opens = new Map();
+  for (const [, , e] of CR.edgeUnits) opens.set(e.open_kind, (opens.get(e.open_kind) || 0) + 1);
+  const top = C.mostCommon(opens, 2);
+  if (top.length) crLine(c, `<a href="#" data-go="edges:0">Openings</a>: mostly ${top.map(([k, n]) => `${C.EDGE_LABEL[k].toLowerCase()} (${n})`).join(" and ")} · <a href="#" data-go="edges:1">endings</a>`, true);
+  c = crCard(body, "Voice", "read as voice, never as error");
+  const tv = new Map();
+  for (const wd of p.words) { const k = C.base(wd[0]); if (p.voice.has(k)) tv.set(k, (tv.get(k) || 0) + 1); }
+  const common = C.mostCommon(tv, 10);
+  crLine(c, `${p.voice_count} words of Creole or dialect (${tv.size} different)${common.length ? ": " + common.map(([k]) => crE(k)).join(", ") : ""}. They're left out of Echoes and Habits and not counted against the reading. Right-click a word in Echoes or Habits to add it.`);
+}
+// -- Echoes
+function crFillEchoes(body) {
+  const p = CR.part;
+  const loud = CR.m.echoes.filter((e) => !e.kind && e.score >= 0.9).sort((a, b) => b.score - a.score);
+  const pat = CR.m.echoes.filter((e) => e.kind);
+  crNote(body, `${loud.length} echoes in narration, loudest first: how unusual the word is × how close the two are. Click one to see both in the page.`);
+  const items = loud.map((e) => {
+    const w0 = p.words[e.second];
+    const n = Math.max(1, Math.min(5, CR.mod.rnd(e.score * 1.6)));
+    return { html: `<b>${crE(e.word)}</b> · ${e.dist} words apart <span class="crdots">${"●".repeat(n)}${"○".repeat(5 - n)}</span><br>${crE(crSnip(p, w0[1], w0[2], w0[3], 50))}`,
+      tip: `Loudness ${e.score.toFixed(1)}. Right-click: read “${e.word}” as voice from now on.`,
+      go: () => crShow([crW(p, e.second), crW(p, e.first)], [], crW(p, e.first)), menu: () => crWordMenu([CR.mod.base(e.word)]) };
+  });
+  if (pat.length) {
+    items.push({ text: `SET ASIDE AS PATTERNED · ${pat.length}`, cls: "crhead" });
+    for (const e of pat) { const w0 = p.words[e.second]; items.push({ html: `${crE(e.word)} [${crE(CR_KIND[e.kind] || e.kind)}]<br>${crE(crSnip(p, w0[1], w0[2], w0[3], 40))}`, cls: "muted", go: () => crShow([crW(p, e.second), crW(p, e.first)], [], crW(p, e.first)) }); }
+  }
+  crList(body, items, "No echoes to speak of.");
+}
+// -- Habits
+function crHabitPlaces(phrase) {
+  const out = [];
+  for (const hp of CR.habitParts) for (const [i, n] of hp.find(phrase)) { const a = hp.words[i], b = hp.words[i + n - 1]; out.push([hp, a[1], a[2], b[1] === a[1] ? b[3] : hp.pars[a[1]].length]); }
+  return out;
+}
+function crHabitPick(phrase) { crCycle("h|" + phrase, crHabitPlaces(phrase), `“${phrase}”`); }
+function crFillHabits(body) {
+  crNote(body, "Phrases of common words used far more than the shelf uses them, in narration: your recurring moves, across the whole document. Click one to mark every instance; click again for the next.");
+  const t = document.createElement("table");
+  t.className = "crtable";
+  t.innerHTML = `<thead><tr><th>Phrase</th><th>Times</th><th>× shelf</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  for (const h of CR.habitList) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${crE(h.phrase)}</td><td>${h.count}</td><td>×${h.ratio}</td>`;
+    tr.title = `${h.per_k.toFixed(2)} per 1,000 words here; the shelf ${h.ref_per_k.toFixed(3)}`;
+    tr.onclick = () => { for (const x of tb.querySelectorAll("tr.on")) x.classList.remove("on"); tr.classList.add("on"); crHabitPick(h.phrase); };
+    tr.oncontextmenu = (e) => { e.preventDefault(); const ws = h.phrase.split(" ").filter((w) => !CR.mod.STOP.has(w)); if (ws.length) showMenu(tr, crWordMenu(ws)); };
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  body.appendChild(t);
+  if (!CR.habitList.length) crNote(body, `<span class="muted">Nothing used far more than the shelf uses it.</span>`);
+}
+// -- Rhythm: every sentence of narration as a bar, start to end; flat stretches shaded
+function crWave(parent, r, height, pick) {
+  const cv = document.createElement("canvas");
+  cv.className = "crwave";
+  cv.style.height = height + "px";
+  cv.title = "Every sentence of narration, start to end: the taller the bar, the longer the sentence. Shaded: a flat stretch (six or more sentences of much the same length). Click a bar to go to that sentence.";
+  parent.appendChild(cv);
+  const draw = () => {
+    const w = cv.clientWidth || 300, h = height, dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext("2d");
+    g.scale(dpr, dpr);
+    const dark = document.body.classList.contains("dark");
+    const lens = r.lens || [], n = lens.length;
+    if (!n) { g.fillStyle = "#999"; g.font = "12px sans-serif"; g.textAlign = "center"; g.fillText("No narration here", w / 2, h / 2); return; }
+    const bw = w / n;
+    g.fillStyle = dark ? "rgba(243,210,122,0.27)" : "rgba(243,210,122,0.43)";
+    for (const [a, b] of r.flat_runs || []) g.fillRect(a * bw, 0, Math.max(2, (b - a + 1) * bw), h);
+    const mid = h / 2;
+    g.fillStyle = "rgba(120,125,135,0.47)";
+    g.fillRect(0, mid, w, 1);
+    lens.forEach((L, i) => {
+      const v = Math.min(L, 45) / 45 * (mid - 2);
+      let c = L >= 35 ? (dark ? "#e08a62" : "#b5532f") : (dark ? "#6d9fd6" : "#3b6ea8");
+      if (i === CR.waveCur) c = "#d9a92c";
+      g.globalAlpha = L <= 5 && i !== CR.waveCur ? 0.6 : 1;
+      g.fillStyle = c;
+      g.fillRect(i * bw, mid - v, Math.max(1, bw - 0.4), Math.max(1, 2 * v));
+    });
+    g.globalAlpha = 1;
+  };
+  requestAnimationFrame(draw);
+  cv.addEventListener("redraw", draw);
+  cv.onclick = (e) => {
+    const n = (r.lens || []).length;
+    if (!n) return;
+    const rc = cv.getBoundingClientRect();
+    const i = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - rc.left) / Math.max(1, rc.width) * n)));
+    CR.waveCur = i;
+    draw();
+    pick(i);
+  };
+  return cv;
+}
+function crWavePick(i) {
+  const r = CR.m.rhythm;
+  if (!r.n) return;
+  CR.waveCur = i;
+  crShow([crS(CR.part, r.sents[i])]);
+  toast(`Sentence ${i + 1} of ${r.lens.length}: ${r.lens[i]} words`, 2500);
+  for (const cv of document.querySelectorAll(".cread .crwave")) cv.dispatchEvent(new Event("redraw"));
+}
+function crFillRhythm(body) {
+  const r = CR.m.rhythm, p = CR.part;
+  crWave(body, r, 110, crWavePick);
+  if (!r.n) { crNote(body, "No narration here."); return; }
+  const ops = r.top_openings.slice(0, 5).map(([w, n]) => `${crE(w[0].toUpperCase() + w.slice(1))} ${n}`).join(", ");
+  crNote(body, `Sentences of narration: <b>${r.n}</b>, averaging <b>${r.mean} words</b> (shelf ${crNorm("mean")}); variation ${r.var} (shelf ${crNorm("var")}; higher is more varied). ${r.short} of five words or fewer, ${r.long} of forty or more. Most common openings: ${ops}. A pronoun or his/her opens ${CR.mod.rnd(r.pronoun_lead * 100)}% (shelf ${CR.mod.rnd((+crNorm("pronoun_lead") || 0) * 100)}%).`);
+  const items = [];
+  for (const [a, b] of r.flat_runs) {
+    const ls = r.lens.slice(a, b + 1);
+    items.push({ html: `<b>Flat stretch</b>: ${b - a + 1} sentences of ${Math.min(...ls)}–${Math.max(...ls)} words<br>${crE(crSentText(p, p.sents[r.sents[a]]))}`, go: () => crShow(r.sents.slice(a, b + 1).map((x) => crS(p, x))) });
+  }
+  for (const [w, a, b] of r.open_runs) {
+    items.push({ html: `<b>${b - a + 1} sentences in a row</b> open with “${crE(w[0].toUpperCase() + w.slice(1))}”<br>${crE(crSentText(p, p.sents[r.sents[a]]))}`, go: () => crShow(r.sents.slice(a, b + 1).map((x) => crW(p, p.sents[x][5]))) });
+  }
+  crList(body, items, "No flat stretches and no runs of the same opening.");
+}
+// -- Distance
+function crFillDistance(body) {
+  const C = CR.mod, d = CR.m.distance, p = CR.part;
+  crNote(body, "The words that put a layer between reader and character, per 1,000 words of narration. Click a word to mark it in the page.");
+  const t = document.createElement("table");
+  t.className = "crtable crdist";
+  t.innerHTML = `<thead><tr><th></th><th>Here</th><th>Shelf</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  const row = (cells, cls, go) => { const tr = document.createElement("tr"); if (cls) tr.className = cls; tr.innerHTML = cells.map((x) => `<td>${x}</td>`).join(""); if (go) tr.onclick = () => { for (const x of tb.querySelectorAll("tr.on")) x.classList.remove("on"); tr.classList.add("on"); go(); }; tb.appendChild(tr); };
+  for (const [key, label] of C.DIST_GROUPS) {
+    const tot = Object.values(d[key]).reduce((a, b) => a + b, 0);
+    row([`<b>${crE(label)}</b>`, C.perK(tot, d.n).toFixed(1), crNorm(key)], "grp");
+    for (const [wd, n] of Object.entries(d[key]).sort((a, b) => b[1] - a[1])) {
+      row([crE(wd), n, ""], "sub", () => { const spans = p.find(wd).map(([i, k]) => { const a = p.words[i], b = p.words[i + k - 1]; return [p, a[1], a[2], b[3]]; }); crCycle("d|" + wd, spans, `“${wd}”`); });
+    }
+  }
+  row([`<b>Adverbs on speech tags</b>`, d.tags.length, `${crNorm("tags")} /1,000`], "grp");
+  for (const k of d.tags) { const w0 = p.words[k], w1 = p.words[k + 1]; row([`${crE(w0[0])} ${crE(w1[0])}`, "", ""], "sub", () => crShow([[p, w0[1], w0[2], w1[3]]])); }
+  t.appendChild(tb);
+  body.appendChild(t);
+}
+// -- Load
+function crFillLoad(body) {
+  const ld = CR.m.load, p = CR.part;
+  crNote(body, `Reading ease ${CR.mod.rnd(ld.flesch)} (shelf ${crNorm("flesch")}), for reference only: Creole isn't counted against it. Long sentences, clusters of them and very long paragraphs, to look at, not to cut.`);
+  const items = [];
+  for (const grp of ld.clusters) items.push({ html: `<b>Cluster</b>: ${grp.map((g) => p.sents[g][3]).join(" + ")} words in four sentences<br>${crE(crSentText(p, p.sents[grp[0]]))}`, go: () => crShow(grp.map((g) => crS(p, g))) });
+  for (const si of ld.long_sents) items.push({ html: `<b>${p.sents[si][3]} words</b><br>${crE(crSentText(p, p.sents[si]))}`, go: () => crShow([crS(p, si)]) });
+  for (const pi of ld.long_pars) { const n = p.words.filter((w) => w[1] === pi).length; items.push({ html: `<b>Paragraph of ${n} words</b><br>${crE(crSentText(p, [pi, 0, p.pars[pi].length]))}`, go: () => crShow([[p, pi, 0, p.pars[pi].length]]) }); }
+  crList(body, items, "No sentence over 35 words and no very long paragraph.");
+}
+// -- Presence: a track per character, a square per chapter or scene, darker for more mentions
+function crPresencePick(row, col) {
+  const r = CR.presence[row];
+  if (!r) return;
+  let spans = [];
+  if (col == null) { for (const u of [...r.hits.keys()].sort((a, b) => a - b)) { const [part, at] = r.hits.get(u); spans.push(...at.map((i) => crW(part, i))); } }
+  else { const h = r.hits.get(col); spans = h ? h[1].map((i) => crW(h[0], i)) : []; }
+  crCycle(`p|${r.key}|${col}`, spans, r.name + (col == null ? "" : ` in ${CR.units[col][0]}`));
+}
+function crFillPresence(body) {
+  const what = CR.scope === "all" ? "chapter" : "scene";
+  const top = document.createElement("div");
+  top.className = "crtop";
+  crNote(top, `Who appears where, ${what} by ${what} (${CR.units.length} ${what}s): the darker, the more often named. Click a square to mark them there. Roles count too (the boy, her mother); use Characters… to join a role to a name.`);
+  top.appendChild(crBtn("Characters…", "Put right who the characters are: the same person under two names, a name that isn't a character, a name it missed", crEditCharacters));
+  body.appendChild(top);
+  if (!CR.presence.length) { crNote(body, `<span class="muted">No characters found here yet.</span>`); return; }
+  const mx = Math.max(1, ...CR.presence.map((r) => Math.max(0, ...[...r.hits.values()].map((h) => h[1].length))));
+  const t = document.createElement("table");
+  t.className = "crgrid";
+  const hd = document.createElement("tr");
+  hd.innerHTML = `<th></th>` + CR.units.map((u, i) => `<th title="${crE(u[0])}">${CR.units.length <= 30 ? i + 1 : ""}</th>`).join("");
+  t.appendChild(hd);
+  CR.presence.forEach((r, ri) => {
+    const tr = document.createElement("tr");
+    const nm = document.createElement("td");
+    nm.className = "crname";
+    nm.textContent = r.name;
+    nm.title = `${r.name}: ${r.total} mentions. Click for each in turn.`;
+    nm.onclick = () => crPresencePick(ri, null);
+    tr.appendChild(nm);
+    CR.units.forEach((u, ci) => {
+      const td = document.createElement("td");
+      const n = r.hits.has(ci) ? r.hits.get(ci)[1].length : 0;
+      td.className = "crcell" + (n ? "" : " none");
+      if (n) { td.style.background = `rgba(59,110,168,${(0.18 + 0.82 * Math.min(1, n / mx)).toFixed(2)})`; td.title = `${r.name} in ${u[0]}: ${n}`; td.onclick = () => crPresencePick(ri, ci); }
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  const wrap = document.createElement("div");
+  wrap.className = "crgridwrap";
+  wrap.appendChild(t);
+  body.appendChild(wrap);
+}
+async function crEditCharacters() {
+  const C = CR.mod;
+  const names = CR.presence.map((r) => r.name);
+  if (CR.lines.some((ln) => ln.speaker === C.NARRATOR)) names.unshift(C.NARRATOR);
+  const corr = crCorr(null, true);
+  const where = CR.scope === "here" && CR.part ? `for “${CR.part.title}” only` : "for the whole document";
+  const d = document.createElement("div");
+  d.className = "crchars";
+  d.innerHTML = `<p>The characters Close Reading found here. Choose one, then say what's right. Your corrections are kept with this document, ${crE(where)}.</p>
+    <select size="9" style="width:100%"></select>
+    <div class="crrow"><button type="button" data-a="same">Same Person As…</button><button type="button" data-a="not">Not a Character</button><button type="button" data-a="add">Add a Name…</button><button type="button" data-a="forget">Forget My Corrections</button></div>
+    <div class="crsum muted"></div>
+    <div class="crsub" hidden><label><span></span> <input list="crnames" style="width:100%"></label><datalist id="crnames"></datalist><div class="crrow"><button type="button" data-a="ok">OK</button><button type="button" data-a="cancel">Cancel</button></div></div>`;
+  const sel = d.querySelector("select"), sum = d.querySelector(".crsum"), sub = d.querySelector(".crsub"), inp = sub.querySelector("input");
+  const fillSel = () => { sel.textContent = ""; for (const n of names) { const o = document.createElement("option"); o.textContent = n; sel.appendChild(o); } };
+  const show = () => {
+    const bits = [...Object.entries(corr.merge).map(([a, b]) => `${a} = ${b}`), ...corr.not.map((x) => `not ${x}`), ...corr.add.map((x) => `added ${x}`)];
+    sum.textContent = "Your corrections: " + (bits.length ? bits.join("; ") : "none yet.");
+  };
+  let pending = null;
+  const askSub = (label, opts, then) => { sub.hidden = false; sub.querySelector("span").textContent = label; inp.value = ""; d.querySelector("#crnames").innerHTML = opts.map((o) => `<option value="${crE(o)}">`).join(""); pending = then; inp.focus(); };
+  d.onclick = (e) => {
+    const a = e.target.dataset && e.target.dataset.a;
+    if (!a) return;
+    const name = sel.value;
+    if (a === "same" && name) askSub(`${name} is the same person as:`, names.filter((x) => x !== name), (v) => { corr.merge[name.toLowerCase()] = v; names.splice(names.indexOf(name), 1); });
+    else if (a === "not" && name) { corr.not.push(name.toLowerCase()); names.splice(names.indexOf(name), 1); }
+    else if (a === "add") askSub("A name (or a role, like the old man) it missed:", [], (v) => { corr.add.push(v); names.push(v); });
+    else if (a === "forget") { corr.merge = {}; corr.not = []; corr.add = []; }
+    else if (a === "ok") { const v = inp.value.trim(); if (v && pending) pending(v); sub.hidden = true; pending = null; }
+    else if (a === "cancel") { sub.hidden = true; pending = null; }
+    fillSel(); show();
+  };
+  fillSel(); show();
+  const ok = await ask("Characters", d, [["OK", 1, true]]);
+  if (!ok) return;
+  crSetCorr(corr);
+  CR.tab = "presence";
+  crRefresh();
+}
+// -- Edges: how each scene (or chapter) opens and closes
+function crFillEdges(body) {
+  const C = CR.mod, units = CR.edgeUnits;
+  const what = CR.scope === "all" ? "chapters" : "scenes";
+  const tally = (key) => C.mostCommon(new Map(units.reduce((m, [, , e]) => m.set(e[key], (m.get(e[key]) || 0) + 1), new Map()))).map(([k, n]) => `${C.EDGE_LABEL[k]} ${n}`).join(" · ");
+  crNote(body, `How the ${units.length} ${what} open and close, read in sequence. <b>Openings:</b> ${tally("open_kind") || "—"}<br><b>Endings:</b> ${tally("close_kind") || "—"}`);
+  const seg = document.createElement("div");
+  seg.className = "crseg";
+  for (const [l, v] of [["Openings", false], ["Endings", true]]) seg.appendChild(crBtn(l, "", () => { CR.edgeEnd = v; crRender(); }, CR.edgeEnd === v ? "on" : ""));
+  body.appendChild(seg);
+  crList(body, units.map(([title, part, e]) => {
+    const si = e[CR.edgeEnd ? "close" : "open"], kind = e[CR.edgeEnd ? "close_kind" : "open_kind"];
+    return { html: `<b>${crE(title.slice(0, 40))}</b> · ${crE(C.EDGE_LABEL[kind])}<br>${crE(crSentText(part, part.sents[si], 160))}`, go: () => crShow([crS(part, si)]) };
+  }), "No scenes to read here.");
+}
+// -- Voices: who speaks each line; each speaker's profile; how alike any two sound
+function crFillVoices(body) {
+  const C = CR.mod, lines = CR.lines, p = CR.part;
+  const sure = lines.filter((ln) => ["tag", "yours", "tag (he/she)", "speech runs on"].includes(ln.how)).length;
+  const acted = lines.filter((ln) => ln.how.startsWith("action")).length;
+  const guess = lines.filter((ln) => ["turn", "spoken to", "unknown"].includes(ln.how)).length;
+  crNote(body, `${lines.length} lines of dialogue: ${sure} credited by a tag (she said) or by you, ${acted} by an action beside them, ${guess} guessed from the turn of the exchange. Right-click a line to say who speaks it.`);
+  const row = document.createElement("div");
+  row.className = "crbar";
+  const seg = document.createElement("span");
+  seg.className = "crseg";
+  ["Voices", "How Alike", "Lines"].forEach((l, i) => seg.appendChild(crBtn(l, "", () => { CR.voiceMode = i; crRender(); }, CR.voiceMode === i ? "on" : "")));
+  row.appendChild(seg);
+  const f = document.createElement("select");
+  f.title = "Show the lines of one speaker, or the ones that are only a guess";
+  const counts = new Map();
+  for (const ln of lines) if (ln.speaker) counts.set(ln.speaker, (counts.get(ln.speaker) || 0) + 1);
+  for (const [v, l] of [["", "All the lines"], ["?", "Only the guesses"], ...C.mostCommon(counts).map(([k, n]) => [k, `${crDisplay(k)} (${n})`])]) { const o = document.createElement("option"); o.value = v; o.textContent = l; f.appendChild(o); }
+  f.value = CR.voiceFilter;
+  f.onchange = () => { CR.voiceFilter = f.value; CR.voiceMode = 2; crRender(); };
+  row.appendChild(f);
+  body.appendChild(row);
+  const pct = (x) => CR.mod.rnd(x * 100);
+  if (CR.voiceMode === 0) {
+    crList(body, CR.profiles.map((pr) => {
+      const theirs = pr.theirs.slice(0, 8).map(([w]) => w).join(", ");
+      const phrases = pr.phrases.slice(0, 4).map(([g]) => `“${g}”`).join(" · ");
+      return { html: `<b>${crE(crDisplay(pr.speaker))}</b> — ${pr.lines} lines, ${pr.words.toLocaleString("en-GB")} words, ${pr.per_line} words a line<br>Questions in ${pct(pr.questions)}% of lines, exclamations in ${pct(pr.exclaims)}%, Creole ${pct(pr.creole)}% of words<br>Theirs: ${crE(theirs || "—")}${phrases ? "<br>Phrases: " + crE(phrases) : ""}`,
+        tip: "Click to list their lines", go: () => { CR.voiceFilter = pr.speaker; CR.voiceMode = 2; crRender(); } };
+    }), "Nobody here has enough to say for a profile yet (about 60 words of speech each in a chapter, 120 in the whole document).");
+  } else if (CR.voiceMode === 1) {
+    const ds = CR.pairs.map((x) => x.delta).sort((a, b) => a - b);
+    const med = ds.length ? ds[Math.floor(ds.length / 2)] : 1;
+    const dispIn = (text) => { for (const k of [...CR.charKeys].sort((a, b) => b.length - a.length)) if (text.startsWith(k + ":") || text.startsWith(k + " ")) return crDisplay(k) + text.slice(k.length); return text; };
+    crList(body, CR.pairs.map((x) => {
+      const feel = x.delta < 0.85 * med ? "among the most alike here" : x.delta <= 1.15 * med ? "as alike as most here" : "further apart than most here";
+      return { html: `<b>${crE(crDisplay(x.a))} and ${crE(crDisplay(x.b))}</b>: ${feel} (${x.delta.toFixed(2)})<br>${x.shared.length ? "Both lean on " + x.shared.map((w) => `“${crE(w)}”`).join(", ") + ". " : ""}Apart: ${x.apart.slice(0, 3).map((t) => crE(dispIn(t))).join("; ")}`,
+        tip: "Burrows's Delta on the commonest words of their speech, line length, questions and Creole: the lower, the more alike they sound" };
+    }), "Two speakers with a profile are needed to compare.");
+  } else {
+    const want = CR.voiceFilter;
+    const items = [];
+    for (const ln of lines) {
+      if (want === "?" && !["turn", "spoken to", "unknown"].includes(ln.how)) continue;
+      if (want && want !== "?" && ln.speaker !== want) continue;
+      const mark = { yours: " (yours)", turn: " ?", "spoken to": " ?", unknown: " ?" }[ln.how] || "";
+      items.push({ html: `<b>${crE(ln.speaker ? crDisplay(ln.speaker) : "Who?")}${mark}</b> · ${crE(ln.how)}<br>${crE(ln.text.slice(0, 220))}`, cls: mark.endsWith("?") ? "muted" : "",
+        go: () => crShow(ln.spans.map(([a, b]) => [p, ln.para, a, b])),
+        menu: () => [{ label: "Spoken By", sub: [...CR.charKeys.slice(0, 30).map((k) => ({ label: crDisplay(k), on: k === ln.speaker, fn: () => crCredit(ln, k) })), "-",
+          { label: "Someone Else…", fn: () => crCreditOther(ln) }] }, ...(ln.how === "yours" ? [{ label: "Back to the Guess", fn: () => crCredit(ln, null) }] : [])] });
+    }
+    crList(body, items, "No lines of dialogue here.");
+  }
+}
+function crCredit(ln, who) {
+  crSetLineCorr(ln.key, who);
+  CR.voiceMode = 2;
+  toast(who ? `Credited to ${crDisplay(who)}.` : "Back to the guess.", 2500);
+  crRefresh();
+}
+async function crCreditOther(ln) {
+  const d = document.createElement("div");
+  d.innerHTML = `<label>Who speaks this line? <input style="width:100%"></label>`;
+  const inp = d.querySelector("input");
+  setTimeout(() => inp.focus(), 50);
+  const ok = await ask("Spoken By", d, [["OK", 1, true]]);
+  if (ok && inp.value.trim()) crCredit(ln, inp.value.trim().toLowerCase());
+}
+// -- Texture: each scene's mix of dialogue, action, thought and description; its senses
+function crFillTexture(body) {
+  const C = CR.mod, rows = CR.texRows;
+  const tot = {}, sense = {};
+  let words = 0;
+  for (const [, , t] of rows) {
+    for (const [k, v] of Object.entries(t.mix)) tot[k] = (tot[k] || 0) + v * t.words;
+    for (const [k, v] of Object.entries(t.sense_counts)) sense[k] = (sense[k] || 0) + v;
+    words += t.words;
+  }
+  words = words || 1;
+  const mix = C.TEXTURE_LABEL.map(([k, lab]) => `<span style="color:${CR_TEX[k]}">■</span> ${lab} ${C.rnd(100 * (tot[k] || 0) / words)}%`).join(" · ");
+  const sn = Object.values(sense).reduce((a, b) => a + b, 0) || 1;
+  const senses = Object.keys(C.SENSES).map((k) => `${k} ${C.rnd(100 * (sense[k] || 0) / sn)}%`).join(" · ");
+  const what = CR.scope === "all" ? "chapter" : "scene";
+  crNote(body, `Each ${what}'s mix, in words: ${mix}<br>Senses (of the words of sense): ${senses}. Bands show tendencies, not exact proportions. Click a ${what} to go there.`);
+  const mx = Math.max(1, ...rows.map(([, , t]) => Math.max(...Object.values(t.senses))));
+  const box = document.createElement("div");
+  box.className = "crbands";
+  box.innerHTML = `<div class="crbrow hd"><span class="crbn"></span><span class="crbb muted">dialogue · action · thought · description</span><span class="crbs muted">senses</span></div>`;
+  rows.forEach(([name, part, t]) => {
+    const r = document.createElement("div");
+    r.className = "crbrow";
+    r.title = `${name} (${t.words} words): ${C.TEXTURE_LABEL.map(([k, lab]) => `${lab.toLowerCase()} ${C.rnd(100 * (t.mix[k] || 0))}%`).join(", ")}\nSenses per 1,000 words: ${Object.entries(t.senses).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}`;
+    r.innerHTML = `<span class="crbn">${crE(name)}</span><span class="crbb">${C.TEXTURE_LABEL.map(([k]) => `<i style="flex:${t.mix[k] || 0};background:${CR_TEX[k]}"></i>`).join("")}</span><span class="crbs">${Object.keys(C.SENSES).map((k) => `<i style="height:${Math.max(4, 100 * Math.min(1, (t.senses[k] || 0) / mx))}%;background:${CR_SENSE[k]}"></i>`).join("")}</span>`;
+    r.onclick = () => crShow([crS(part, t.first)]);
+    box.appendChild(r);
+  });
+  body.appendChild(box);
+}
+// -- Over Time: snapshots, then and now; or two chapters side by side (kept on this device, for this document)
+const CR_ROWS = [["words", "Words", 0, ""], ["speech_pct", "Dialogue (% of words)", 0, "%"], ["echoes_k", "Echoes per 1,000 words", 1, ""], ["echoes", "Echoes worth a look", 0, ""],
+  ["sent_mean", "Words to a sentence", 1, ""], ["sent_var", "Variation in sentence length", 2, ""], ["flat", "Flat stretches", 0, ""], ["short_pct", "Sentences of 5 words or fewer", 0, "%"],
+  ["filter_k", "Filter verbs per 1,000", 1, ""], ["began_k", "“Began to” per 1,000", 2, ""], ["hedges_k", "Hedges per 1,000", 1, ""], ["intens_k", "Intensifiers per 1,000", 1, ""],
+  ["tags_k", "Adverbs on speech tags per 1,000", 2, ""], ["long_k", "Sentences over 35 words per 1,000", 1, ""], ["clusters", "Clusters of long sentences", 0, ""], ["flesch", "Reading ease", 0, ""],
+  ["voice_pct", "Creole and dialect (% of words)", 1, "%"], ["tex_dialogue", "Texture: dialogue", 0, "%"], ["tex_action", "Texture: action", 0, "%"], ["tex_thought", "Texture: thought", 0, "%"],
+  ["tex_description", "Texture: description", 0, "%"], ["sense_sight", "Senses: sight (of the sense words)", 0, "%"], ["sense_sound", "Senses: sound", 0, "%"], ["sense_smell", "Senses: smell", 0, "%"],
+  ["sense_touch", "Senses: touch", 0, "%"], ["sense_taste", "Senses: taste", 0, "%"], ["scenes", "Scenes", 0, ""], ["lines", "Lines of dialogue", 0, ""]];
+function crDigest(part, scenes, chars, lines, profiles, habits) {
+  const C = CR.mod;
+  const m = C.measures(part), r = m.rhythm, d = m.distance, ld = m.load, n = d.n || 1;
+  const loud = m.echoes.filter((e) => !e.kind && e.score >= 1.2);
+  if (!chars) chars = C.characters(part);
+  const tex = C.texture(part, scenes.length ? scenes : [0], chars);
+  const words = tex.reduce((a, t) => a + t.words, 0) || 1;
+  const sense = {};
+  for (const t of tex) for (const [k, v] of Object.entries(t.sense_counts)) sense[k] = (sense[k] || 0) + v;
+  const sn = Object.values(sense).reduce((a, b) => a + b, 0) || 1;
+  const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+  const opens = {};
+  for (const e of C.edges(part, scenes.length ? scenes : [0])) opens[e.open_kind] = (opens[e.open_kind] || 0) + 1;
+  const out = { words: part.n, speech_pct: 100 * (1 - part.n_narr / Math.max(1, part.n)), echoes_k: C.perK(loud.length, n), echoes: loud.length,
+    sent_mean: r.mean || 0, sent_var: r.var || 0, flat: (r.flat_runs || []).length, short_pct: 100 * (r.short || 0) / Math.max(1, r.n || 0),
+    filter_k: C.perK(sum(d.filter), n), began_k: C.perK(sum(d.began), n), hedges_k: C.perK(sum(d.hedges), n), intens_k: C.perK(sum(d.intens), n),
+    tags_k: C.perK(d.tags.length, n), long_k: C.perK(ld.long_sents.length, n), clusters: ld.clusters.length, flesch: ld.flesch,
+    voice_pct: 100 * part.voice_count / Math.max(1, part.n), scenes: (scenes.length ? scenes : [0]).length, lines: (lines || []).length, openings: opens,
+    echo_words: [...loud].sort((a, b) => b.score - a.score).slice(0, 12).map((e) => e.word), people: chars.slice(0, 10).map((c) => [c.name, c.count]) };
+  for (const [k] of C.TEXTURE_LABEL) out["tex_" + k] = 100 * tex.reduce((a, t) => a + (t.mix[k] || 0) * t.words, 0) / words;
+  for (const k of Object.keys(C.SENSES)) out["sense_" + k] = 100 * (sense[k] || 0) / sn;
+  if (profiles) out.voices = profiles.slice(0, 8).map((p) => ({ who: p.speaker, lines: p.lines, per_line: p.per_line, questions: p.questions, creole: p.creole, theirs: p.theirs.slice(0, 6).map(([w]) => w) }));
+  if (habits) out.habits = habits.slice(0, 12).map((h) => [h.phrase, h.count, h.ratio]);
+  return out;
+}
+const crSnapKey = () => "crsnaps:" + crKey();
+const crHereTitle = () => (CR.part ? { here: CR.part.title, all: "(whole document)", sel: "(the selection)" }[CR.scope] : "");
+function crNow() { return crDigest(CR.part, CR.scenes, CR.mod.characters(CR.part, crCorr()), CR.lines, CR.profiles, CR.scope === "all" ? CR.habitList : null); }
+async function crTake() {
+  if (!CR.part || !CR.m) return;
+  const snaps = (await kvGet(crSnapKey())) || [];
+  const now = new Date();
+  const when = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  snaps.push({ when, title: crHereTitle(), scope: CR.scope, data: crNow() });
+  await kvSet(crSnapKey(), snaps.slice(-200));
+  toast(`Snapshot kept: ${crHereTitle()}, ${when}.`, 3000);
+  CR.otMode = 0; CR.otA = null; CR.otB = null;
+  crRender();
+}
+function crFmt(key, v) {
+  const r = CR_ROWS.find((x) => x[0] === key);
+  if (!r || typeof v !== "number") return v == null ? "—" : String(v);
+  return (r[2] === 0 ? Math.round(v).toLocaleString("en-GB") : v.toFixed(r[2])) + r[3];
+}
+async function crFillTime(body) {
+  const C = CR.mod;
+  const note = crNote(body, "");
+  const row = document.createElement("div");
+  row.className = "crbar";
+  const seg = document.createElement("span");
+  seg.className = "crseg";
+  ["Over Time", "Two Chapters"].forEach((l, i) => seg.appendChild(crBtn(l, "", () => { CR.otMode = i; CR.otA = null; CR.otB = null; crRender(); }, CR.otMode === i ? "on" : "")));
+  row.appendChild(seg);
+  row.appendChild(crBtn("Take a Snapshot", "Keep every measure of what's read now, to compare with later", crTake));
+  body.appendChild(row);
+  const pick = document.createElement("div");
+  pick.className = "crbar";
+  const a = document.createElement("select"), b = document.createElement("select");
+  const la = document.createElement("span"), lb = document.createElement("span");
+  pick.append(la, a, lb, b);
+  body.appendChild(pick);
+  const table = document.createElement("table");
+  table.className = "crtable crtime";
+  body.appendChild(table);
+  const now = crNow();
+  let snaps = [];
+  let chs = [];
+  const opt = (sel, v, l) => { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.appendChild(o); };
+  if (CR.otMode === 0) {
+    snaps = (await kvGet(crSnapKey())) || [];
+    const title = crHereTitle();
+    const mine = snaps.map((s, i) => [i, s]).filter(([, s]) => s.title === title);
+    la.textContent = "From"; lb.textContent = "to";
+    for (const [i, s] of [...mine].reverse()) { opt(a, i, `Snapshot of ${s.when}`); opt(b, i, `Snapshot of ${s.when}`); }
+    const nb = document.createElement("option"); nb.value = "now"; nb.textContent = "Now"; b.insertBefore(nb, b.firstChild);
+    b.value = CR.otB != null ? CR.otB : "now";
+    if (mine.length) a.value = CR.otA != null ? CR.otA : String(mine[0][0]);
+    const del = crBtn("✕", "Delete the snapshot chosen on the left", async () => { const i = +a.value; if (!mine.length || !(i >= 0)) return; snaps.splice(i, 1); await kvSet(crSnapKey(), snaps); CR.otA = null; crRender(); });
+    pick.appendChild(del);
+    note.innerHTML = mine.length ? `<b>${crE(title)}</b>: ${mine.length} snapshot${mine.length === 1 ? "" : "s"}. Take one before you revise and one after, and the change shows here. Snapshots are kept on this device, for this document.`
+      : `<b>${crE(title)}</b>: no snapshots yet. Take one now, revise, and come back: every measure will show then and now.`;
+  } else {
+    la.textContent = ""; lb.textContent = "and";
+    chs = CR.chapters.filter((c) => c.pars.reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0) >= 200);
+    chs.forEach((c, i) => { opt(a, i, c.title || "Before the first heading"); opt(b, i, c.title || "Before the first heading"); });
+    const here = Math.max(0, chs.findIndex((c) => CR.part && c.title === CR.part.title));
+    a.value = CR.otA != null ? CR.otA : String(here);
+    b.value = CR.otB != null ? CR.otB : String(Math.min(here + 1, Math.max(0, chs.length - 1)));
+    note.textContent = "Any two chapters side by side, every measure.";
+  }
+  a.onchange = () => { CR.otA = a.value; crRender(); };
+  b.onchange = () => { CR.otB = b.value; crRender(); };
+  const chDigest = (c) => {
+    const part = crPart(C, c.title, c.pars, c.refs, c.meta);
+    const scenes = c.meta && c.meta.length ? C.sceneStarts(c.meta) : [0];
+    const chars = C.characters(part, crCorr(c.title));
+    return crDigest(part, scenes, chars, C.speakers(part, chars, {}, [], scenes));
+  };
+  let A_ = null, B_ = null, ha = "Then", hb = "Now";
+  if (CR.otMode === 0) {
+    const ia = parseInt(a.value, 10);
+    A_ = snaps[ia] ? snaps[ia].data : null;
+    B_ = b.value === "now" ? now : (snaps[+b.value] ? snaps[+b.value].data : null);
+    if (b.value !== "now") hb = "Later";
+  } else {
+    A_ = chs[+a.value] ? chDigest(chs[+a.value]) : null;
+    B_ = chs[+b.value] ? chDigest(chs[+b.value]) : null;
+    ha = (chs[+a.value] || {}).title || "A"; hb = (chs[+b.value] || {}).title || "B";
+  }
+  if (!B_) return;
+  table.innerHTML = `<thead><tr><th></th><th>${crE(A_ ? ha.slice(0, 18) : "")}</th><th>${crE(hb.slice(0, 18))}</th><th>${A_ ? "Change" : ""}</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  for (const [k, label] of CR_ROWS) {
+    const va = A_ ? A_[k] : null, vb = B_[k];
+    let ch = "";
+    if (A_ && typeof va === "number" && typeof vb === "number") { const dd = vb - va; ch = Math.abs(dd) < 1e-9 ? "" : (dd > 0 ? "+" : "−") + crFmt(k, Math.abs(dd)); }
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${crE(label)}</td><td>${A_ ? crE(crFmt(k, va)) : ""}</td><td>${crE(crFmt(k, vb))}</td><td>${crE(ch)}</td>`;
+    tb.appendChild(tr);
+  }
+  const list = (x) => (x || []).map((y) => (Array.isArray(y) ? `${y[0]} ${y[1]}` : y)).join(", ");
+  for (const [k, label] of [["echo_words", "Loudest echoes"], ["people", "People"]]) {
+    const tr = document.createElement("tr");
+    tr.className = "wide";
+    tr.innerHTML = `<td>${label}</td><td colspan="3">${A_ ? crE(list(A_[k])) + "<br>→ " : ""}${crE(list(B_[k]))}</td>`;
+    tb.appendChild(tr);
+  }
+  table.appendChild(tb);
+}
+
+window.RN = { toggleCloseReading, CR, crRefresh, toggleWritingCheck, wcRun, WC, wcItems, wcFix, shownPanels, renderComments, rwCleanUpdate, rwFollowChanges, togglePreviewOnly, openChangesPanel, previewOnly, learnWords, get TA() { return TA; }, ghostTake, typingAidsMenu, predictWordsDialog, applyLook, rwOn, toggleRwLook, rwMenu, rwSync, rwStart, rememberPlace, recentList, openRecent, newBlankDoc, renderChanges, menuClearOf, TM, setMenuSee, showMenu, languageDialog, langTagAt, docLangTag, dictAt, thesaurus, measuredPage, previewPages, printPreview, closePreview, renderPreview, exportComments, commentEntries, PV, insertToc, updateToc, tocLines, pageBreaks, pageGeom, paintPageEnds, applyPageWidth, pageSetupDialog, toggleTrack, trackingHere, TRK, headerFooterDialog, mergeCells, splitCells, insertField, updateFields, fieldResult, stepChange, changeAtCaret, changesInPage, decideHere, decideIds, decideAll, changesDialog, toggleMarkup, setMarkup, nextMarkup, markupView, previewFinal, reviewItems, undoDecision, paintAuthors, specialCharDialog, convertQuotes, curlyFor, linkDialog, copyFormat, pasteFormat, get copiedFormat() { return copiedFormat; }, pastedLines, pasteMode, setPasteMode, pageStarts, browse, searchWeb, wordsToSearch, bookWhole, setDocDir: (d) => { docDir = d; }, bookMarksBlob, BK, bookHighlight, bookComment, bookCommentOp, bookBookmarkOp, exportBookMarks, paintBook, bookOn, setWordsLook, growFont, supSub, paraSpacing, pageBreak, startNewPage, fontWordsDialog, insertTableAt, tableRow, tableCol, tableDelete, tableEqual, tableLines, tableItems, cellOfSel, toggleTree, treeHidden, menuItems, menuItemsAll, toggleSpread, sizeSpread, saveAs, saveAsBlob, removeColours, changeCase, listLevel, restartNumbering, listItems, insertBookmark, goToBookmark, bookmarkName, toggleBookmarksPane, refreshBookmarksPane, BMP, bmOn, SRP, srOn, listAll, setOlTab, renderOutline, toggleOutline, outlineMove, outlineMoveMany, olStep, olLevelBy, undoOutline, OL, setOlTab, olTab, olCopy, olSaveSections, olSplitIntoProject, olChoose, olChooseClick, olChosenItems, olToggleBranch, olAllBranches, olMax, popNew, popListShow, popInsert, popOpenDraft, PN, draftOn, pmeta, setStatus, toggleInclude, targetsDialog, targetFigures, showInspector, moveTo, ED, selectAllShown, openJoined, selectClick, clearSel, joinedPieces, chooseAnotherFolder, noteFolders, chooseFolder, chooseProjectsFolder, pickFromFolder, lostPick, keepSpot, restoreSpot, showStart, toggleClassic, commandPalette, toggleFocus, chooseColour, colourOf, setGoal, goalNow, sideWidth, showSaved, importNoble, S, P, commentSize, importProject, newProject, importWord, listAll, replaceEverywhere, togglePop, popSave, goTo, showRecent, togglePageView, updateCorner, cornerFigures, pageMenu, spell, spellCheckNow, showDictionary, saveDictionary, openWordDoc, openMdFile, openDocFile, chooseWordDoc, addComment,
   commentAction, askAuthor, renderComments, toggleComments, goToWords, openProject, chooseProject, backToNotes, closeToStart, reopenProject, reopenDoc, openRoot, updateWordCopy, wordFlush, get wordDue() { return [...wordDue]; }, wordsIn, countWords, countBranch, codes, get findCur() { return findCur; }, openFind, findAll, findGo, replaceOne, replaceAll, showHeadings, importNotebook, shareNote, shareText, shareWord, copyForEmail, importWord, exportNotes, rtfBlob, saveOriginalRtf, useDocDir: (d) => { docDir = d; }, pickedNothing, deviceCheck, diag, renderTree, showPdfIn, addPdfEntry, openPdfReader, openSlides, closeReader, choosePdf, get reader() { return reader; }, exportProject, exportProjectTo, set testNoAsk(v) { RN_TEST_NOASK = v; }, newScrivener, scrivBackups, insertNote, fnOn, renderFootnotes, fontsDialog, PAGE_FONTS, compileDialog, compileBook, compileLines, compilePrint, compileModule, kvGet, kvSet, joinedParts, wordModule, saveFile, setActive, setSplit, get A() { return A; }, md, ed, flushSave, refresh, openNote, newNote, moveNote, addPictures, pasteLines, COMMANDS, VERSION };
 
 start();

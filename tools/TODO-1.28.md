@@ -13,10 +13,10 @@ To do (in order)
 - [x] Bullets and numbering: Increase/Decrease Indent names (Tab, Ctrl+M already worked)
 - [x] F6 top and bottom; Scene Break (Ctrl+Alt+Enter); Google searches were already there (Edit ▸ Search the Web)
 - [x] Start page (the first mock-up)
-- [ ] Distraction-free: typewriter scrolling, Hide Everything but the Page, writing-column width
+- [x] Distraction-free: typewriter scrolling, Hide Everything but the Page, writing-column width (View ▸ Text Width, already there)
 - [x] Ideas panel (Ideas.json shared with Ross Writer)
 - [x] Save as E-book (EPUB)
 - [x] Writing Check (rules shared with Ross Writer: vendor/closeread/checkrules.json; js/closeread.js Part, js/checkrules.js; Check tab; Ctrl+Alt+4; Tools menu; right-click fixes)
-- [ ] Close Reading
+- [x] Close Reading (js/closeread.js engine = closeread.py, checked measure for measure; Reading tab with all 11 lenses; Ctrl+Alt+3; Tools menu)
 - [ ] Present: Fit Width; toolbar that tucks away
 - [ ] Version 1.28.0 everywhere (bump), README, merge to main, push, confirm

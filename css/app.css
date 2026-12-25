@@ -1506,3 +1506,71 @@ body.hideall #status, body.hideall .cpanel, body.hideall .pane .head, body.hidea
 body.rwlook .cpanel .ptabs { flex-wrap: wrap; row-gap: 0; }
 .wcbar label { flex-basis: 100%; }
 .wcbar .rwsz:first-of-type { margin-left: auto; }
+
+/* (1.28.0) Close Reading: the marks in the page; the Reading tab */
+::highlight(cr-soft) { background-color: rgba(243, 210, 122, 0.38); }
+::highlight(cr-act) { background-color: rgba(243, 200, 90, 0.9); color: #000; }
+body.dark ::highlight(cr-soft) { background-color: rgba(243, 210, 122, 0.25); }
+body.dark ::highlight(cr-act) { background-color: rgba(243, 200, 90, 0.65); }
+.cpanel.crwide { width: 62% !important; max-width: 75% !important; }
+.cread { display: flex; flex-direction: column; gap: 0.45em; padding: 0.5em 0.6em; font-size: 0.92em; min-height: 0; flex: 1; }
+.cread .crbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; }
+.cread button, .cread select { font: inherit; font-size: 0.92em; padding: 0.15em 0.55em; border: 1px solid var(--line, #c9d3df); border-radius: 4px; background: var(--btn, #f4f7fa); color: inherit; cursor: pointer; }
+.cread button.on { background: var(--rw-accent, #2f6db5); border-color: var(--rw-accent, #2f6db5); color: #fff; }
+.cread .crseg { display: inline-flex; }
+.cread .crseg button { border-radius: 0; margin-left: -1px; }
+.cread .crseg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.cread .crseg button:last-child { border-radius: 0 4px 4px 0; }
+.cread .crbar .rwsz:first-of-type { margin-left: auto; }
+.cread .crtabs { display: flex; flex-wrap: wrap; gap: 0 2px; border-bottom: 1px solid var(--line, #d7dee7); }
+.cread .crtabs .crtab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 0.3em 0.45em; opacity: 0.8; }
+.cread .crtabs .crtab.on { border-bottom-color: var(--rw-accent, #2f6db5); color: var(--rw-accent, #2f6db5); opacity: 1; font-weight: 600; background: transparent; }
+.cread .crbody { display: flex; flex-direction: column; gap: 0.5em; overflow: auto; flex: 1; min-height: 0; }
+.cread .crnote { line-height: 1.4; }
+.cread .muted, .cread .crhd span { opacity: 0.65; }
+.cread .crcard { border: 1px solid var(--line, #d7dee7); border-radius: 6px; padding: 0.5em 0.65em; display: flex; flex-direction: column; gap: 0.3em; background: var(--paper, #fff); }
+body.dark .cread .crcard { background: rgba(255, 255, 255, 0.03); }
+.cread .crhd { display: flex; justify-content: space-between; gap: 0.5em; align-items: baseline; }
+.cread .crhd span { font-size: 0.9em; text-align: right; }
+.cread .crln { line-height: 1.4; overflow-wrap: anywhere; }
+.cread .crln a { color: var(--rw-accent, #2f6db5); text-decoration: none; }
+.cread .crbig { font-size: 1.4em; font-weight: 600; }
+.cread .crlist { display: flex; flex-direction: column; border-top: 1px solid var(--line, #e3e8ee); }
+.cread .critem { padding: 0.4em 0.35em; border-bottom: 1px solid var(--line, #e3e8ee); line-height: 1.35; overflow-wrap: anywhere; }
+.cread .critem.go { cursor: pointer; }
+.cread .critem.go:hover { background: rgba(127, 127, 127, 0.07); }
+.cread .critem.on { background: rgba(243, 200, 90, 0.25); }
+.cread .critem.crhead { font-weight: 700; font-size: 0.9em; letter-spacing: 0.03em; padding-top: 0.8em; }
+.cread .crdots { color: #c8823a; letter-spacing: 1px; font-size: 0.85em; }
+.cread .crtable { border-collapse: collapse; width: 100%; }
+.cread .crtable th, .cread .crtable td { text-align: left; padding: 0.25em 0.35em; border-bottom: 1px solid var(--line, #e3e8ee); }
+.cread .crtable td:not(:first-child), .cread .crtable th:not(:first-child) { text-align: right; white-space: nowrap; }
+.cread .crtable tbody tr { cursor: pointer; }
+.cread .crtable tbody tr:hover { background: rgba(127, 127, 127, 0.07); }
+.cread .crtable tr.on { background: rgba(243, 200, 90, 0.25); }
+.cread .crdist tr.sub td:first-child { padding-left: 1.2em; }
+.cread .crdist tr.grp { cursor: default; }
+.cread .crtime tbody tr { cursor: default; }
+.cread .crtime tr.wide td { text-align: left !important; white-space: normal; font-size: 0.92em; }
+.cread .crwave { width: 100%; display: block; cursor: pointer; }
+.cread .crtop { display: flex; gap: 0.5em; align-items: flex-start; }
+.cread .crtop .crnote { flex: 1; opacity: 0.8; }
+.cread .crgridwrap { overflow-x: auto; }
+.cread .crgrid { border-collapse: separate; border-spacing: 2px; }
+.cread .crgrid th { font-weight: 400; font-size: 0.8em; opacity: 0.6; min-width: 1.1em; }
+.cread .crgrid .crname { white-space: nowrap; max-width: 9em; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding-right: 0.4em; }
+.cread .crgrid .crcell { min-width: 1.1em; height: 1.1em; border-radius: 2px; cursor: pointer; }
+.cread .crgrid .crcell.none { background: rgba(127, 127, 127, 0.08); cursor: default; }
+.cread .crbands { display: flex; flex-direction: column; gap: 3px; }
+.cread .crbrow { display: flex; align-items: center; gap: 0.5em; cursor: pointer; }
+.cread .crbrow.hd { cursor: default; font-size: 0.85em; }
+.cread .crbn { width: 6.5em; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cread .crbb { flex: 1; display: flex; height: 1.1em; border-radius: 2px; overflow: hidden; }
+.cread .crbrow.hd .crbb { height: auto; }
+.cread .crbb i, .cread .crbs i { display: block; }
+.cread .crbs { width: 4.5em; flex: none; display: flex; align-items: flex-end; gap: 2px; height: 1.2em; }
+.cread .crbrow.hd .crbs { height: auto; }
+.cread .crbs i { flex: 1; }
+.cread .crfoot { font-size: 0.82em; opacity: 0.6; line-height: 1.35; }
+.crchars .crrow { display: flex; flex-wrap: wrap; gap: 0.4em; margin: 0.5em 0; }
+.crchars .crsub { border-top: 1px solid var(--line, #ddd); padding-top: 0.5em; }
