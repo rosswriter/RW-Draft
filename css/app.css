@@ -1586,3 +1586,11 @@ body.dark .cread .crcard { background: rgba(255, 255, 255, 0.03); }
 /* (1.28.3) the menus over the start page and Print Preview too (Open Other… opened behind the start page) */
 #menu { z-index: 57; }
 #submenu { z-index: 58; }
+/* (1.28.4) the right-hand panel's edge, to resize it (beside the page: its width; under it: its height) */
+.cgrip { flex: none; width: 6px; margin-right: -6px; position: relative; z-index: 3; cursor: col-resize; touch-action: none; background: transparent; }
+.cgrip:hover, .cgrip.on { background: color-mix(in srgb, var(--rw-accent, #2f6db5) 35%, transparent); }
+.cgrip:has(+ .cpanel[hidden]) { display: none; }
+.pane.cbelow .cgrip { width: auto; height: 6px; margin: 0 0 -6px; cursor: row-resize; }
+html.cpw .pane:not(.cbelow) .cpanel:not(.crwide) { width: var(--cpw); max-width: calc(100% - 260px); }
+html.cph .pane.cbelow .cpanel { height: var(--cph); max-height: calc(100% - 120px); }
+@media (pointer: coarse) { .cgrip { width: 14px; margin-right: -14px; } .pane.cbelow .cgrip { height: 14px; margin-bottom: -14px; } }
