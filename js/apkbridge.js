@@ -13,11 +13,39 @@
   const TOKEN = N.token();
   const BASE = "https://rossfs.local/";
 
+  // (1.28.2) inside the APK, what goes wrong is shown at the foot of the screen (for a screenshot): an error in the
+  // page, or a request for the tablet's files that didn't get through
+  const say = (msg) => {
+    try {
+      let bar = document.getElementById("apkerr");
+      if (!bar) {
+        if (!document.body) { document.addEventListener("DOMContentLoaded", () => say(msg)); return; }
+        bar = document.createElement("div");
+        bar.id = "apkerr";
+        bar.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#8b1e1e;color:#fff;font:13px/1.35 sans-serif;" +
+          "padding:8px 34px 8px 10px;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.4);white-space:pre-wrap;max-height:40vh;overflow:auto";
+        const x = document.createElement("button");
+        x.textContent = "✕";
+        x.style.cssText = "position:absolute;right:6px;top:4px;background:none;border:0;color:#fff;font-size:16px";
+        x.onclick = () => bar.remove();
+        bar.appendChild(x);
+        document.body.appendChild(bar);
+      }
+      const line = document.createElement("div");
+      line.textContent = "RW-Draft APK (" + (N.version ? N.version() : "?") + "): " + msg;
+      bar.appendChild(line);
+      while (bar.childNodes.length > 7) bar.childNodes[1].remove();
+    } catch (e) { /* nothing more to do */ }
+  };
+  window.__rwApkSay = say;
+  window.addEventListener("error", (e) => say((e.message || "Error") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")));
+  window.addEventListener("unhandledrejection", (e) => { const r = e.reason; say("Unhandled: " + ((r && (r.name + ": " + r.message)) || String(r))); });
+
   function fail(j) { return new DOMException((j && j.message) || "The file couldn't be used.", (j && j.name) || "NotFoundError"); }
   async function call(op, args) {
     const q = new URLSearchParams(Object.assign({ t: TOKEN }, args || {}));
     let r;
-    try { r = await fetch(BASE + op + "?" + q, { cache: "no-store" }); } catch (e) { throw fail({ name: "NotReadableError", message: "The tablet didn't answer: " + e.message }); }
+    try { r = await fetch(BASE + op + "?" + q, { cache: "no-store" }); } catch (e) { say("the files request “" + op + "” didn't get through: " + e.message); throw fail({ name: "NotReadableError", message: "The tablet didn't answer: " + e.message }); }
     if (r.ok) return r;
     let j = {};
     try { j = await r.json(); } catch (e) { /* none */ }
@@ -192,7 +220,8 @@
     all: o && o.excludeAcceptAllOption ? "" : "1", start: (o && o.startIn && o.startIn._p) || "" });
   // the picker opens at once; its answer is asked for every quarter second until it's given
   async function choose(mode, o) {
-    const { ticket } = await json("pick", pickArgs(mode, o));
+    let ticket;
+    try { ({ ticket } = await json("pick", pickArgs(mode, o))); } catch (e) { say("the picker didn't open: " + e.name + ": " + e.message); throw e; }
     for (;;) {
       await new Promise((res) => setTimeout(res, 250));
       const r = await json("picked", { ticket });
