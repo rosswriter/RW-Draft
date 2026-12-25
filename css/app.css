@@ -1594,3 +1594,17 @@ body.dark .cread .crcard { background: rgba(255, 255, 255, 0.03); }
 html.cpw .pane:not(.cbelow) .cpanel:not(.crwide) { width: var(--cpw); max-width: calc(100% - 260px); }
 html.cph .pane.cbelow .cpanel { height: var(--cph); max-height: calc(100% - 120px); }
 @media (pointer: coarse) { .cgrip { width: 14px; margin-right: -14px; } .pane.cbelow .cgrip { height: 14px; margin-bottom: -14px; } }
+/* (1.28.6) the mini toolbar over words chosen with the mouse (as Ross Writer's) */
+#rwmini { position: fixed; z-index: 24; display: flex; align-items: center; gap: 1px; padding: 4px 5px; border-radius: 6px; zoom: var(--uiz);
+  background: var(--rw-tool, #fff); color: var(--rw-toolink, #222); border: 1px solid var(--rw-line, #c9d3df); box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
+#rwmini[hidden] { display: none; }
+#rwmini select { height: 28px; border: 1px solid var(--rw-line); border-radius: 4px; background: var(--rw-box, #fff); color: inherit; font: 13px var(--uifont); padding: 0 3px; cursor: pointer; }
+#rwmini select:first-child { max-width: 124px; }
+#rwmini select + select { max-width: 62px; margin: 0 3px; }
+#rwmini .fb { flex: none; min-width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: inherit; cursor: pointer; padding: 0 4px; }
+#rwmini .fb[data-m^="h"]:not([data-m^="hl"]):not([data-m="highlight"]) { font: 700 13px var(--uifont); color: var(--rw-muted); }
+#rwmini .fb:hover { background: color-mix(in srgb, var(--rw-toolink, #222) 10%, transparent); }
+#rwmini .fb.on { background: var(--rw-accent); color: #fff; }
+#rwmini .fb.fdrop { min-width: 14px; padding: 0 1px; font: 11px var(--uifont); margin-left: -2px; }
+#rwmini .msep { width: 1px; height: 18px; background: var(--rw-line, #ccc); margin: 0 3px; }
+#rwmini .mcomment { display: flex; gap: 4px; font: 13px var(--uifont); padding: 0 7px; }
