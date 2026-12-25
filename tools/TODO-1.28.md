@@ -12,11 +12,11 @@ To do (in order)
 - [x] Comment Shading (View ▸ Comments ▸ Comment Shading; CSS highlights cmt-*)
 - [x] Bullets and numbering: Increase/Decrease Indent names (Tab, Ctrl+M already worked)
 - [x] F6 top and bottom; Scene Break (Ctrl+Alt+Enter); Google searches were already there (Edit ▸ Search the Web)
-- [ ] Start page (the first mock-up)
+- [x] Start page (the first mock-up)
 - [ ] Distraction-free: typewriter scrolling, Hide Everything but the Page, writing-column width
-- [ ] Ideas panel (Ideas.json shared with Ross Writer)
-- [ ] Save as E-book (EPUB)
-- [ ] Writing Check (rules shared with Ross Writer)
+- [x] Ideas panel (Ideas.json shared with Ross Writer)
+- [x] Save as E-book (EPUB)
+- [x] Writing Check (rules shared with Ross Writer: vendor/closeread/checkrules.json; js/closeread.js Part, js/checkrules.js; Check tab; Ctrl+Alt+4; Tools menu; right-click fixes)
 - [ ] Close Reading
 - [ ] Present: Fit Width; toolbar that tucks away
 - [ ] Version 1.28.0 everywhere (bump), README, merge to main, push, confirm

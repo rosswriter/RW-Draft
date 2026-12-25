@@ -1088,6 +1088,7 @@ function panelTabs(p, cs) {
   if (fnOn(p)) { const nf = p.page.querySelectorAll("sup.fnref").length; tab(nf ? `Footnotes${three ? " " : " · "}${nf}` : "Footnotes", "footnotes"); }
   rwChangesTab(p, cs, tab);
   if (rw && ED.project && !p.joined) tab("Ideas", "ideas");
+  if (S.settings.wcShow && !p.joined) { const l = WC.issues.get(p); tab(l && l.length ? `Check ${l.length}` : "Check", "check"); }
   const x = document.createElement("button");
   x.type = "button";
   x.className = "pclose";
@@ -2361,6 +2362,7 @@ function paintCommentWordsSoon() { clearTimeout(cmtPaintT); cmtPaintT = setTimeo
 for (const p of P) p.page.addEventListener("input", paintCommentWordsSoon);
 function renderComments() {
   paintCommentWordsSoon();
+  wcStale();
   for (const p of P) {
     const cs = (p.note && p.note.comments) || [];
     const open = cs.filter((c) => !c.done).length;
@@ -2370,7 +2372,7 @@ function renderComments() {
     p.hcomments.title = S.settings.showComments ? "Hide the comments" : "Show the comments";
     const insp = inspectorOn(p);
     const fn = fnOn(p);
-    const show = !!S.settings.showComments && (cs.length > 0 || insp || fn || rwOn()) && !p.el.hidden;
+    const show = !!S.settings.showComments && (cs.length > 0 || insp || fn || rwOn() || (S.settings.wcShow && S.settings.ptab === "check")) && !p.el.hidden;
     p.cpanel.hidden = !show;
     p.el.classList.toggle("cbelow", p.el.clientWidth < 760);
     if (!show) continue;
@@ -2378,6 +2380,7 @@ function renderComments() {
     const rw = rwOn();
     if (rw && S.settings.ptab === "changes" && !p.joined) { renderChanges(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (rw && S.settings.ptab === "ideas" && !p.joined) { renderIdeas(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
+    if (S.settings.wcShow && S.settings.ptab === "check" && !p.joined) { renderCheck(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && S.settings.ptab === "footnotes") { renderFootnotes(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (insp && ((S.settings.ptab || "notes") === "notes" || (!cs.length && !rw))) { renderInspector(p, rwPanelHead(p, panelTabs(p, cs))); continue; }
     if (fn && !cs.length && !rw) { renderFootnotes(p, panelTabs(p, cs)); continue; }
@@ -5269,6 +5272,7 @@ document.addEventListener("keydown", (e) => {
   else if (c && e.altKey && !e.shiftKey && (k === "0" || e.code === "Digit0")) fn = () => commentSize(0);
   else if (c && e.altKey && !e.shiftKey && (k === "1" || e.code === "Digit1")) fn = () => fullPane("comments");
   else if (c && e.altKey && !e.shiftKey && (k === "2" || e.code === "Digit2")) fn = () => fullPane("review");
+  else if (c && e.altKey && !e.shiftKey && (k === "4" || e.code === "Digit4")) fn = toggleWritingCheck;   // (1.28.0) as Ross Writer
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === ">" || e.code === "Period") && hasWordsChosen()) fn = () => growFont(1);
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === "<" || e.code === "Comma") && hasWordsChosen()) fn = () => growFont(-1);
   else if (c && !e.shiftKey && !e.altKey && ED.project && (k === "." || e.code === "Period")) fn = () => supSub("sup");
@@ -7873,6 +7877,8 @@ function pageMenu(e, p) {
     sel.addRange(r);
   }
   const items = [];
+  const wcIt = at ? wcIssueAt(p, at.node, at.off) : null;     // (1.28.0) Writing Check's fix, first
+  if (wcIt) items.push(...wcItems(wcIt), "-");
   if (spellMode() === "ross" && spell.ready() && at && at.node.nodeType === 3) {
     const r = misspeltAt(at.node, at.off);
     if (r) {
@@ -12601,7 +12607,8 @@ function rwMenu(name) {
     const nt = takeOut(base("notes"), RW_TOOLS.notes).got, e = takeOut(base("edit"), RW_TOOLS.edit).got;
     const spelling = (v.find((it) => it.label === "Spelling") || { sub: [] }).sub;
     const thes = r.filter((it) => it.label === "Thesaurus…");
-    return tidySeps([...spelling, "-", ...thes, "-", ...nt, "-", ...e, "-", ...v.filter((it) => it.label === "Pop-up Draft" || it.label === "Typing Aids"), "-",
+    const checks = [{ label: "Writing Check…", keys: "Ctrl+Alt+4", on: !!S.settings.wcShow, off: !S.store, fn: toggleWritingCheck }];
+    return tidySeps([...spelling, "-", ...checks, ...thes, "-", ...nt, "-", ...e, "-", ...v.filter((it) => it.label === "Pop-up Draft" || it.label === "Typing Aids"), "-",
       { label: "Find or Do Anything…", fn: commandPalette, keys: "Ctrl+F1" }]);
   }
   return RW_TOOLS[name] ? takeOut(base(name), RW_TOOLS[name]).left : base(name);
@@ -13541,7 +13548,300 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-window.RN = { shownPanels, renderComments, rwCleanUpdate, rwFollowChanges, togglePreviewOnly, openChangesPanel, previewOnly, learnWords, get TA() { return TA; }, ghostTake, typingAidsMenu, predictWordsDialog, applyLook, rwOn, toggleRwLook, rwMenu, rwSync, rwStart, rememberPlace, recentList, openRecent, newBlankDoc, renderChanges, menuClearOf, TM, setMenuSee, showMenu, languageDialog, langTagAt, docLangTag, dictAt, thesaurus, measuredPage, previewPages, printPreview, closePreview, renderPreview, exportComments, commentEntries, PV, insertToc, updateToc, tocLines, pageBreaks, pageGeom, paintPageEnds, applyPageWidth, pageSetupDialog, toggleTrack, trackingHere, TRK, headerFooterDialog, mergeCells, splitCells, insertField, updateFields, fieldResult, stepChange, changeAtCaret, changesInPage, decideHere, decideIds, decideAll, changesDialog, toggleMarkup, setMarkup, nextMarkup, markupView, previewFinal, reviewItems, undoDecision, paintAuthors, specialCharDialog, convertQuotes, curlyFor, linkDialog, copyFormat, pasteFormat, get copiedFormat() { return copiedFormat; }, pastedLines, pasteMode, setPasteMode, pageStarts, browse, searchWeb, wordsToSearch, bookWhole, setDocDir: (d) => { docDir = d; }, bookMarksBlob, BK, bookHighlight, bookComment, bookCommentOp, bookBookmarkOp, exportBookMarks, paintBook, bookOn, setWordsLook, growFont, supSub, paraSpacing, pageBreak, startNewPage, fontWordsDialog, insertTableAt, tableRow, tableCol, tableDelete, tableEqual, tableLines, tableItems, cellOfSel, toggleTree, treeHidden, menuItems, menuItemsAll, toggleSpread, sizeSpread, saveAs, saveAsBlob, removeColours, changeCase, listLevel, restartNumbering, listItems, insertBookmark, goToBookmark, bookmarkName, toggleBookmarksPane, refreshBookmarksPane, BMP, bmOn, SRP, srOn, listAll, setOlTab, renderOutline, toggleOutline, outlineMove, outlineMoveMany, olStep, olLevelBy, undoOutline, OL, setOlTab, olTab, olCopy, olSaveSections, olSplitIntoProject, olChoose, olChooseClick, olChosenItems, olToggleBranch, olAllBranches, olMax, popNew, popListShow, popInsert, popOpenDraft, PN, draftOn, pmeta, setStatus, toggleInclude, targetsDialog, targetFigures, showInspector, moveTo, ED, selectAllShown, openJoined, selectClick, clearSel, joinedPieces, chooseAnotherFolder, noteFolders, chooseFolder, chooseProjectsFolder, pickFromFolder, lostPick, keepSpot, restoreSpot, showStart, toggleClassic, commandPalette, toggleFocus, chooseColour, colourOf, setGoal, goalNow, sideWidth, showSaved, importNoble, S, P, commentSize, importProject, newProject, importWord, listAll, replaceEverywhere, togglePop, popSave, goTo, showRecent, togglePageView, updateCorner, cornerFigures, pageMenu, spell, spellCheckNow, showDictionary, saveDictionary, openWordDoc, openMdFile, openDocFile, chooseWordDoc, addComment,
+// -- (1.28.0) Tools ▸ Writing Check (Ctrl+Alt+4), as Ross Writer's: a proofreader beside the page. Wavy underlines
+// in the page (a colour for each kind), the list in the side panel's Check tab, the fix on a right-click. Slips,
+// confused words, agreement, consistency and clarity (checkrules.js, the rules shared with Ross Writer), offline.
+// Dialogue is left alone unless asked; Creole is voice, never an error; every rule can be switched off for a
+// document, and every flag dismissed.
+const WC_COLOURS = { slip: "#d64541", confused: "#d64541", agree: "#e08a1e", consist: "#7b5ea7", clarity: "#2f7fc1" };
+const WC_RULE = { doubled: "Doubled words", "a-an": "A and an", spaces: "Two spaces", "space-before": "Space before punctuation",
+  "space-after": "No space after punctuation", "punct-repeat": "Repeated punctuation", bracket: "Unclosed brackets",
+  capital: "Capital after a full stop", "capital-i": "A small i", confused: "Confused words", agree: "Agreement",
+  "spelling-variant": "British and American spellings", "ise-ize": "-ise and -ize", dash: "Dashes",
+  quotes: "Straight and curly quotes", wordy: "Wordy phrases", redundant: "Redundancies", nominal: "Hidden verbs",
+  very: "Very + a weak word", passive: "Passives", long: "Very long sentences" };
+const WC_GROUPS = [["slip", ["doubled", "a-an", "spaces", "space-before", "space-after", "punct-repeat", "bracket", "capital", "capital-i"]],
+  ["confused", ["confused"]], ["agree", ["agree"]], ["consist", ["spelling-variant", "ise-ize", "dash", "quotes"]],
+  ["clarity", ["wordy", "redundant", "nominal", "very", "passive", "long"]]];
+const WC = { mod: null, issues: new Map(), done: new Map(), cur: null, timers: new Map(), busy: new Set() };
+async function wcModules() {
+  if (!WC.mod) {
+    const [C, R] = await Promise.all([import("./closeread.js?v=1.9.22-d1.27.3"), import("./checkrules.js?v=1.9.22-d1.27.3")]);
+    await R.loadRules();
+    WC.mod = { C, R };
+  }
+  return WC.mod;
+}
+const wcShown = () => !!S.settings.wcShow;
+function wcKey(p) { return (S.store ? placeId(S.store) : "") + "|" + (p.note ? p.note.key() : ""); }
+function wcPrefs(p) {
+  const d = (S.settings.wcDocs || {})[wcKey(p)] || {};
+  return { off: d.off || ["long"], ignored: d.ignored || [], dialogue: !!d.dialogue };   // very long sentences: only when asked
+}
+function wcSetPrefs(p, change) {
+  const pr = wcPrefs(p);
+  change(pr);
+  S.settings.wcDocs = S.settings.wcDocs || {};
+  S.settings.wcDocs[wcKey(p)] = { off: [...new Set(pr.off)].sort(), ignored: [...new Set(pr.ignored)].slice(-3000), dialogue: pr.dialogue };
+  saveSettings();
+  wcRun(p);
+}
+function toggleWritingCheck() {
+  if (!S.store || !A.note) { toast("Open something to check first."); return; }
+  if (wcShown() && S.settings.showComments && S.settings.ptab === "check") {
+    S.settings.wcShow = false;
+    S.settings.showComments = false;
+    saveSettings();
+    wcPaint();
+    shownPanels();
+    renderComments();
+    return;
+  }
+  S.settings.wcShow = true;
+  S.settings.showComments = true;
+  S.settings.ptab = "check";
+  delete S.settings.pfull;
+  saveSettings();
+  for (const p of P) WC.done.delete(p);
+  shownPanels();
+  renderComments();
+}
+// each pane, checked again when what it shows changes (a pause after typing)
+function wcSoon(p, ms = 900) {
+  if (!wcShown()) return;
+  clearTimeout(WC.timers.get(p));
+  WC.timers.set(p, setTimeout(() => wcRun(p), ms));
+}
+function wcStale() { if (wcShown()) for (const p of P) if (!p.el.hidden && p.note && WC.done.get(p) !== wcKey(p)) wcSoon(p, 50); }
+for (const p of P) p.page.addEventListener("input", () => wcSoon(p));
+async function wcRun(p) {
+  if (!wcShown()) return;
+  if (!p.note || p.el.hidden || !p.page.dataset.loaded) { WC.issues.delete(p); WC.done.delete(p); wcPaint(); return; }
+  WC.busy.add(p);
+  let mod;
+  try { mod = await wcModules(); } catch (e) { WC.busy.delete(p); toast("Writing Check couldn't load its rules: " + e.message); return; }
+  const lines = [...p.page.querySelectorAll(":scope > .ln")];
+  const texts = lines.map((l) => ed.lineText(l));
+  const part = new mod.C.Part(p.note.title ? p.note.title() : "", texts);
+  const pr = wcPrefs(p);
+  const list = mod.R.check(part, { off: pr.off, dialogue: pr.dialogue, ignored: pr.ignored });
+  for (const it of list) { it.el = lines[it.par]; it.la = it.a - part.pos[it.par]; it.lb = it.b - part.pos[it.par]; it.p = p; it.orig = texts[it.par].slice(it.la, it.lb); }
+  WC.issues.set(p, list);
+  WC.done.set(p, wcKey(p));
+  WC.busy.delete(p);
+  if (WC.next != null) { WC.cur = list[Math.min(WC.next, list.length - 1)] || null; WC.next = null; }
+  else if (WC.cur && !list.some((x) => x.key === WC.cur.key && x.a === WC.cur.a)) WC.cur = null;
+  wcPaint();
+  if (S.settings.showComments && S.settings.ptab === "check") renderCheck(p);
+}
+function wcRange(it) {
+  if (!it.el || !it.el.isConnected) return null;
+  try {
+    const r = document.createRange();
+    r.setStart(...ed.pointAt(it.el, it.la));
+    r.setEnd(...ed.pointAt(it.el, it.lb));
+    return r;
+  } catch (e) { return null; }
+}
+function wcPaint() {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+  for (const k of [...Object.keys(WC_COLOURS), "cur"]) CSS.highlights.delete("wc-" + k);
+  if (!wcShown()) return;
+  const by = {};
+  for (const [p, list] of WC.issues) {
+    if (p.el.hidden) continue;
+    for (const it of list) {
+      const r = wcRange(it);
+      if (!r) continue;
+      (by[it.cat] = by[it.cat] || []).push(r);
+      if (WC.cur && WC.cur.p === p && WC.cur.key === it.key && WC.cur.a === it.a) CSS.highlights.set("wc-cur", new Highlight(r));
+    }
+  }
+  for (const k in by) CSS.highlights.set("wc-" + k, new Highlight(...by[k]));
+}
+function wcIssueAt(p, node, off) {
+  const list = WC.issues.get(p);
+  if (!wcShown() || !list || !node) return null;
+  for (const it of list) {
+    const r = wcRange(it);
+    if (!r) continue;
+    try { if (r.isPointInRange(node, off) || (r.collapsed && r.startContainer === node && r.startOffset === off)) return it; } catch (e) { /* elsewhere */ }
+  }
+  return null;
+}
+function wcGo(it) {
+  WC.cur = it;
+  wcPaint();
+  const r = wcRange(it);
+  if (!r) return;
+  const sel = window.getSelection();
+  it.p.page.focus({ preventScroll: true });
+  const c = r.cloneRange();
+  c.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(c);
+  const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+  if (el) el.scrollIntoView({ block: "center" });
+  renderCheck(it.p);
+  // the list keeps the keys (↑ ↓, Enter for the fix, Delete to dismiss); the caret waits in the page
+  const ul = it.p.cpanel.querySelector(".wclist");
+  if (ul) ul.focus({ preventScroll: true });
+}
+function wcFix(it, text) {
+  const p = it.p;
+  if (p.note && p.note.readOnly) { toast(`Read-only: “${p.note.title()}”.`); return; }
+  const r = wcRange(it);
+  if (!r || ed.lineText(it.el).slice(it.la, it.lb) !== it.orig) { toast("The text has changed there; checking again."); wcRun(p); return; }
+  setActive(p);
+  p.page.focus({ preventScroll: true });
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  if (text) document.execCommand("insertText", false, text);
+  else document.execCommand("delete");
+  toast(text ? `Changed to “${text}”.` : "Taken out.", 2000);
+  WC.next = wcIndex(it);
+  WC.cur = null;
+  wcSoon(p, 150);
+}
+const wcIndex = (it) => (WC.issues.get(it.p) || []).findIndex((x) => x.key === it.key && x.a === it.a);
+function wcDismiss(it) {
+  WC.next = wcIndex(it);
+  WC.cur = null;
+  wcSetPrefs(it.p, (pr) => pr.ignored.push(it.key));
+}
+function wcRuleOff(it) {
+  wcSetPrefs(it.p, (pr) => pr.off.push(it.rule));
+  toast(`“${WC_RULE[it.rule] || it.rule}” won't be checked in this document.`);
+}
+// the right-click's first items, and the list's
+function wcItems(it) {
+  const fx = it.fixes.slice(0, 4).map((f) => ({ label: f ? `“${f}”` : "Leave It Out", fn: () => wcFix(it, f) }));
+  return [{ label: it.msg, off: true, fn: () => {} }, ...fx,
+    { label: "Dismiss", fn: () => wcDismiss(it) },
+    { label: `Don't Check “${WC_RULE[it.rule] || it.rule}” in This Document`, fn: () => wcRuleOff(it) }];
+}
+function wcRulesMenu(anchor, p) {
+  const pr = wcPrefs(p);
+  const items = [];
+  for (const [cat, rules] of WC_GROUPS) {
+    items.push({ label: (WC.mod ? WC.mod.R.CAT_LABEL[cat] : cat), off: true, fn: () => {} });
+    for (const r of rules) {
+      items.push({ label: "   " + WC_RULE[r], on: !pr.off.includes(r) && !pr.off.includes(cat), off: pr.off.includes(cat),
+        fn: () => wcSetPrefs(p, (q) => { q.off = q.off.includes(r) ? q.off.filter((x) => x !== r) : [...q.off, r]; }) });
+    }
+    items.push("-");
+  }
+  const n = pr.ignored.length;
+  items.push({ label: n ? `Bring Back the ${n} Dismissed` : "Nothing Dismissed", off: !n, fn: () => wcSetPrefs(p, (q) => { q.ignored = []; }) });
+  showMenu(anchor, items);
+}
+function renderCheck(p, head) {
+  if (!S.settings.showComments || S.settings.ptab !== "check" || p.cpanel.hidden) return;
+  if (!head) head = rwPanelHead(p, panelTabs(p, (p.note && p.note.comments) || []));
+  const keepScroll = p.cpanel.querySelector(".wclist") ? p.cpanel.querySelector(".wclist").scrollTop : 0;
+  const hadKeys = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("wclist") && p.cpanel.contains(document.activeElement));
+  p.cpanel.textContent = "";
+  p.cpanel.appendChild(head);
+  const box = document.createElement("div");
+  box.className = "wcheck";
+  p.cpanel.appendChild(box);
+  const list = WC.issues.get(p);
+  const pr = wcPrefs(p);
+  const note = document.createElement("div");
+  note.className = "wcnote";
+  if (!p.note) note.textContent = "Nothing open to check.";
+  else if (!list) note.textContent = "Checking…";
+  else if (list.length) note.innerHTML = `<b>${list.length}</b> thing${list.length === 1 ? "" : "s"} to look at. Click one to see it in the page; right-click it in the page for the fix.`;
+  else note.textContent = "Nothing to flag." + (pr.dialogue ? "" : " (Dialogue isn't checked.)");
+  box.appendChild(note);
+  const cats = document.createElement("div");
+  cats.className = "wccats";
+  const counts = {};
+  for (const it of list || []) counts[it.cat] = (counts[it.cat] || 0) + 1;
+  for (const [cat, label, tip] of (WC.mod ? WC.mod.R.CATS : [])) {
+    const l = document.createElement("label");
+    l.title = tip;
+    l.style.color = WC_COLOURS[cat];
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !pr.off.includes(cat);
+    cb.onchange = () => wcSetPrefs(p, (q) => { q.off = cb.checked ? q.off.filter((x) => x !== cat) : [...q.off, cat]; });
+    l.append(cb, ` ${label}${cb.checked && list ? "  " + (counts[cat] || 0) : ""}`);
+    cats.appendChild(l);
+  }
+  box.appendChild(cats);
+  const bar = document.createElement("div");
+  bar.className = "wcbar";
+  const dl = document.createElement("label");
+  const dcb = document.createElement("input");
+  dcb.type = "checkbox";
+  dcb.checked = pr.dialogue;
+  dcb.onchange = () => wcSetPrefs(p, (q) => { q.dialogue = dcb.checked; });
+  dl.append(dcb, " Check dialogue too");
+  dl.title = "Speech is left alone unless you tick this";
+  bar.appendChild(dl);
+  const btn = (label, tip, fn, cls = "") => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.title = tip; b.className = cls; b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = (e) => { e.stopPropagation(); fn(b); }; bar.appendChild(b); return b; };
+  btn("Rules ▾", "Switch rules on or off for this document; bring back what you dismissed", (b) => wcRulesMenu(b, p));
+  btn("Check Again", "Check the page again now", () => wcRun(p));
+  btn("A−", "Smaller text in the panel", () => commentSize(-1), "rwsz");
+  btn("A+", "Larger text in the panel", () => commentSize(1), "rwsz");
+  box.appendChild(bar);
+  const ul = document.createElement("div");
+  ul.className = "wclist";
+  ul.tabIndex = 0;
+  for (const it of list || []) {
+    const row = document.createElement("div");
+    const isCur = WC.cur && WC.cur.key === it.key && WC.cur.a === it.a;
+    row.className = "wcrow" + (isCur ? " on" : "");
+    row.title = `${WC_RULE[it.rule] || it.rule} · right-click for more`;
+    const t = it.el ? ed.lineText(it.el) : "";
+    const s = Math.max(0, it.la - 40), e = Math.min(t.length, it.lb + 40, s + 160);
+    const f0 = it.fixes.length ? it.fixes[0] : null;
+    const lowMsg = it.msg.toLowerCase().split("\u2019").join("'");
+    const fix = f0 == null || (f0 && lowMsg.includes(f0.toLowerCase().split("\u2019").join("'"))) ? "" : f0 ? ` → “${f0}”` : " → (leave it out)";
+    const dot = document.createElement("span");
+    dot.className = "wcdot";
+    dot.style.background = WC_COLOURS[it.cat];
+    const msg = document.createElement("div");
+    msg.className = "wcmsg";
+    msg.textContent = it.msg + fix;
+    const ctx = document.createElement("div");
+    ctx.className = "wcctx";
+    ctx.append((s ? "…" : "") + t.slice(s, it.la));
+    const em = document.createElement("mark");
+    em.textContent = t.slice(it.la, it.lb);
+    em.style.textDecorationColor = WC_COLOURS[it.cat];
+    ctx.append(em, t.slice(it.lb, e) + (e < t.length ? "…" : ""));
+    row.append(dot, msg, ctx);
+    if (isCur) {
+      const acts = document.createElement("div");
+      acts.className = "wcacts";
+      for (const f of it.fixes.slice(0, 3)) { const b = document.createElement("button"); b.type = "button"; b.className = "wcfix"; b.textContent = f ? `“${f}”` : "Leave It Out"; b.title = "Put this in the page (Enter)"; b.onclick = (ev) => { ev.stopPropagation(); wcFix(it, f); }; acts.appendChild(b); }
+      const d = document.createElement("button"); d.type = "button"; d.textContent = "Dismiss"; d.title = "Don't flag this again in this document (Delete)"; d.onclick = (ev) => { ev.stopPropagation(); wcDismiss(it); };
+      acts.appendChild(d);
+      row.appendChild(acts);
+    }
+    row.addEventListener("mousedown", (ev) => { if (ev.target.tagName !== "BUTTON") ev.preventDefault(); });
+    row.onclick = () => wcGo(it);
+    row.oncontextmenu = (ev) => { ev.preventDefault(); WC.cur = it; showMenu(row, wcItems(it)); };
+    ul.appendChild(row);
+  }
+  ul.onkeydown = (ev) => {
+    const l = WC.issues.get(p) || [];
+    const k = WC.cur ? l.findIndex((x) => x.key === WC.cur.key && x.a === WC.cur.a) : -1;
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); const n = Math.max(0, Math.min(l.length - 1, k + (ev.key === "ArrowDown" ? 1 : -1))); if (l[n]) { wcGo(l[n]); p.cpanel.querySelector(".wclist").focus(); } }
+    else if (ev.key === "Enter" && WC.cur && WC.cur.fixes.length) { ev.preventDefault(); wcFix(WC.cur, WC.cur.fixes[0]); }
+    else if (ev.key === "Delete" && WC.cur) { ev.preventDefault(); wcDismiss(WC.cur); }
+  };
+  box.appendChild(ul);
+  ul.scrollTop = keepScroll;
+  const on = ul.querySelector(".wcrow.on");
+  if (on) on.scrollIntoView({ block: "nearest" });
+  if (hadKeys) ul.focus({ preventScroll: true });
+}
+
+window.RN = { toggleWritingCheck, wcRun, WC, wcItems, wcFix, shownPanels, renderComments, rwCleanUpdate, rwFollowChanges, togglePreviewOnly, openChangesPanel, previewOnly, learnWords, get TA() { return TA; }, ghostTake, typingAidsMenu, predictWordsDialog, applyLook, rwOn, toggleRwLook, rwMenu, rwSync, rwStart, rememberPlace, recentList, openRecent, newBlankDoc, renderChanges, menuClearOf, TM, setMenuSee, showMenu, languageDialog, langTagAt, docLangTag, dictAt, thesaurus, measuredPage, previewPages, printPreview, closePreview, renderPreview, exportComments, commentEntries, PV, insertToc, updateToc, tocLines, pageBreaks, pageGeom, paintPageEnds, applyPageWidth, pageSetupDialog, toggleTrack, trackingHere, TRK, headerFooterDialog, mergeCells, splitCells, insertField, updateFields, fieldResult, stepChange, changeAtCaret, changesInPage, decideHere, decideIds, decideAll, changesDialog, toggleMarkup, setMarkup, nextMarkup, markupView, previewFinal, reviewItems, undoDecision, paintAuthors, specialCharDialog, convertQuotes, curlyFor, linkDialog, copyFormat, pasteFormat, get copiedFormat() { return copiedFormat; }, pastedLines, pasteMode, setPasteMode, pageStarts, browse, searchWeb, wordsToSearch, bookWhole, setDocDir: (d) => { docDir = d; }, bookMarksBlob, BK, bookHighlight, bookComment, bookCommentOp, bookBookmarkOp, exportBookMarks, paintBook, bookOn, setWordsLook, growFont, supSub, paraSpacing, pageBreak, startNewPage, fontWordsDialog, insertTableAt, tableRow, tableCol, tableDelete, tableEqual, tableLines, tableItems, cellOfSel, toggleTree, treeHidden, menuItems, menuItemsAll, toggleSpread, sizeSpread, saveAs, saveAsBlob, removeColours, changeCase, listLevel, restartNumbering, listItems, insertBookmark, goToBookmark, bookmarkName, toggleBookmarksPane, refreshBookmarksPane, BMP, bmOn, SRP, srOn, listAll, setOlTab, renderOutline, toggleOutline, outlineMove, outlineMoveMany, olStep, olLevelBy, undoOutline, OL, setOlTab, olTab, olCopy, olSaveSections, olSplitIntoProject, olChoose, olChooseClick, olChosenItems, olToggleBranch, olAllBranches, olMax, popNew, popListShow, popInsert, popOpenDraft, PN, draftOn, pmeta, setStatus, toggleInclude, targetsDialog, targetFigures, showInspector, moveTo, ED, selectAllShown, openJoined, selectClick, clearSel, joinedPieces, chooseAnotherFolder, noteFolders, chooseFolder, chooseProjectsFolder, pickFromFolder, lostPick, keepSpot, restoreSpot, showStart, toggleClassic, commandPalette, toggleFocus, chooseColour, colourOf, setGoal, goalNow, sideWidth, showSaved, importNoble, S, P, commentSize, importProject, newProject, importWord, listAll, replaceEverywhere, togglePop, popSave, goTo, showRecent, togglePageView, updateCorner, cornerFigures, pageMenu, spell, spellCheckNow, showDictionary, saveDictionary, openWordDoc, openMdFile, openDocFile, chooseWordDoc, addComment,
   commentAction, askAuthor, renderComments, toggleComments, goToWords, openProject, chooseProject, backToNotes, closeToStart, reopenProject, reopenDoc, openRoot, updateWordCopy, wordFlush, get wordDue() { return [...wordDue]; }, wordsIn, countWords, countBranch, codes, get findCur() { return findCur; }, openFind, findAll, findGo, replaceOne, replaceAll, showHeadings, importNotebook, shareNote, shareText, shareWord, copyForEmail, importWord, exportNotes, rtfBlob, saveOriginalRtf, useDocDir: (d) => { docDir = d; }, pickedNothing, deviceCheck, diag, renderTree, showPdfIn, addPdfEntry, openPdfReader, openSlides, closeReader, choosePdf, get reader() { return reader; }, exportProject, exportProjectTo, set testNoAsk(v) { RN_TEST_NOASK = v; }, newScrivener, scrivBackups, insertNote, fnOn, renderFootnotes, fontsDialog, PAGE_FONTS, compileDialog, compileBook, compileLines, compilePrint, compileModule, kvGet, kvSet, joinedParts, wordModule, saveFile, setActive, setSplit, get A() { return A; }, md, ed, flushSave, refresh, openNote, newNote, moveNote, addPictures, pasteLines, COMMANDS, VERSION };
 
 start();
