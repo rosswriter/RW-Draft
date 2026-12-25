@@ -1962,8 +1962,99 @@ function pickAnyMove(root) {
   for (const e of root.getElementsByTagNameNS(W, "moveTo")) return true;
   return false;
 }
+// 1.28.0: part of a change, as Ross Writer does it: the words of change `id` from character a to b (of `total`, as
+// the page shows them) are split off into a change of their own, so that only they are accepted or rejected.
+// -> the new change's id, or null when the file's words don't match the page's.
+// (as the page counts them: runLen, with taken-out words too)
+const atomLen = (x) => (x.namespaceURI === W && x.localName === "delText" ? (x.textContent || "").length : runLen(x));
+const tcRunLen = (r) => [...r.children].reduce((s, x) => s + atomLen(x), 0);
+const nodeLen = (n) => n.nodeType !== 1 ? 0 : isW(n, "r") ? tcRunLen(n) : [...n.getElementsByTagNameNS(W, "r")].reduce((s, r) => s + tcRunLen(r), 0);
+// split run r k characters in (0 < k < its length): the rest goes into a new run after it, with the same look
+function splitRun(d, r, k) {
+  let pos = 0;
+  for (const x of [...r.children]) {
+    const len = atomLen(x);
+    if (pos + len <= k) { pos += len; if (pos === k) { moveAfter(d, r, x.nextElementSibling); return; } continue; }
+    // inside this piece of text
+    const at = k - pos;
+    const rest = d.createElementNS(W, "w:" + x.localName);
+    rest.setAttribute("xml:space", "preserve");
+    rest.textContent = x.textContent.slice(at);
+    x.textContent = x.textContent.slice(0, at);
+    x.setAttribute("xml:space", "preserve");
+    x.parentNode.insertBefore(rest, x.nextSibling);
+    moveAfter(d, r, rest);
+    return;
+  }
+}
+function moveAfter(d, r, from) {
+  if (!from) return;
+  const r2 = d.createElementNS(W, "w:r");
+  const rp = wkid(r, "rPr");
+  if (rp) r2.appendChild(rp.cloneNode(true));
+  for (let x = from; x;) { const nx = x.nextSibling; r2.appendChild(x); x = nx; }
+  r.parentNode.insertBefore(r2, r.nextSibling);
+}
+function nextChangeId(root) {
+  let max = 0;
+  for (const e of root.getElementsByTagNameNS(W, "*")) {
+    const v = parseInt(e.getAttributeNS(W, "id") || e.getAttribute("w:id"), 10);
+    if (v > max) max = v;
+  }
+  return max + 1;
+}
+function splitChange(d, id, a, b, total) {
+  const root = d.documentElement;
+  const els = [...root.getElementsByTagNameNS(W, "*")].filter((e) => ["ins", "del", "moveFrom", "moveTo"].includes(e.localName) &&
+    String(wval(e, "id")) === String(id) && !isW(e.parentNode, "rPr") && !isW(e.parentNode, "trPr"));
+  const len = els.reduce((s, e) => s + [...e.childNodes].reduce((t, c) => t + nodeLen(c), 0), 0);
+  if (!els.length || len !== total) return null;
+  if (a <= 0 && b >= len) return String(id);
+  // runs split where the part starts and ends
+  for (const k of [a, b]) {
+    let pos = 0;
+    for (const e of els) {
+      for (const c of [...e.childNodes]) {
+        const l = nodeLen(c);
+        if (k > pos && k < pos + l && isW(c, "r")) splitRun(d, c, k - pos);
+        pos += l;
+      }
+    }
+  }
+  const mid = nextChangeId(root), after = mid + 1;
+  let pos = 0;
+  for (const e of els) {
+    const segs = [[], [], []];
+    for (const c of [...e.childNodes]) {
+      const l = nodeLen(c);
+      segs[pos < a ? 0 : pos < b ? 1 : 2].push(c);
+      pos += l;
+    }
+    let at = e.nextSibling;
+    for (const [k, newId] of [[1, mid], [2, after]]) {
+      if (!segs[k].length) continue;
+      const e2 = e.cloneNode(false);
+      e2.setAttributeNS(W, "w:id", String(newId));
+      for (const c of segs[k]) e2.appendChild(c);
+      e.parentNode.insertBefore(e2, at);
+    }
+    if (!segs[0].length) e.parentNode.removeChild(e);
+  }
+  return String(mid);
+}
 export async function changeOp(files, op) {
   const pkg = await openPackage(files);
+  if (op.parts && op.ids) {
+    const ids = [];
+    for (const id of op.ids) {
+      const part = op.parts[id];
+      if (!part) { ids.push(String(id)); continue; }
+      const got = splitChange(pkg.doc, id, part[0], part[1], part[2]);
+      if (got == null) throw new Error("Couldn't take just the selected part of that change: its words in the file aren't as the page shows them. Select the whole change instead.");
+      ids.push(got);
+    }
+    op = { ...op, ids };
+  }
   const want = op.ids ? new Set(op.ids.map(String)) : null;
   const pick = (e) => !want || want.has(String(wval(e, "id")));
   let n = decideChanges(pkg.doc, pick, !!op.accept);

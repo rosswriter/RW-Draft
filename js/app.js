@@ -1068,7 +1068,9 @@ function renderInspector(p, tabs) {
 function panelTabs(p, cs) {
   const top = document.createElement("div");
   top.className = "ctop ptabs";
+  const only = S.settings.pfull && rwOn() ? (S.settings.pfull === "review" ? "changes" : "comments") : null;
   const tab = (label, v) => {
+    if (only && v !== only) return;
     const b = document.createElement("button");
     b.type = "button";
     b.className = "ptab" + ((S.settings.ptab || "notes") === v ? " on" : "");
@@ -1120,6 +1122,17 @@ function renderFootnotes(p, tabs) {
     b.disabled = ro;
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.onclick = () => insertNote(kind, p);
+    row.appendChild(b);
+  }
+  // (1.28.0) the panel's text size
+  for (const [l, st] of [["A−", -1], ["A+", 1]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = l;
+    b.title = st < 0 ? "Smaller text in the panel (Ctrl+Alt+−, or Ctrl+wheel)" : "Larger text in the panel (Ctrl+Alt+=, or Ctrl+wheel)";
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.onclick = () => commentSize(st);
+    if (st < 0) b.style.marginLeft = "auto";
     row.appendChild(b);
   }
   w.appendChild(row);
@@ -2248,13 +2261,56 @@ function commentSize(step) {
   s.cSize = step === 0 ? 13 : Math.max(11, Math.min(26, (s.cSize || 13) + step));
   saveSettings();
   document.documentElement.style.setProperty("--csize", s.cSize + "px");
-  toast("Comments text size " + s.cSize, 1200);
+  toast("Panel text size " + s.cSize, 1200);
 }
 document.documentElement.style.setProperty("--csize", (S.settings.cSize || 13) + "px");
+// 1.28.0: the left panels' text (the list, the outline, the bookmarks), 70% to 200%
+function sideSize(step) {
+  const s = S.settings;
+  s.lZoom = step === 0 ? 100 : Math.max(70, Math.min(200, (s.lZoom || 100) + step * 10));
+  saveSettings();
+  document.documentElement.style.setProperty("--lzoom", String(s.lZoom / 100));
+  toast("Left panel text " + s.lZoom + "%", 1200);
+}
+document.documentElement.style.setProperty("--lzoom", String((S.settings.lZoom || 100) / 100));
+// Ctrl+mouse wheel over a side panel: its text larger or smaller (as Ross Writer), not the page's
+{
+  let acc = 0;
+  document.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey || !e.target || !e.target.closest) return;
+    const right = e.target.closest(".cpanel"), left = e.target.closest("#tree, #outline, #bmpane");
+    if (!right && !left) return;
+    e.preventDefault();
+    acc += e.deltaY;
+    if (Math.abs(acc) < 60) return;
+    const step = acc < 0 ? 1 : -1;
+    acc = 0;
+    if (right) commentSize(step); else sideSize(step);
+  }, { passive: false, capture: true });
+}
 
 function toggleComments() {
   S.settings.showComments = !S.settings.showComments;
+  if (!S.settings.showComments) delete S.settings.pfull;
   saveSettings();
+  renderComments();
+}
+// 1.28.0 (as Ross Writer 8.37): Ctrl+Alt+1 the comments alone, filling the panel; Ctrl+Alt+2 the review panes alone
+// (the paragraph without markup and the changes); the same keys again: the panel as usual, with its tabs
+function fullPane(mode) {
+  if (!rwOn()) { toast("Full-panel views are part of the Ross Writer look (View ▸ Look)."); return; }
+  if (S.settings.showComments && S.settings.pfull === mode) {
+    delete S.settings.pfull;
+    toast("The panel as usual, with its tabs.", 2000);
+  } else {
+    S.settings.pfull = mode;
+    S.settings.showComments = true;
+    S.settings.ptab = mode === "review" ? "changes" : "comments";
+    toast(mode === "review" ? "Review panes (Ctrl+Alt+2). Ctrl+Alt+2 again for the panel as usual." : "Comments (Ctrl+Alt+1). Ctrl+Alt+1 again for the panel as usual.", 3000);
+  }
+  saveSettings();
+  for (const q of P) { shownComments.delete(q.cpanel); shownInspector.delete(q.cpanel); shownFootnotes.delete(q.cpanel); }
+  shownPanels();
   renderComments();
 }
 
@@ -5131,6 +5187,8 @@ document.addEventListener("keydown", (e) => {
   else if (c && e.altKey && !e.shiftKey && (k === "=" || k === "+" || e.code === "Equal")) fn = () => commentSize(1);
   else if (c && e.altKey && !e.shiftKey && (k === "-" || e.code === "Minus")) fn = () => commentSize(-1);
   else if (c && e.altKey && !e.shiftKey && (k === "0" || e.code === "Digit0")) fn = () => commentSize(0);
+  else if (c && e.altKey && !e.shiftKey && (k === "1" || e.code === "Digit1")) fn = () => fullPane("comments");
+  else if (c && e.altKey && !e.shiftKey && (k === "2" || e.code === "Digit2")) fn = () => fullPane("review");
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === ">" || e.code === "Period") && hasWordsChosen()) fn = () => growFont(1);
   else if (c && e.shiftKey && !e.altKey && ED.project && (k === "<" || e.code === "Comma") && hasWordsChosen()) fn = () => growFont(-1);
   else if (c && !e.shiftKey && !e.altKey && ED.project && (k === "." || e.code === "Period")) fn = () => supSub("sup");
@@ -5498,7 +5556,7 @@ const MENU_ORDER = {
     "Save As…", "Save the Original RTF…", "-",
     "Compile…", { sub: "Export", items: ["Export as Word…", "Export as PDF…", "Export as Markdown…", "Export Highlights and Comments…", "Export Project…"] },
     { sub: "Import", items: ["Import a Word Document…", /^Import a Notebook/, "Import a NobleNote Folder…", "Import a Ross Writer Project as Notes…"] }, "-",
-    "Email or Share This Note…", "Copy This Note for Email", "Print This Note…", "Print Preview", "Export Comments…", "-",
+    "Email or Share This Note…", "Copy This Note for Email", "Print This Note…", "Print Preview", "Print Comments…", "Comments in the Margin", "Export Comments…", "-",
     { sub: "Word Copies of Notes", items: ["Update Word Copy", "Keep Word Copies Updated"] }, "-",
     /^Read the (Project|Folder) Again$/, "Scrivener Backups…"],
   fileDrop: ["New Note Under This One", "Save As RTF…", "Delete Note…"],
@@ -5598,6 +5656,11 @@ function menuItemsAll(name) {
       "-",
       { label: "Print This Note…", fn: printNote, keys: "Ctrl+P", off: !n },
       ...(ED.project ? [{ label: "Print Preview", fn: printPreview, keys: "Ctrl+F2", off: !n },
+        { label: "Print Comments…", fn: printComments, off: !n || !(n.comments && n.comments.length) },
+        { label: "Comments in the Margin", on: !!s.printMargin, fn: () => {
+          s.printMargin = !s.printMargin; saveSettings();
+          toast(s.printMargin ? "Printing (Ctrl+P) puts the comments in a margin beside their paragraphs." : "Comments aren't printed with the text.", 3000);
+        } },
         { label: "Export Comments…", fn: exportComments, off: !n || !(n.comments && n.comments.length) }] : []),
       "-",
       { label: S.store && S.store.isProject ? "Read the Project Again" : "Read the Folder Again", fn: () => refresh(true) },
@@ -5798,6 +5861,15 @@ function menuItemsAll(name) {
         { label: "Comments Text Larger", fn: () => commentSize(1), keys: "Ctrl+Alt+=" },
         { label: "Comments Text Smaller", fn: () => commentSize(-1), keys: "Ctrl+Alt+−" },
         { label: "Comments Text Normal Size", fn: () => commentSize(0), keys: "Ctrl+Alt+0" },
+      ] },
+      { label: "Side Panel Text", sub: [
+        { label: "Right Panel Larger", fn: () => commentSize(1), keys: "Ctrl+Alt+= or Ctrl+wheel" },
+        { label: "Right Panel Smaller", fn: () => commentSize(-1), keys: "Ctrl+Alt+−" },
+        { label: "Right Panel Normal Size", fn: () => commentSize(0), keys: "Ctrl+Alt+0" },
+        "-",
+        { label: "Left Panel Larger", fn: () => sideSize(1), keys: "Ctrl+wheel over it" },
+        { label: "Left Panel Smaller", fn: () => sideSize(-1) },
+        { label: "Left Panel Normal Size", fn: () => sideSize(0) },
       ] },
       "-",
       { label: "Pop-up Draft", on: !PN.el.hidden, fn: togglePop, keys: "Ctrl+Alt+I" },
@@ -6018,7 +6090,114 @@ function showKeys() {
 async function printNote() {
   await flushSave();
   hideChip();
+  if (ED.project && S.settings.printMargin && A.note && A.note.comments && A.note.comments.length) return printWithComments(true);
   window.print();
+}
+// 1.28.0 (as Ross Writer): File ▸ Print Comments… (the comments on their own: who, when, the words, what they say,
+// with the replies) and Comments in the Margin (Ctrl+P prints each paragraph with its comments beside it)
+function commentBox(c, cs, reply) {
+  const it = document.createElement("div");
+  it.className = "pc" + (reply ? " reply" : "");
+  const who = document.createElement("div");
+  who.className = "pcwho";
+  who.textContent = [c.author || "Someone", commentDate(c.date), c.done ? "resolved" : ""].filter(Boolean).join(" · ");
+  it.appendChild(who);
+  if (c.words && !reply) {
+    const q = document.createElement("div");
+    q.className = "pcwords";
+    q.textContent = "“" + c.words.replace(/\s+/g, " ").trim() + "”";
+    it.appendChild(q);
+  }
+  const t = document.createElement("div");
+  t.className = "pctext";
+  t.textContent = c.text;
+  it.appendChild(t);
+  const out = [it];
+  for (const r of cs.filter((o) => o.parent === c.id)) out.push(...commentBox(r, cs, true));
+  return out;
+}
+function printDoc(title, fill) {
+  const doc = $("printdoc");
+  doc.textContent = "";
+  fill(doc);
+  document.body.classList.add("print-joined");
+  const old = document.title;
+  document.title = title;
+  const after = () => {
+    document.body.classList.remove("print-joined");
+    document.title = old;
+    doc.textContent = "";
+    doc.className = "";
+    window.removeEventListener("afterprint", after);
+  };
+  window.addEventListener("afterprint", after);
+  if (!window.RN_NOPRINT) window.print();
+}
+async function printComments() {
+  const n = A.note;
+  const cs = (n && n.comments) || [];
+  if (!cs.length) { toast("No comments here."); return; }
+  await flushSave();
+  const name = titleNow() || "Comments";
+  printDoc("Comments — " + name, (doc) => {
+    const box = document.createElement("div");
+    box.className = "pcomments alone";
+    const h = document.createElement("div");
+    h.className = "pch";
+    h.textContent = `Comments — ${name} (${cs.filter((c) => !c.parent).length})`;
+    box.appendChild(h);
+    for (const c of cs) if (!c.parent || !cs.some((o) => o.id === c.parent)) box.append(...commentBox(c, cs, false));
+    doc.appendChild(box);
+  });
+}
+// each comment beside the paragraph its words are in (the first one, in order); any not found go at the end
+function printWithComments() {
+  const n = A.note, cs = n.comments || [];
+  const tops = cs.filter((c) => !c.parent || !cs.some((o) => o.id === c.parent));
+  const lines = [...A.page.querySelectorAll(":scope > .ln")];
+  const norm = (t) => (t || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const texts = lines.map((l) => norm(l.textContent));
+  const at = new Map(), left = [];
+  let from = 0;
+  for (const c of tops) {
+    const w = norm((c.words || "").split("\n")[0]).slice(0, 60);
+    let k = -1;
+    if (w) { k = texts.findIndex((t, i) => i >= from && t.includes(w)); if (k < 0) k = texts.findIndex((t) => t.includes(w)); }
+    if (k < 0) { left.push(c); continue; }
+    from = k;
+    if (!at.has(k)) at.set(k, []);
+    at.get(k).push(c);
+  }
+  printDoc(titleNow() || "Document", (doc) => {
+    doc.className = "withmargin";
+    const tbl = document.createElement("div");
+    tbl.className = "mtable";
+    lines.forEach((l, k) => {
+      const row = document.createElement("div");
+      row.className = "mrow";
+      const a = document.createElement("div");
+      a.className = "mtext page";
+      const copy = l.cloneNode(true);
+      copy.removeAttribute("contenteditable");
+      a.appendChild(copy);
+      const b = document.createElement("div");
+      b.className = "mnotes";
+      for (const c of at.get(k) || []) b.append(...commentBox(c, cs, false));
+      row.append(a, b);
+      tbl.appendChild(row);
+    });
+    doc.appendChild(tbl);
+    if (left.length) {
+      const box = document.createElement("div");
+      box.className = "pcomments";
+      const h = document.createElement("div");
+      h.className = "pch";
+      h.textContent = "Other comments";
+      box.appendChild(h);
+      for (const c of left) box.append(...commentBox(c, cs, false));
+      doc.appendChild(box);
+    }
+  });
 }
 
 // ------------------------------------------------------------------ the toolbar and the list's buttons
@@ -11496,14 +11675,58 @@ function stepChange(d) {
   showChange(ch);
   return ch;
 }
-async function decideIds(n, ids, accept) {
+// 1.28.0: the changes in the selection (null: nothing selected): { ids, parts: { id: [from, to, of] } } where a
+// change is only partly selected (characters of its words as the page shows them)
+function selectedChanges() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !A.page.contains(sel.anchorNode)) return null;
+  const R = sel.getRangeAt(0);
+  if (R.collapsed || !R.toString().trim() && !R.cloneContents().querySelector("ins,del")) return null;
+  const ids = [], parts = {};
+  const byId = new Map();
+  for (const e of A.page.querySelectorAll("ins.tc[data-tc], del.tc[data-tc]")) {
+    if (!byId.has(e.dataset.tc)) byId.set(e.dataset.tc, []);
+    byId.get(e.dataset.tc).push(e);
+  }
+  const lenTo = (el, node, off) => { const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); return r.toString().length; };
+  for (const [id, els] of byId) {
+    let pos = 0, from = null, to = null;
+    for (const e of els) {
+      const len = e.textContent.length;
+      if (R.intersectsNode(e)) {
+        const a = e.contains(R.startContainer) ? lenTo(e, R.startContainer, R.startOffset) : 0;
+        const b = e.contains(R.endContainer) ? lenTo(e, R.endContainer, R.endOffset) : len;
+        if (b > a) {
+          if (from == null) from = pos + a;
+          to = pos + b;
+        }
+      }
+      pos += len;
+    }
+    if (from == null) continue;
+    ids.push(id);
+    if (from > 0 || to < pos) parts[id] = [from, to, pos];
+  }
+  // formatting changes and paragraph ends: whole
+  for (const e of A.page.querySelectorAll("span.tcf[data-tf]")) if (R.intersectsNode(e) && R.toString() && !ids.includes(e.dataset.tf)) ids.push(e.dataset.tf);
+  for (const ln of A.page.querySelectorAll(".ln[data-tcp]")) {
+    const end = document.createRange();
+    end.selectNodeContents(ln);
+    end.collapse(false);
+    const inside = R.compareBoundaryPoints(Range.START_TO_START, end) <= 0 && R.compareBoundaryPoints(Range.END_TO_END, end) >= 0 &&
+      ln.nextElementSibling && R.intersectsNode(ln.nextElementSibling);
+    if (inside) for (const x of ln.dataset.tcp.split(" ")) { const tid = x.slice(1); if (!ids.includes(tid)) ids.push(tid); }
+  }
+  return { ids, parts };
+}
+async function decideIds(n, ids, accept, parts = null) {
   const st = S.store;
   if (!st || typeof st.changeOp !== "function") return 0;
   const p = P.find((q) => q.note === n && !q.joined) || A;
   const c = p.page === A.page ? ed.caret(A.page) : null;
   await flushSave();
   let k = 0;
-  try { k = await queue(() => st.changeOp(n, { ids, accept })); }
+  try { k = await queue(() => st.changeOp(n, parts ? { ids, accept, parts } : { ids, accept })); }
   catch (e) { dialog("Review", (e && e.message) || String(e)); return 0; }
   for (const q of P) if (q.note === n && !q.joined && q.page.dataset.loaded) { showText(n.text, q); }
   if (c && p === A) {
@@ -11517,6 +11740,15 @@ async function decideIds(n, ids, accept) {
 async function decideHere(accept, id) {
   const n = tcNote();
   if (!n) { toast(A.joined ? "Open the scene on its own to accept or reject its changes." : "Open a scene first."); return; }
+  // 1.28.0: with words selected, exactly what's selected (a letter, a word, a phrase, a paragraph, the lot), as in
+  // Ross Writer: parts of changes are split off and only they are decided, so the page matches No Markup
+  const sel = id == null ? selectedChanges() : null;
+  if (sel && sel.ids.length) {
+    const k = await decideIds(n, sel.ids, accept, sel.parts);
+    if (k) toast(`${accept ? "Accepted" : "Rejected"}: what's selected (Ctrl+Z takes it back)`, 1500);
+    return;
+  }
+  if (sel && !sel.ids.length) { toast("No tracked changes in what's selected."); return; }
   const ch = id != null ? { id } : changeAtCaret();
   if (!ch) { toast("Put the caret in a change first (or use Next Change, Alt+Page Down)."); return; }
   const k = await decideIds(n, [ch.id], accept);
@@ -11675,6 +11907,9 @@ function reviewItems() {
     { label: "Preview Final…", fn: previewFinal, off: !A.note },
     "-",
     { label: "Comment…", fn: addComment, keys: "Ctrl+Alt+M", off: !(A.note && A.note.comments) },
+    ...(rwOn() ? ["-",
+      { label: "Comments, Full Panel", on: S.settings.pfull === "comments" && !!S.settings.showComments, fn: () => fullPane("comments"), keys: "Ctrl+Alt+1" },
+      { label: "Review Panes, Full Panel", on: S.settings.pfull === "review" && !!S.settings.showComments, fn: () => fullPane("review"), keys: "Ctrl+Alt+2" }] : []),
   ];
 }
 // Ctrl+Z straight after an accept or reject: taken back (in the Word file)
@@ -12450,6 +12685,13 @@ function renderChanges(p, head) {
   pob.classList.toggle("on", po);
   pob.title = "Just the paragraph without markup, filling the panel (Alt+Shift+P); again for the buttons and the list";
   pob.addEventListener("mousedown", (e) => e.preventDefault());
+  // (1.28.0) the panel's text size here too
+  for (const [l, st, tip] of [["A−", -1, "Smaller text in the panel (Ctrl+Alt+−, or Ctrl+wheel)"], ["A+", 1, "Larger text in the panel (Ctrl+Alt+=, or Ctrl+wheel)"]]) {
+    const z = mk(pobar, l, () => { commentSize(st); });
+    z.title = tip;
+    z.classList.add("rwsz");
+    z.addEventListener("mousedown", (e) => e.preventDefault());
+  }
   box.appendChild(pobar);
   const cbox = document.createElement("div");
   cbox.className = "rwcleanbox";

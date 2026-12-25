@@ -291,6 +291,15 @@ button { font: inherit; color: inherit; }
   #printdoc .pc.reply { margin-left: 14pt; border-left-color: #bbb; }
   #printdoc .pcwho { color: #555; font-size: 8.5pt; }
   #printdoc .pcwords { font-style: italic; color: #444; }
+  #printdoc .pcomments.alone { margin-top: 0; padding-top: 0; border-top: 0; font-size: 11pt; }
+  #printdoc .pcomments.alone .pch { font-size: 14pt; margin-bottom: 10pt; }
+  #printdoc .pcomments.alone .pcwho { font-size: 9.5pt; }
+  #printdoc.withmargin .mrow { display: flex; gap: 12pt; align-items: flex-start; break-inside: avoid-page; }
+  #printdoc.withmargin .mtext { flex: 1 1 68%; min-width: 0; padding: 0; min-height: 0; font-size: 12pt; }
+  #printdoc.withmargin .mtext .ln { margin-left: 0; margin-right: 0; max-width: none; }
+  #printdoc.withmargin .mnotes { flex: 0 0 30%; font-size: 8.5pt; }
+  #printdoc.withmargin .mnotes .pc { margin: 0 0 4pt; }
+  #printdoc.withmargin .mnotes .pcwho { font-size: 7.5pt; }
   html, body, #app { height: auto; background: #fff; }
   #menubar, #findbar, #dialog, #toolbar, #side, #divider, #pdiv, .head, #chip, #menu, #toast, #start, .pane:not(.active) { display: none !important; }
   #main, #panes, .pane, .scroller { display: block; overflow: visible; background: #fff; }
@@ -717,13 +726,13 @@ body.classic .stchip.st-own { color: #7A6A3A; border-color: #7A6A3A; }
 @media print { .page sup.fnref { background: none; color: inherit; font-family: inherit; } }
 .fnl { padding: 8px 10px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .fnl .fn-add { display: flex; gap: 6px; }
-.fnl .fn-add button, .fnl .fn-head button { font: inherit; font-size: 12.5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--ui2); color: var(--ui-ink); cursor: pointer; }
+.fnl .fn-add button, .fnl .fn-head button { font: inherit; font-size: .96em; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--ui2); color: var(--ui-ink); cursor: pointer; }
 .fnl .fn-add button:disabled, .fnl .fn-head button:disabled { opacity: .5; cursor: default; }
-.fnl .fn-head { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 4px; }
+.fnl .fn-head { display: flex; align-items: center; gap: 6px; font-size: 1em; margin-bottom: 4px; }
 .fnl .fn-head b { margin-right: auto; }
-.fnl textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 1.4; padding: 6px 8px; border-radius: 8px;
+.fnl textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.08em; line-height: 1.4; padding: 6px 8px; border-radius: 8px;
   border: 1px solid var(--line); background: var(--ui); color: var(--ui-ink); resize: vertical; }
-.fnl .fn-empty { color: var(--ui-muted); font-size: 13px; margin: 4px 0; }
+.fnl .fn-empty { color: var(--ui-muted); font-size: 1em; margin: 4px 0; }
 .ptabs .ptab { white-space: nowrap; }
 
 /* RossDraft 1.4: a research PDF in the page's place */
@@ -1210,9 +1219,10 @@ body.dark.rwlook .cpanel .ptabs .ptab.on { color: #8FB4DD; border-bottom-color: 
 .cpanel .rwpbtns button { flex: 1 1 auto; padding: 6px 8px; border: 1px solid var(--rw-line); border-radius: 5px; background: var(--rw-box); color: var(--rw-toolink); font: 13px var(--uifont); cursor: pointer; }
 .cpanel .rwpbtns button.on { background: #C0392B; border-color: #C0392B; color: #fff; }
 .cpanel .rwpbtns button:disabled { opacity: .45; cursor: default; }
-.cpanel .rwempty { padding: 12px; color: var(--rw-muted); font-size: 13px; }
+.cpanel .rwempty { padding: 12px; color: var(--rw-muted); font-size: 1em; }
 /* 1.23.0: the paragraph (or the chosen words) without markup; Preview Only; the change you're at marked */
-.cpanel .rwpobar { display: flex; justify-content: flex-end; padding: 8px 8px 0; zoom: var(--uiz); }
+.cpanel .rwpobar { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 8px 0; zoom: var(--uiz); }
+.cpanel .rwpobar button.rwsz { padding: 5px 8px; font-weight: 600; }
 .cpanel .rwpobar button { padding: 5px 10px; border: 1px solid var(--rw-line); border-radius: 5px; background: var(--rw-box); color: var(--rw-toolink); font: 13px var(--uifont); cursor: pointer; }
 .cpanel .rwpobar button.on { background: #2f6db5; border-color: #24578f; color: #fff; }
 .cpanel .rwcleanbox { margin: 8px; }
@@ -1234,7 +1244,7 @@ body .pane .cpanel.rwpo .rwclean { flex: 1 1 auto; max-height: none; min-height:
 .cpanel .rwchanges .tcrow.cur { border-color: var(--rw-accent, #2f6db5); box-shadow: 0 0 0 2px color-mix(in srgb, var(--rw-accent, #2f6db5) 45%, transparent); }
 body.rwlook .cpanel .citem { background: var(--rw-card); border: 1px solid var(--rw-line); border-radius: 6px; }
 .cpanel .rwchanges .tcrow { margin: 8px; padding: 8px 10px; background: var(--rw-card); border: 1px solid var(--rw-line); border-radius: 6px; cursor: pointer; display: flex; gap: 8px; align-items: flex-start; }
-.cpanel .rwchanges .tctext { flex: 1; min-width: 0; font-size: 13px; }
+.cpanel .rwchanges .tctext { flex: 1; min-width: 0; font-size: 1em; }
 .cpanel .rwchanges .tcbtns { display: flex; flex-direction: column; gap: 4px; }
 .cpanel .rwchanges .tcbtns button { padding: 3px 8px; border: 1px solid var(--rw-line); border-radius: 4px; background: var(--rw-box); color: inherit; font: 12px var(--uifont); cursor: pointer; }
 /* the status bar */
@@ -1353,3 +1363,7 @@ body.dark .ghost { color: #8d96a8; }
 .present .pinkc { min-width: 30px !important; width: 30px; height: 30px !important; padding: 0 !important; margin: 7px 3px;
   border-radius: 50% !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
 .present .pinkc.on { box-shadow: 0 0 0 3px #16151a, 0 0 0 5px #fff; background-clip: padding-box; }
+
+/* 1.28.0: the text in the left panels (the list, the outline, the bookmarks) at its own size: View ▸ Side Panel Text,
+   or Ctrl+mouse wheel over them */
+#tree, #outline .ollist, #bmpane .bmplist { zoom: var(--lzoom, 1); }
