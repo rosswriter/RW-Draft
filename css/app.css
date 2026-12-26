@@ -1601,8 +1601,7 @@ html.cph .pane.cbelow .cpanel { height: var(--cph); max-height: calc(100% - 120p
 #rwmini .mrows { display: flex; flex-direction: column; gap: 3px; justify-content: center; }
 #rwmini .mrow { display: flex; align-items: center; gap: 1px; }
 #rwmini select { height: 28px; border: 1px solid var(--rw-line); border-radius: 4px; background: var(--rw-box, #fff); color: inherit; font: 13px var(--uifont); padding: 0 3px; cursor: pointer; }
-#rwmini select:first-child { width: 140px; }
-#rwmini select + select { width: 58px; margin: 0 3px; }
+#rwmini select { width: 58px; margin: 0 3px; }
 #rwmini .fb { flex: none; min-width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: inherit; cursor: pointer; padding: 0 4px; }
 #rwmini .fb:hover { background: color-mix(in srgb, var(--rw-toolink, #222) 10%, transparent); }
 #rwmini .fb.on { background: var(--rw-accent); color: #fff; }
@@ -1612,3 +1611,18 @@ html.cph .pane.cbelow .cpanel { height: var(--cph); max-height: calc(100% - 120p
   font: 12px/1.15 var(--uifont); text-align: center; }
 #rwmini .fb.mtall span { white-space: nowrap; }
 #rwmini .fb.mtall .mdrop { font-style: normal; font-size: 9px; margin-left: 2px; vertical-align: -1px; }
+
+/* (1.29.2) the font boxes, typed in as Word's: the box, and its list (in each font's own face) */
+.fcombo { position: relative; display: inline-flex; align-items: center; height: 30px; border: 1px solid var(--rw-line, #c9d3df); border-radius: 4px;
+  background: var(--rw-box, #fff); color: inherit; box-sizing: border-box; flex: none; }
+.fcombo:focus-within { border-color: var(--rw-accent, #2f7fd0); box-shadow: 0 0 0 1px var(--rw-accent, #2f7fd0); }
+.fcombo input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: inherit; font: 14px var(--uifont); padding: 0 2px 0 6px; }
+.fcombo .fcarrow { flex: none; width: 20px; height: 100%; border: 0; background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; padding: 0; opacity: .75; }
+.fcombo.fcbar { width: 190px; }
+#rwmini .fcombo.fcmini { width: 150px; height: 28px; }
+#rwmini .fcombo.fcmini input { font-size: 13px; }
+.fclist { position: fixed; z-index: 61; overflow-y: auto; background: var(--rw-tool, #fff); color: var(--rw-toolink, #222); border: 1px solid var(--rw-line, #c9d3df);
+  border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.22); padding: 4px 0; zoom: var(--uiz); }
+.fclist .fcitem { padding: 5px 12px; font-size: 16px; white-space: nowrap; cursor: pointer; }
+.fclist .fcitem:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.fclist .fcitem.on { background: var(--rw-accent, #2f7fd0); color: #fff; }

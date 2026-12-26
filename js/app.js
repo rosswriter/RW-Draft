@@ -1,16 +1,16 @@
 // Ross Note for the tablet: the RossNotes folder (kept in step with the laptop
 // by a sync app such as Drivesync), read and written in place.
-import * as md from "./md.js?v=1.9.22-d1.29.1";
-import * as ed from "./editor.js?v=1.9.22-d1.29.1";
-import { Store, PICTURES } from "./store.js?v=1.9.22-d1.29.1";
-import * as spell from "./spell.js?v=1.9.22-d1.29.1";
-import * as TY from "./typing.js?v=1.9.22-d1.29.1";
-import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.29.1";
+import * as md from "./md.js?v=1.9.22-d1.29.2";
+import * as ed from "./editor.js?v=1.9.22-d1.29.2";
+import { Store, PICTURES } from "./store.js?v=1.9.22-d1.29.2";
+import * as spell from "./spell.js?v=1.9.22-d1.29.2";
+import * as TY from "./typing.js?v=1.9.22-d1.29.2";
+import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.29.2";
 
 if (ED.project) alsoScrivener();
 md.setTables(!!ED.project);       // RossDraft 1.8.0: tables shown and edited as Ross Writer's
 export const VERSION = "1.10.0";      // (1.10.0: e-books to read and mark up, Save As, as RossDraft and RW-Draft)
-import { ED } from "./edition.js?v=1.9.22-d1.29.1";
+import { ED } from "./edition.js?v=1.9.22-d1.29.2";
 // The version shown: RossDraft has its own number (built on V9 VERSION).
 const SHOWN = ED.version ? ED.version + " · V9 " + VERSION : VERSION;
 export const EDITION = ED.short;   // V9 or RossDraft (js/edition.js); V9 was V7-full until 1.9.2
@@ -711,7 +711,7 @@ function renderDraftHead() {
 // Its settings are the project's (the .rwproj's "compile", shared with Ross Writer); the book is saved into
 // the project's folder as "<title> (compiled).<ext>" (PDF: the print view's "Save as PDF").
 let CM = null;
-async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.29.1")); }
+async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.29.2")); }
 function projectTitle() { return draftOn() ? (S.store.data.title || String(S.store.fileName || "Book").replace(/\.rwproj$/i, "")) : ""; }
 const WORD_FONT = { literata: "Literata", classic: "Cambria", garamond: "EB Garamond", lora: "Lora", sourceserif: "Source Serif 4",
   inter: "Inter", courier: "Courier Prime" };
@@ -838,18 +838,18 @@ async function compileBook(kind, chosen, o) {
       for (const e of chosen) { const sc = S.store.scenes && S.store.scenes.get(e.raw.id); if (sc && sc.files && !sc.readOnly) { tpl = sc; break; } }
       if (!tpl) tpl = await S.store.findTemplate();
       if (tpl && tpl.files) {
-        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.29.1");
+        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.29.2");
         return patchDocx(tpl.files, tpl.lines, tpl.sigs, lines, bytes, notes, true);
       }
       return W.writeDocx(lines, bytes, title, "Cambria", { notes, footer: "page", titlePage: !!o.title_page });
     }, { after: 0 });
     if (o.comments && entries.some((e) => e.comments.length)) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.1");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.2");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         entries.map((e) => ({ title: e.title, comments: e.comments }))), { after: 0 });
     }
   } else if (kind === "rtf") {
-    const R = await import("./rtf.js?v=1.9.22-d1.29.1");
+    const R = await import("./rtf.js?v=1.9.22-d1.29.2");
     ext = "rtf";
     const out = await busy("Making the RTF document…", () => {
       if (o.layout === "manuscript") return R.writeRtf(lines, { notes, title, pictureBytes: bytes, indent: 720, headingsPlain: true,
@@ -1680,7 +1680,7 @@ async function openProject(handle, file, made = null, fileHandle = null) {
   else if (/\.scrivx$/i.test(file)) {
     // RossDraft 1.3: a Scrivener project, opened and saved in place (scriv.js)
     if (!ED.project) { dialog("Open a Project", "Scrivener projects open in RossDraft."); return; }
-    const SV = await import("./scriv.js?v=1.9.22-d1.29.1");
+    const SV = await import("./scriv.js?v=1.9.22-d1.29.2");
     st = new SV.ScrivStore(handle, file);
     const locks = await st.findLocks();
     if (locks.length) {
@@ -1857,7 +1857,7 @@ async function openDocFile(fh, ask = false) {
       if (m !== "granted" && fh.requestPermission) m = await fh.requestPermission({ mode: "readwrite" });
       canWrite = m === "granted";
     } catch (e) { canWrite = false; }
-    const EP = await import("./epub.js?v=1.9.22-d1.29.1");
+    const EP = await import("./epub.js?v=1.9.22-d1.29.2");
     const st = new EP.EpubStore(fh);
     st.canWrite = canWrite;
     // the book as it was before RW-Draft first saved into it (File ▸ Save the Original E-book…)
@@ -1884,7 +1884,7 @@ async function openDocFile(fh, ask = false) {
 async function openRtfFile(fh, ro) {
   let got = null;
   try {
-    const R = await import("./rtf.js?v=1.9.22-d1.29.1");
+    const R = await import("./rtf.js?v=1.9.22-d1.29.2");
     got = R.readRtf(new Uint8Array(await (await fh.getFile()).arrayBuffer()));
   } catch (e) { got = null; }
   if (!got || !got.comments || !got.comments.length) return openMdFile(fh, ro, "rtf");
@@ -1925,7 +1925,7 @@ async function rtfToWord(got, base, dir) {
   let blob = await W.writeDocx(lines, async () => null, base, (got.look && got.look.font) || "Cambria", {});
   const first = lines.find((ln) => ln.runs.some((r) => (r.t || "").trim()));
   const title = first ? first.runs.map((r) => r.t || "").join("") : "";
-  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.1");
+  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.2");
   blob = await exportComments(await blob.arrayBuffer(), [{ title, comments: got.comments }]);
   const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   let h = null;
@@ -2292,13 +2292,23 @@ document.documentElement.style.setProperty("--lzoom", String((S.settings.lZoom |
   document.addEventListener("wheel", (e) => {
     if (!e.ctrlKey || !e.target || !e.target.closest) return;
     const right = e.target.closest(".cpanel"), left = e.target.closest("#tree, #outline, #bmpane");
-    if (!right && !left) return;
+    // (1.29.2) over the page you're writing on: its text larger or smaller (View's text size, the zoom in the
+    // status bar), not the whole window; the line under the pointer stays under it
+    const sc = !right && !left && e.target.closest("#panes .scroller");
+    if (!right && !left && !sc) return;
     e.preventDefault();
     acc += e.deltaY;
     if (Math.abs(acc) < 60) return;
     const step = acc < 0 ? 1 : -1;
     acc = 0;
-    if (right) commentSize(step); else sideSize(step);
+    if (right) commentSize(step);
+    else if (left) sideSize(step);
+    else {
+      const r = sc.getBoundingClientRect(), y = e.clientY - r.top;
+      const at = (sc.scrollTop + y) / Math.max(1, sc.scrollHeight);
+      setSize(step);
+      sc.scrollTop = at * sc.scrollHeight - y;
+    }
   }, { passive: false, capture: true });
 }
 
@@ -2954,7 +2964,7 @@ async function showPdfIn(pane) {
   pane.pdfbox.hidden = false;
   pane.page.hidden = true;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.1"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.2"), { after: 400 });
     const v = await R.showPdf(pane.pdfbox, f, { hlColour: hlChosen(), onHlColour: (c) => { S.settings.hl = c; saveSettings(); }, share: sharePdf, save: saveFile, ask, toast, author: pdfAuthor, wordDoc: pdfWordDoc,
       saveBack: S.store.writePdf ? async (bytes) => { await S.store.writePdf(n, bytes); return n.title(); } : null });
     if (pane.note !== n) { v.destroy(); return; }
@@ -2995,7 +3005,7 @@ async function openSlides(file) {
   let bytes;
   try {
     bytes = await busy(`Reading the slides of “${file.name}”…`, async (say) => {
-      const P = await import("./pptx.js?v=1.9.22-d1.29.1");
+      const P = await import("./pptx.js?v=1.9.22-d1.29.2");
       return P.pptxToPdf(await file.arrayBuffer(), { onProgress: (k, n) => say(`Reading the slides of “${file.name}”… ${k} of ${n}`) });
     }, { after: 0 });
   } catch (e) {
@@ -3026,7 +3036,7 @@ $("file-pdf").addEventListener("change", async (e) => {
 const PIC_RE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 async function openMarkup(file, handle = null) {
   try {
-    const M = await busy("Opening it to mark up…", () => import("./markup.js?v=1.9.22-d1.29.1"), { after: 300 });
+    const M = await busy("Opening it to mark up…", () => import("./markup.js?v=1.9.22-d1.29.2"), { after: 300 });
     const api = await M.openMarkup(file, { save: saveFile, toast, kvGet, kvSet, onClose: () => {
       diag("markup", "closed");
       if (!S.store && !reader && $("start").hidden) showStart("again", null, null);       // (nothing else open: the start page)
@@ -3073,7 +3083,7 @@ async function openPdfReader(file, handle = null) {
   document.body.classList.add("reading");
   $("reader").hidden = false;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.1"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.2"), { after: 400 });
     reader = await R.showPdf(box, file, { hlColour: hlChosen(), onHlColour: (c) => { S.settings.hl = c; saveSettings(); }, share: sharePdf, save: saveFile, ask, toast, close: closeReader,
       author: pdfAuthor, saveBack: handle ? (bytes) => writeBack(handle, bytes) : null, wordDoc: pdfWordDoc, markup: (f) => openMarkup(f, (reader && reader.recentHandle) || handle) });
     reader.file = file;
@@ -3187,7 +3197,7 @@ async function exportProject() {
   if (!draftOn() && !bookOn()) { toast("Export Project is for a Ross Writer or Scrivener project, or an e-book: open one first."); return; }
   if (!window.showDirectoryPicker) { dialog("Export Project", "This browser can't make folders on this device."); return; }
   await flushSave();
-  const X = await import("./export.js?v=1.9.22-d1.29.1");
+  const X = await import("./export.js?v=1.9.22-d1.29.2");
   const scr = !!(S.store.isScriv || S.store.isEpub);
   const box = document.createElement("div");
   box.className = "choose";
@@ -3215,7 +3225,7 @@ async function exportProject() {
   return exportProjectTo(kind, where);
 }
 async function exportProjectTo(kind, where) {
-  const X = await import("./export.js?v=1.9.22-d1.29.1");
+  const X = await import("./export.js?v=1.9.22-d1.29.2");
   let got;
   try {
     got = await busy("Exporting…", (say) => queue(async () => {
@@ -4667,7 +4677,8 @@ function setSize(step) {
   S.settings.size = step === 0 ? 18 : Math.max(11, Math.min(40, S.settings.size + step));
   saveSettings();
   applyLook();
-  toast("Text size " + S.settings.size, 1200);
+  if (typeof pageEndsSoon === "function") pageEndsSoon();
+  toast(rwOn() ? `Zoom ${Math.round(S.settings.size / 18 * 100)}%` : "Text size " + S.settings.size, 1200);
 }
 
 // ------------------------------------------------------------------ typing
@@ -6483,7 +6494,7 @@ function hideToast() { $("toast").hidden = true; }
 
 // ------------------------------------------------------------------ Word in; Word, PDF and Markdown out
 let wordio = null;
-async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.29.1")); }
+async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.29.2")); }
 
 $("file-docx").addEventListener("change", async (e) => {
   if (S.newProjectWord && e.target.files[0] && S.store && S.store.isProject) {
@@ -6631,7 +6642,7 @@ async function importNoble(dir = null) {
 }
 
 async function importNobleNow(dir, say) {
-  const NB = await import("./notebooks.js?v=1.9.22-d1.29.1");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.29.2");
   let got;
   try { got = await NB.readNobleFolder(dir, (k) => say(`Reading “${dir.name}”: ${k} notes…`)); } catch (e) {
     dialog("Import a NobleNote Folder", "Couldn't read that folder: " + (e.message || e));
@@ -6703,7 +6714,7 @@ async function importNotebook(file) {
 
 async function importNotebookNow(file, say) {
   await flushSave();
-  const NB = await import("./notebooks.js?v=1.9.22-d1.29.1");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.29.2");
   const W = await wordModule();
   say("Reading " + file.name + "…");
   await breathe();
@@ -6907,7 +6918,7 @@ async function newProject(opts = null) {
 }
 
 async function newScrivener(where, title, start, opts) {
-  const SV = await import("./scriv.js?v=1.9.22-d1.29.1");
+  const SV = await import("./scriv.js?v=1.9.22-d1.29.2");
   let made;
   try { made = await busy(`Making “${title}”…`, () => SV.makeScrivener(where, title), { after: 0 }); } catch (e) {
     dialog("New Scrivener Project", `Couldn't make the project in “${where.name}”.\n\n${(e && e.message) || e}`);
@@ -6944,7 +6955,7 @@ async function newScrivener(where, title, start, opts) {
 
 // RossDraft keeps a zip of a Scrivener project before its first save each visit (the last 10): one saved out
 async function scrivBackups() {
-  const SV = await import("./scriv.js?v=1.9.22-d1.29.1");
+  const SV = await import("./scriv.js?v=1.9.22-d1.29.2");
   const list = await SV.listBackups();
   if (!list.length) { dialog("Scrivener Backups", "None yet. Before RossDraft first saves into a Scrivener project each time you open it, it keeps a zip of the whole project here (the last 10)."); return; }
   const box = document.createElement("div");
@@ -6983,7 +6994,7 @@ async function importProject(dir = null, opts = null) {
   await flushSave();
   dir = dir || await chooseProjectFolder();
   if (!dir) return null;
-  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.29.1"), { after: 0 });
+  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.29.2"), { after: 0 });
   let names;
   try { names = await busy("Looking in “" + dir.name + "”…", () => RW.projectFiles(dir), { after: 0 }); } catch (e) {
     dialog("Import a Ross Writer Project", "Couldn't look in that folder: " + (e.message || e));
@@ -7330,7 +7341,7 @@ async function wordBlob(notes, pages, name, parts = null) {
 // old ones included. An RTF document that's open keeps its own font, size and page.
 async function rtfBlob(notes, pages, name, parts = null) {
   parts = parts || await joinedParts(notes, []);
-  const R = await import("./rtf.js?v=1.9.22-d1.29.1");
+  const R = await import("./rtf.js?v=1.9.22-d1.29.2");
   const { lines, notes: fnotes } = await exportLines(notes, pages, parts);
   const bytes = async (img) => {
     try { return new Uint8Array(await (await S.store.pictureFile(img.target)).arrayBuffer()); } catch (e) {
@@ -7423,7 +7434,7 @@ async function exportNotes(kind) {
     return saved;
   }
   if (kind === "epub") {
-    const { makeEpub } = await import("./epubout.js?v=1.9.22-d1.29.1");
+    const { makeEpub } = await import("./epubout.js?v=1.9.22-d1.29.2");
     const book = S.store && S.store.isProject && !S.store.isDoc ? md.safeName(S.store.label || name) : name;
     const blob = await busy("Making the e-book…", () => makeEpub({ title: book, author: S.settings.commentAuthor || "",
       lang: (typeof docLangTag === "function" && docLangTag()) || "en-GB",
@@ -7443,7 +7454,7 @@ async function exportNotes(kind) {
     let blob = await busy("Making the Word document…", () => wordBlob(notes, pages, name, parts), { after: 0 });
     if (withComments) {
       // the comments into it, each on its words in its note's part (wordpatch.exportComments)
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.1");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.2");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         notes.map((x) => ({ title: x.title(), comments: x.comments || [] }))), { after: 0 });
     }
@@ -10158,7 +10169,7 @@ async function saveAsBlob(st, n, name, ext) {
     }
     let blob = await wordBlob([n], false, name, parts);
     if (n.comments && n.comments.length) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.1");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.2");
       blob = await exportComments(await blob.arrayBuffer(), [{ title: n.title(), comments: n.comments }]);
     }
     return blob;
@@ -10724,7 +10735,7 @@ let casingMod = null;
 async function changeCase(mode) {
   const p = A, pg = p.page;
   if (!p.note || pg.contentEditable === "false") return;
-  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.29.1"));
+  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.29.2"));
   const sel = getSelection();
   if (!sel.rangeCount || !pg.contains(sel.anchorNode)) return;
   let r = sel.getRangeAt(0).cloneRange();
@@ -12813,6 +12824,145 @@ RWF.font.addEventListener("change", () => {
   setWordsLook("font:", RWF.font.value || null);
   rwSyncSoon();
 });
+// (1.29.2) the font box as Word's: type the font's name and it's found as you type (the rest of the name filled in
+// and chosen, the list showing it); Enter or Tab gives the chosen words that font, Esc leaves them as they were,
+// ↑ ↓ go through the list. A name that isn't in the list is used as typed (a font on this device). The <select>
+// stays as it was underneath (what's chosen, and its change), so everything else works as before.
+const FONT_COMBOS = [];
+function fontCombo(src, opts = {}) {
+  const box = document.createElement("span");
+  box.className = "fcombo" + (opts.cls ? " " + opts.cls : "");
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.spellcheck = false;
+  inp.autocomplete = "off";
+  inp.setAttribute("autocapitalize", "off");
+  inp.title = src.title;
+  inp.setAttribute("aria-label", "Font: type its name");
+  inp.setAttribute("role", "combobox");
+  const arrow = document.createElement("button");
+  arrow.type = "button";
+  arrow.className = "fcarrow";
+  arrow.tabIndex = -1;
+  arrow.setAttribute("aria-label", "All the fonts");
+  arrow.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+  box.append(inp, arrow);
+  const list = document.createElement("div");
+  list.className = "fclist";
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+  document.body.appendChild(list);
+  let hi = -1, typedOnce = false;
+  const items = () => [...src.options].map((o) => ({ v: o.value, t: o.textContent }));
+  const textOf = (v) => { const o = [...src.options].find((x) => x.value === v); return o ? o.textContent : v; };
+  const sync = () => { if (document.activeElement !== inp) inp.value = textOf(src.value); };
+  function fill() {
+    list.textContent = "";
+    for (const [k, it] of items().entries()) {
+      const d = document.createElement("div");
+      d.className = "fcitem" + (k === hi ? " on" : "");
+      d.setAttribute("role", "option");
+      d.textContent = it.t;
+      if (it.v) d.style.fontFamily = `"${it.v}", serif`;
+      d.addEventListener("pointerdown", (e) => e.preventDefault());
+      d.addEventListener("click", () => { inp.value = it.t; choose(it.v); });
+      list.appendChild(d);
+    }
+  }
+  function place() {
+    const r = box.getBoundingClientRect();
+    list.style.minWidth = Math.max(220, r.width) + "px";
+    list.style.left = Math.max(4, Math.min(r.left, innerWidth - 260)) + "px";
+    const below = innerHeight - r.bottom - 8;
+    if (below >= 220 || below >= r.top) { list.style.top = r.bottom + 2 + "px"; list.style.bottom = ""; list.style.maxHeight = Math.max(160, Math.min(420, below)) + "px"; }
+    else { list.style.top = ""; list.style.bottom = innerHeight - r.top + 2 + "px"; list.style.maxHeight = Math.min(420, r.top - 8) + "px"; }
+  }
+  function openList() {
+    hi = items().findIndex((it) => it.v === src.value);
+    fill();
+    list.hidden = false;
+    place();
+    showHi();
+  }
+  const closeList = () => { list.hidden = true; };
+  function showHi() {
+    [...list.children].forEach((d, k) => d.classList.toggle("on", k === hi));
+    const d = list.children[hi];
+    if (d) d.scrollIntoView({ block: "nearest" });
+  }
+  function choose(v) {
+    closeList();
+    if (v != null && !items().some((it) => it.v === v)) src.add(new Option(v, v));
+    if (v != null && v !== src.value) { src.value = v; rwBack(); src.dispatchEvent(new Event("change")); }
+    else rwBack();
+    inp.value = textOf(src.value);
+    if (opts.after) opts.after();
+  }
+  function resolve() {
+    const t = inp.value.trim();
+    if (!t) return null;
+    const all = items();
+    const exact = all.find((it) => it.t.toLowerCase() === t.toLowerCase() || it.v.toLowerCase() === t.toLowerCase());
+    if (exact) return exact.v;
+    if (hi >= 0 && all[hi] && all[hi].t.toLowerCase().startsWith(t.toLowerCase())) return all[hi].v;
+    return t;                                       // (a font on this device, by its own name)
+  }
+  inp.addEventListener("pointerdown", () => { rwKeep(); });
+  arrow.addEventListener("pointerdown", (e) => { e.preventDefault(); rwKeep(); if (list.hidden) { inp.focus(); openList(); } else closeList(); });
+  // the whole name chosen as the box is entered, so what's typed replaces it (the click's own mouseup kept from
+  // undoing that)
+  let justFocused = false;
+  inp.addEventListener("focus", () => { rwKeep(); typedOnce = false; inp.value = textOf(src.value); inp.select(); justFocused = true; openList(); });
+  inp.addEventListener("mouseup", (e) => { if (justFocused) { e.preventDefault(); inp.select(); } justFocused = false; });
+  inp.addEventListener("keydown", () => { justFocused = false; }, true);
+  inp.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== inp) { closeList(); inp.value = textOf(src.value); } }, 150));
+  inp.addEventListener("input", (e) => {
+    typedOnce = true;
+    if (list.hidden) openList();
+    const typed = inp.value;
+    const low = typed.toLowerCase();
+    const all = items();
+    const k = low ? all.findIndex((it) => it.v && it.t.toLowerCase().startsWith(low)) : -1;
+    hi = k;
+    showHi();
+    // the rest of the name put in and chosen, so typing on replaces it (not when deleting)
+    if (k >= 0 && !/^delete/.test(e.inputType || "")) {
+      inp.value = all[k].t;                                  // (as the font's own name is written)
+      inp.setSelectionRange(typed.length, inp.value.length);
+    }
+  });
+  inp.addEventListener("keydown", (e) => {
+    const all = items();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) openList();
+      hi = Math.max(0, Math.min(all.length - 1, (hi < 0 ? (e.key === "ArrowDown" ? -1 : all.length) : hi) + (e.key === "ArrowDown" ? 1 : -1)));
+      inp.value = all[hi].t;
+      inp.select();
+      showHi();
+    } else if (e.key === "Enter" || (e.key === "Tab" && typedOnce)) {
+      e.preventDefault();
+      choose(resolve());
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeList();
+      inp.value = textOf(src.value);
+      rwBack();
+    } else return;
+    e.stopPropagation();
+  });
+  window.addEventListener("resize", closeList);
+  const api = { box, input: inp, list, sync, closeList };
+  FONT_COMBOS.push(api);
+  return api;
+}
+// the format bar's own font box: typed in too
+{
+  const c = fontCombo(RWF.font, { cls: "rw-wide fcbar" });
+  RWF.font.before(c.box);
+  RWF.font.hidden = true;
+  RWF.fontCombo = c;
+}
 RWF.size.addEventListener("change", () => {
   if (!rwWords("size")) return;
   const usz = (A.note && A.note.usz) || 24;
@@ -12895,6 +13045,7 @@ function rwSync() {
   const font = inPage ? lookAtSel("font:") || "" : "";
   if (font && ![...RWF.font.options].some((o) => o.value === font)) RWF.font.add(new Option(font, font));
   RWF.font.value = font;
+  for (const c of FONT_COMBOS) c.sync();
   const usz = (A.note && A.note.usz) || 24;
   const z = String(+(inPage && lookAtSel("sz:") || usz) / 2);
   if (![...RWF.size.options].some((o) => o.value === z)) {
@@ -13723,7 +13874,7 @@ const WC_GROUPS = [["slip", ["doubled", "a-an", "spaces", "space-before", "space
 const WC = { mod: null, issues: new Map(), done: new Map(), cur: null, timers: new Map(), busy: new Set() };
 async function wcModules() {
   if (!WC.mod) {
-    const [C, R] = await Promise.all([import("./closeread.js?v=1.9.22-d1.29.1"), import("./checkrules.js?v=1.9.22-d1.29.1")]);
+    const [C, R] = await Promise.all([import("./closeread.js?v=1.9.22-d1.29.2"), import("./checkrules.js?v=1.9.22-d1.29.2")]);
     await R.loadRules();
     WC.mod = { C, R };
   }
@@ -14014,7 +14165,7 @@ const CR_SENSE = { sight: "#d9a92c", sound: "#3b8ea8", smell: "#8a6d3b", touch: 
 const CR = { mod: null, scope: "here", tab: "summary", pane: null, part: null, m: null, chapters: [], scenes: [], habitParts: [], habitList: [],
   cycle: new Map(), soft: [], act: [], wide: false, voiceMode: 0, voiceFilter: "", edgeEnd: false, otMode: 0, otA: null, otB: null,
   timer: 0, chTitle: null, busy: false, msg: "", took: 0, lines: [], profiles: [], pairs: [], charNames: {}, charKeys: [], presence: [], units: [], edgeUnits: [], texRows: [], foot: "" };
-async function crModule() { if (!CR.mod) { CR.mod = await import("./closeread.js?v=1.9.22-d1.29.1"); await CR.mod.loadData(); } return CR.mod; }
+async function crModule() { if (!CR.mod) { CR.mod = await import("./closeread.js?v=1.9.22-d1.29.2"); await CR.mod.loadData(); } return CR.mod; }
 const crOn = () => !!S.settings.showComments && S.settings.ptab === "reading" && !!S.settings.crShow;
 const crKey = () => (S.store ? placeId(S.store) : "");
 const crVoice = () => new Set((S.settings.crVoice || []).map((x) => String(x).toLowerCase()));
@@ -15050,9 +15201,8 @@ const MINI = (() => {
   row1.className = row2.className = "mrow";
   rows.append(row1, row2);
   bar.appendChild(rows);
-  const font = document.createElement("select");
-  font.title = "Font";
-  font.innerHTML = RWF.font.innerHTML;
+  const fontC = fontCombo(RWF.font, { cls: "fcmini", after: () => requestAnimationFrame(() => { if (!bar.hidden) { sync(); place(); } }) });
+  const font = fontC.box;
   const size = document.createElement("select");
   size.title = "Font size";
   size.innerHTML = RWF.size.innerHTML;
@@ -15140,16 +15290,16 @@ const MINI = (() => {
       requestAnimationFrame(() => { if (!bar.hidden) { sync(); place(); } });
     });
   }
-  for (const [sel, src] of [[font, RWF.font], [size, RWF.size]]) {
+  for (const [sel, src] of [[size, RWF.size]]) {
     sel.addEventListener("pointerdown", rwKeep);
     sel.addEventListener("focus", rwKeep);
     sel.addEventListener("change", () => { src.value = sel.value; src.dispatchEvent(new Event("change")); requestAnimationFrame(() => { if (!bar.hidden) { sync(); place(); } }); });
   }
   let at = null;                          // where the mouse let go
   const on = () => S.settings.miniBar !== false && rwOn();
-  const hide = () => { bar.hidden = true; };
+  const hide = () => { bar.hidden = true; fontC.closeList(); };
   const sync = () => {
-    font.value = RWF.font.value;
+    fontC.sync();
     size.value = RWF.size.value;
     for (const b of bar.querySelectorAll("button[data-m]")) {
       const src = document.querySelector(`#rwfmt [data-f="${b.dataset.m}"]`);
@@ -15219,9 +15369,9 @@ const MINI = (() => {
       show();
     }, 650);
   });
-  document.addEventListener("pointerdown", (e) => { if (!bar.hidden && !bar.contains(e.target) && !$("menu").contains(e.target) && !$("submenu").contains(e.target)) hide(); }, true);
+  document.addEventListener("pointerdown", (e) => { if (!bar.hidden && !bar.contains(e.target) && !fontC.list.contains(e.target) && !$("menu").contains(e.target) && !$("submenu").contains(e.target)) hide(); }, true);
   // (a finger's touch on the bar: its button acts, the words stay chosen)
-  bar.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" && e.target.tagName !== "SELECT") e.preventDefault(); });
+  bar.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" && e.target.tagName !== "SELECT" && e.target.tagName !== "INPUT") e.preventDefault(); });
   document.addEventListener("selectionchange", () => {
     if (bar.hidden) return;
     const sel = window.getSelection();
