@@ -46,7 +46,7 @@ export async function openMarkup(file, ctx = {}) {
   // the .pptx itself is left as it was, and the marked copy exported as a PDF
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (isSlides) {
-    const X = await import("./pptx.js?v=1.9.22-d1.29.7");
+    const X = await import("./pptx.js?v=1.9.22-d1.29.8");
     bytes = new Uint8Array(await X.pptxToPdf(bytes.buffer, { onProgress: ctx.progress }));
   }
   const key = "markup:" + name + ":" + (isSlides ? file.size : bytes.length);
@@ -250,7 +250,7 @@ export async function openMarkup(file, ctx = {}) {
     } else if (s.t === "pen") {
       const d = penPath(s.pts);
       hit("path", { d });
-      g.appendChild(el("path", { d, ...st2 }));
+      g.appendChild(el("path", { d, ...st2, ...(s.o ? { "stroke-opacity": s.o, "stroke-linecap": "butt", class: "mkhl" } : {}) }));
     } else if (s.t === "text") {
       const lines = String(s.text || "").split("\n");
       const t = el("text", { x: s.x1, y: s.y1, fill: s.c, "font-size": s.size, "font-family": "Helvetica, Arial, sans-serif" });
@@ -780,13 +780,23 @@ export async function openMarkup(file, ctx = {}) {
       L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
       const doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
         standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href }).promise;
-      const { present } = await import("./present.js?v=1.9.22-d1.29.7");
+      const { present } = await import("./present.js?v=1.9.22-d1.29.8");
       root.hidden = true;
       const show = await present(doc, start, { onEnd: null });
       api.presenting = show;
       const last = await show.finished;
       api.presenting = null;
       root.hidden = false;
+      // (1.29.8) what was drawn while presenting comes back as drawings here (to move, change, export; Undo takes
+      // them all away again)
+      const got = fromPresent((typeof show.drawings === "function" ? show.drawings() : show.drawings) || {});
+      if (got.length) {
+        pushUndo();
+        st.shapes.push(...got);
+        renderAll();
+        keep();
+        say(`${got.length} drawing${got.length === 1 ? "" : "s"} from the presentation kept here: Undo (Ctrl+Z) takes ${got.length === 1 ? "it" : "them"} away.`, 5000);
+      }
       try { doc.destroy(); } catch (e) { /* gone */ }
       if (isPdf && st.pages[last - 1]) st.pages[last - 1].el.scrollIntoView({ block: "start" });
     } catch (e) {
@@ -795,6 +805,28 @@ export async function openMarkup(file, ctx = {}) {
     }
     presenting = false;
     root.focus();
+  }
+
+  // Present's drawings (each point a share of its page's width and height) as drawings here, in the page's units
+  function fromPresent(dr) {
+    const out = [];
+    for (const k of Object.keys(dr)) {
+      const pg = st.pages[+k - 1];
+      if (!pg) continue;
+      for (const q of dr[k] || []) {
+        if (q.hidden || !q.points || !q.points.length) continue;
+        const P = q.points.map(([x, y]) => [r1(x * pg.W), r1(y * pg.H)]);
+        const w = r1(Math.max(0.5, (q.width || 4) * pg.W / 1000));
+        const base = { id: st.nextId++, p: pg.n, c: q.colour || "#e53935" };
+        const [a, b] = [P[0], P[P.length - 1]];
+        if (q.tool === "pen" || q.tool === "hl") out.push({ ...base, t: "pen", pts: P, w: q.tool === "hl" ? r1(w * 5) : w, ...(q.tool === "hl" ? { o: 0.35 } : {}), x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+        else if (q.tool === "line" || q.tool === "arrow") out.push({ ...base, t: q.tool, w, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+        else if (q.tool === "box" || q.tool === "circle") out.push({ ...base, t: q.tool === "box" ? "rect" : "ellipse", w, f: q.fill ? 1 : 0,
+          x1: Math.min(a[0], b[0]), y1: Math.min(a[1], b[1]), x2: Math.max(a[0], b[0]), y2: Math.max(a[1], b[1]) });
+        else if (q.tool === "text" && q.text) out.push({ ...base, t: "text", x1: a[0], y1: a[1], x2: a[0], y2: a[1], size: r1(q.size * pg.W), text: q.text });
+      }
+    }
+    return out;
   }
 
   // (1.29.5) two fingers pinched or spread: the pages smaller or larger, about the place between the fingers
@@ -959,7 +991,7 @@ function drawPdfShape(P, page, s, conv, k, font) {
       }
       d += ` L${pt(...p[p.length - 1])}`;
     }
-    page.drawSvgPath(d, line);
+    page.drawSvgPath(d, s.o ? { ...line, borderOpacity: s.o, borderLineCap: P.LineCapStyle.Butt, blendMode: P.BlendMode.Multiply } : line);
   } else if (s.t === "text") {
     const lines = String(s.text || "").split("\n");
     lines.forEach((ln, i) => {
@@ -993,6 +1025,7 @@ function drawCanvasShape(g, s) {
     if (s.f) g.fill();
     g.stroke();
   } else if (s.t === "pen") {
+    if (s.o) { g.globalAlpha = s.o; g.globalCompositeOperation = "multiply"; g.lineCap = "butt"; }
     g.stroke(new Path2D(penPath(s.pts)));
   } else if (s.t === "text") {
     g.font = `${s.size}px Helvetica, Arial, sans-serif`;

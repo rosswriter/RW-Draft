@@ -17,7 +17,8 @@
 //     and go when it's closed. Nothing is changed in the PDF.
 
 const TOOLS = [["hand", "✋", "Hand: swipe or tap to move between pages; zoomed in, drag to scroll"], ["pen", "✎", "Pen"], ["hl", "▬", "Highlighter"],
-  ["line", "╱", "Line"], ["arrow", "➚", "Arrow"], ["box", "▭", "Box"], ["circle", "◯", "Circle"], ["erase", "⌫", "Eraser: touch a drawing to take it away"]];
+  ["line", "╱", "Line"], ["arrow", "➚", "Arrow"], ["box", "▭", "Box"], ["circle", "◯", "Circle"],
+  ["text", "T", "Text: tap where the words go (tap a text to change it)"], ["erase", "⌫", "Eraser: touch a drawing to take it away"]];
 const INKS = ["#e53935", "#1e88e5", "#43a047", "#fdd835", "#212121", "#ffffff"];
 const SIZES = [["Thin", 2], ["Medium", 4], ["Thick", 8]];
 const ZMAX = 8;
@@ -37,7 +38,7 @@ export async function present(doc, start = 1, opts = {}) {
     <button data-a="next" title="The next page (→, Space)">›</button><span class="psep"></span>
     <button data-a="out" title="Smaller (−)">−</button><button data-a="fit" class="pzoom" title="Fit the page to the screen (0)">Fit</button><button data-a="width" class="pwidth" title="Fit the page's width to the screen (W): read down it">Width</button>
     <button data-a="in" title="Larger (+); or pinch, or double-tap">+</button><span class="psep"></span><span class="ptools"></span>
-    <span class="psep"></span><span class="pinks"></span><span class="psep"></span><select class="psize" title="How thick"></select>
+    <span class="psep"></span><span class="pinks"></span><span class="psep"></span><select class="psize" title="How thick (and how large the text)"></select><button data-a="fill" class="pfill" title="Fill boxes and circles with the colour">Fill</button>
     <button data-a="undo" title="Undo the last drawing (Ctrl+Z)">↶</button><button data-a="clear" title="Clear: the chosen drawing, this page's, or every page's">Clear ▾</button>
     <span class="psep"></span><button data-a="pin" class="ppin" title="Keep the bar showing (otherwise it tucks away while you present)">📌</button><button data-a="done" class="pdone" title="Finish (Esc)">Done</button></div>
     <button type="button" class="ptuck" title="The bar (move the mouse, or touch here)">▴</button>`;
@@ -45,7 +46,8 @@ export async function present(doc, start = 1, opts = {}) {
   const stage = root.querySelector(".pstage"), slide = root.querySelector(".pslide"), ink = root.querySelector(".pink");
   const num = root.querySelector(".pnum"), bar = root.querySelector(".pbar"), zb = root.querySelector(".pzoom");
   const sx = root.querySelector(".pscrollx"), sy = root.querySelector(".pscrolly");
-  let tool = opts.tool || "hand", colour = INKS[0], width = 4;
+  let tool = opts.tool || "hand", colour = INKS[0], width = 4, filled = false;
+  let chosen = null, shaping = null;                // (the drawing chosen, and one being reshaped: see 1.20.2 below)
   const tb = root.querySelector(".ptools");
   for (const [id, label, title] of TOOLS) {
     const b = document.createElement("button");
@@ -57,8 +59,21 @@ export async function present(doc, start = 1, opts = {}) {
   for (const c of INKS) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "pinkc"; b.dataset.c = c; b.style.background = c; b.title = "Colour";
-    b.onclick = () => { colour = c; mark(); if (tool === "hand" || tool === "erase") setTool("pen"); };
+    b.onclick = () => {
+      colour = c;
+      if (chosen) { undone.push({ recolour: chosen, before: chosen.colour, page: chosen.pg }); chosen.colour = c; paint(); mark(); return; }   // (1.29.8)
+      mark(); if (tool === "hand" || tool === "erase") setTool("pen");
+    };
     ib.appendChild(b);
+  }
+  // (1.29.8) any colour, as Mark Up's
+  {
+    const l = document.createElement("label");
+    l.className = "pinkany"; l.title = "Another colour";
+    const i = document.createElement("input");
+    i.type = "color"; i.value = colour;
+    i.oninput = () => { colour = i.value; if (chosen) { chosen.colour = colour; paint(); } mark(); if (tool === "hand" || tool === "erase") setTool("pen"); };
+    l.appendChild(i); ib.appendChild(l);
   }
   const sz = root.querySelector(".psize");
   for (const [l, w] of SIZES) { const o = document.createElement("option"); o.value = w; o.textContent = l; sz.appendChild(o); }
@@ -68,6 +83,8 @@ export async function present(doc, start = 1, opts = {}) {
   const mark = () => {
     for (const b of tb.children) b.classList.toggle("on", b.dataset.tool === tool);
     for (const b of ib.children) b.classList.toggle("on", b.dataset.c === colour);
+    const fb = root.querySelector(".pfill");
+    if (fb) { fb.classList.toggle("on", chosen && (chosen.tool === "box" || chosen.tool === "circle") ? !!chosen.fill : filled); }
     root.dataset.tool = tool;
   };
   mark();
@@ -380,8 +397,8 @@ export async function present(doc, start = 1, opts = {}) {
   // --- 1.20.2: a box or circle chosen (touched, or just drawn): moved by its middle, resized by its handles.
   // 1.21.1: a line or arrow too: a handle at each end, dragged to lengthen it or turn it any way (the arrow's head
   // pointing wherever it's taken), the line itself dragged to move it.
-  let chosen = null, shaping = null;
-  const SHAPES = new Set(["box", "circle", "line", "arrow"]);
+  // (chosen, shaping: declared with the tools above, 1.29.8)
+  const SHAPES = new Set(["box", "circle", "line", "arrow", "text"]);
   const LINES = new Set(["line", "arrow"]);
   const boundsOf = (s) => {
     const [a, b] = [s.points[0], s.points[s.points.length - 1]];
@@ -389,6 +406,7 @@ export async function present(doc, start = 1, opts = {}) {
   };
   // the eight handles (corners and sides), as [which x (-1 left, 0 middle, 1 right), which y], on the stage in CSS px
   const handlesOf = (s) => {
+    if (s.tool === "text") return [];               // (a text is moved, not stretched: its size is its thickness)
     if (LINES.has(s.tool)) {                        // (a line's two ends; the second the arrow's head)
       const r = rectOf(s.pg), [a, b] = [s.points[0], s.points[s.points.length - 1]];
       return [{ end: 0, x: r.x + a[0] * r.w, y: r.y + a[1] * r.h }, { end: 1, x: r.x + b[0] * r.w, y: r.y + b[1] * r.h }];
@@ -431,6 +449,7 @@ export async function present(doc, start = 1, opts = {}) {
   // the page's size and place on the drawing canvas (device pixels)
   const pageBox = (k) => { const d = dpr(), r = rectOf(k); return { x: r.x * d, y: r.y * d, w: r.w * d, h: r.h * d }; };
   const drawStroke = (g, s, pk) => {
+    if (s.hidden) return;
     const B = pageBox(pk || s.pg || n), k = B.w / 1000;          // (a line's thickness a share of the page's width: it grows as you zoom)
     g.save();
     g.lineCap = "round"; g.lineJoin = "round";
@@ -457,14 +476,75 @@ export async function present(doc, start = 1, opts = {}) {
           g.closePath(); g.fill();
         }
       } else if (s.tool === "box") {
+        if (s.fill) g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
         g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
       } else if (s.tool === "circle") {
         g.ellipse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.abs(b[0] - a[0]) / 2 || 1, Math.abs(b[1] - a[1]) / 2 || 1, 0, 0, Math.PI * 2);
+        if (s.fill) g.fill();
         g.stroke();
+      } else if (s.tool === "text") {
+        const px = s.size * B.w;
+        g.font = `${px}px Helvetica, Arial, sans-serif`;
+        g.textBaseline = "alphabetic";
+        String(s.text || "").split("\n").forEach((ln, i) => g.fillText(ln, P[0][0], P[0][1] + px * 0.85 + i * px * 1.2));
       }
     }
     g.restore();
   };
+  // (1.29.8) text: its size a share of the page's width (so it grows as you zoom), from the thickness chosen
+  const textSize = (w) => 0.012 + w * 0.004;
+  let measureG = null;
+  const textBounds = (s) => {
+    measureG = measureG || document.createElement("canvas").getContext("2d");
+    measureG.font = "100px Helvetica, Arial, sans-serif";
+    const lines = String(s.text || "").split("\n");
+    const r = rectOf(s.pg), wpx = Math.max(...lines.map((l) => measureG.measureText(l).width)) / 100 * s.size;   // (in page widths)
+    const x = s.points[0][0], y = s.points[0][1];
+    s.points = [[x, y], [x + Math.max(wpx, s.size * 0.6), y + lines.length * s.size * 1.2 * (r.w / r.h)]];
+  };
+  let editing = null;
+  const editText = (s, isNew) => {
+    endText();
+    const r = rectOf(s.pg), px = s.size * r.w;
+    const ta = document.createElement("textarea");
+    ta.className = "ptext";
+    ta.value = s.text || "";
+    ta.style.left = r.x + s.points[0][0] * r.w + "px";
+    ta.style.top = r.y + s.points[0][1] * r.h + "px";
+    ta.style.fontSize = px + "px";
+    ta.style.color = s.colour;
+    ta.placeholder = "Type, then Enter";
+    stage.appendChild(ta);
+    const grow = () => { ta.style.width = "1px"; ta.style.height = "1px"; ta.style.width = Math.max(120, ta.scrollWidth + 10) + "px"; ta.style.height = ta.scrollHeight + "px"; };
+    ta.addEventListener("input", grow);
+    ta.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); endText(); }
+      else if (e.key === "Escape") { e.preventDefault(); endText(true); }
+    });
+    ta.addEventListener("blur", () => setTimeout(() => { if (editing && editing.ta === ta) endText(); }, 120));
+    editing = { ta, s, isNew, was: s.text };
+    s.hidden = true; paint();
+    setTimeout(() => { ta.focus(); grow(); }, 0);
+  };
+  function endText(cancel = false) {
+    const ed = editing;
+    if (!ed) return;
+    editing = null;
+    const v = ed.ta.value.replace(/\s+$/, "");
+    ed.ta.remove();
+    const s = ed.s;
+    delete s.hidden;
+    if (!cancel) {
+      if (ed.isNew) { if (v) { s.text = v; textBounds(s); strokes(s.pg).push(s); undone.push({ added: s, page: s.pg }); chosen = s; } }
+      else if (v !== ed.was) {
+        if (v) { undone.push({ retext: s, before: ed.was, page: s.pg }); s.text = v; textBounds(s); }
+        else { const l = strokes(s.pg), i = l.indexOf(s); if (i >= 0) { l.splice(i, 1); undone.push({ removed: s, page: s.pg }); } chosen = null; }
+      }
+    }
+    paint();
+    root.focus();
+  }
   const stageXY = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   // a place under the finger: on the page beneath it (or on a given page)
   const at = (e, k) => { const [x, y] = stageXY(e), w = where(x, y, k); return [w.fx, w.fy]; };
@@ -484,6 +564,7 @@ export async function present(doc, start = 1, opts = {}) {
       return false;
     }
     const [a, b] = [pts[0], pts[pts.length - 1]];
+    if (s.tool === "text") return q[0] >= Math.min(a[0], b[0]) - tol && q[0] <= Math.max(a[0], b[0]) + tol && q[1] >= Math.min(a[1], b[1]) - tol && q[1] <= Math.max(a[1], b[1]) + tol;
     if (s.tool === "box") {
       const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
       return [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]].some(([u, v]) => dseg(u, v) <= tol);
@@ -522,11 +603,13 @@ export async function present(doc, start = 1, opts = {}) {
     const t = tool === "hand" && e.pointerType === "pen" && !zoomed() ? "pen" : tool;
     const pk = pageUnder(e);
     // a box or circle: its handles resize it, its middle moves it (with the Hand, Box or Circle chosen)
+    if (editing) { endText(); return; }
     if (tool === "hand" || SHAPES.has(tool)) {
       const [sx0, sy0] = stageXY(e);
       const k = chosen && strokes(chosen.pg).includes(chosen) ? handleAt(chosen, sx0, sy0) : null;
       const s0 = k ? chosen : shapeAt(at(e, pk), pk);
       if (s0) {
+        if (s0.tool === "text" && (tool === "text" || (s0 === chosen && e.detail >= 2))) { chosen = s0; editText(s0, false); return; }
         if (s0 !== chosen) choose(s0);
         if (LINES.has(s0.tool)) s0.points = [s0.points[0].slice(), s0.points[s0.points.length - 1].slice()];
         else { const [x0, y0, x1, y1] = boundsOf(s0); s0.points = [[x0, y0], [x1, y1]]; }
@@ -545,7 +628,8 @@ export async function present(doc, start = 1, opts = {}) {
       return;
     }
     if (t === "erase") { eraseAt(at(e, pk), pk, true); cur = { tool: "erase" }; return; }
-    cur = { tool: t, colour, width, pg: pk, points: [at(e, pk)] };
+    if (t === "text") { if (editing) { endText(); return; } editText({ tool: "text", colour, width, size: textSize(width), pg: pk, points: [at(e, pk)], text: "" }, true); return; }
+    cur = { tool: t, colour, width, pg: pk, points: [at(e, pk)], ...(filled && (t === "box" || t === "circle") ? { fill: true } : {}) };
   });
   ink.addEventListener("pointermove", (e) => {
     if (e.pointerType === "touch" && touches.has(e.pointerId)) touches.set(e.pointerId, stageXY(e));
@@ -690,6 +774,9 @@ export async function present(doc, start = 1, opts = {}) {
     if (u.cleared) list.push(...u.cleared);
     if (u.clearedAll) for (const k of Object.keys(u.clearedAll)) (drawings[k] = drawings[k] || []).push(...u.clearedAll[k]);
     if (u.reshaped) u.reshaped.points = u.before;
+    if (u.retext) { u.retext.text = u.before; textBounds(u.retext); }
+    if (u.refill) { u.refill.fill = u.before; }
+    if (u.recolour) { u.recolour.colour = u.before; }
     if (!visible().includes(u.page)) go(u.page); else paint();
   };
   const clear = () => {
@@ -745,6 +832,7 @@ export async function present(doc, start = 1, opts = {}) {
   let resolveDone;
   const finished = new Promise((ok) => { resolveDone = ok; });
   const done = async () => {
+    if (editing) endText();
     stopMotion();
     window.removeEventListener("resize", onResize);
     window.removeEventListener("keydown", onKey, true);
@@ -770,11 +858,17 @@ export async function present(doc, start = 1, opts = {}) {
     const a = e.target.closest("[data-a]");
     if (!a) return;
     ({ prev: () => go(n - 1), next: () => go(n + 1), undo, clear: () => clearMenuOpen(a), done,
+      fill: () => {
+        if (chosen && (chosen.tool === "box" || chosen.tool === "circle")) { undone.push({ refill: chosen, before: !!chosen.fill, page: chosen.pg }); chosen.fill = !chosen.fill; paint(); }
+        else filled = !filled;
+        mark();
+      },
       in: () => zoomTo(zoom * 1.25), out: () => zoomTo(zoom / 1.25), width: fitWidth, pin: () => setPinned(!pinned),
       fit: () => { try { localStorage.setItem("rwd-present-fit", "fit"); } catch (e2) { /* private */ } zoomTo(1); } })[a.dataset.a]();
   });
   const onKey = (e) => {
     if (e.target && /^(SELECT|INPUT)$/.test(e.target.tagName) && e.key !== "Escape") return;
+    if (e.target && e.target.classList && e.target.classList.contains("ptext")) return;          // (a text being typed)
     const k = e.key, z = zoomed(), step = 60;
     let used = true;
     if ((e.ctrlKey || e.metaKey) && (k === "z" || k === "Z")) undo();
