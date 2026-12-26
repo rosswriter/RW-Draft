@@ -2,7 +2,7 @@
 // and clarity. The word lists and patterns are one file both programs read: vendor/closeread/checkrules.json.
 // Dialogue is left alone unless asked; a word read as voice (Creole, dialect) is never flagged, and agreement isn't
 // checked in a sentence that has one. Each issue: {cat, rule, a, b (places in the document), text, msg, fixes, key, par}.
-import * as C from "./closeread.js?v=1.9.22-d1.29.6";
+import * as C from "./closeread.js?v=1.9.22-d1.29.7";
 
 export let R = null;
 export let CATS = [];
