@@ -38,7 +38,7 @@ export async function present(doc, start = 1, opts = {}) {
     <button data-a="out" title="Smaller (−)">−</button><button data-a="fit" class="pzoom" title="Fit the page to the screen (0)">Fit</button><button data-a="width" class="pwidth" title="Fit the page's width to the screen (W): read down it">Width</button>
     <button data-a="in" title="Larger (+); or pinch, or double-tap">+</button><span class="psep"></span><span class="ptools"></span>
     <span class="psep"></span><span class="pinks"></span><span class="psep"></span><select class="psize" title="How thick"></select>
-    <button data-a="undo" title="Undo the last drawing (Ctrl+Z)">↶</button><button data-a="clear" title="Clear this page's drawings">Clear</button>
+    <button data-a="undo" title="Undo the last drawing (Ctrl+Z)">↶</button><button data-a="clear" title="Clear: the chosen drawing, this page's, or every page's">Clear ▾</button>
     <span class="psep"></span><button data-a="pin" class="ppin" title="Keep the bar showing (otherwise it tucks away while you present)">📌</button><button data-a="done" class="pdone" title="Finish (Esc)">Done</button></div>
     <button type="button" class="ptuck" title="The bar (move the mouse, or touch here)">▴</button>`;
   document.body.appendChild(root);
@@ -688,6 +688,7 @@ export async function present(doc, start = 1, opts = {}) {
     if (u.added) { const i = list.indexOf(u.added); if (i >= 0) list.splice(i, 1); }
     if (u.removed) list.push(u.removed);
     if (u.cleared) list.push(...u.cleared);
+    if (u.clearedAll) for (const k of Object.keys(u.clearedAll)) (drawings[k] = drawings[k] || []).push(...u.clearedAll[k]);
     if (u.reshaped) u.reshaped.points = u.before;
     if (!visible().includes(u.page)) go(u.page); else paint();
   };
@@ -699,6 +700,46 @@ export async function present(doc, start = 1, opts = {}) {
     chosen = null;
     paint();
   };
+  // (1.29.5) Clear: the chosen drawing, this page's drawings, or every page's; Undo brings back what went
+  const clearChosen = () => {
+    if (!chosen) return;
+    const l = strokes(chosen.pg), i = l.indexOf(chosen);
+    if (i >= 0) { l.splice(i, 1); undone.push({ removed: chosen, page: chosen.pg }); }
+    chosen = null;
+    paint();
+  };
+  const clearAll = () => {
+    const all = {};
+    for (const k of Object.keys(drawings)) if (drawings[k] && drawings[k].length) { all[k] = drawings[k].slice(); drawings[k] = []; }
+    if (!Object.keys(all).length) return;
+    undone.push({ clearedAll: all, page: n });
+    chosen = null;
+    paint();
+  };
+  let clearMenu = null;
+  const closeClearMenu = () => { if (clearMenu) { clearMenu.remove(); clearMenu = null; } };
+  const clearMenuOpen = (btn) => {
+    if (clearMenu) { closeClearMenu(); return; }
+    const pages = Object.keys(drawings).filter((k) => drawings[k] && drawings[k].length).length;
+    const m = document.createElement("div");
+    m.className = "pclearmenu";
+    const item = (label, on, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.disabled = !on;
+      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+      b.addEventListener("click", (e) => { e.stopPropagation(); closeClearMenu(); fn(); });
+      m.appendChild(b);
+    };
+    item("Clear the Chosen Drawing (Delete)", !!chosen, clearChosen);
+    item("Clear This Page", strokes().length > 0, clear);
+    item(`Clear All Pages${pages > 1 ? ` (${pages})` : ""}`, pages > 0, clearAll);
+    root.appendChild(m);
+    const r = btn.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left + r.width / 2 - m.offsetWidth / 2)) + "px";
+    m.style.bottom = Math.max(8, innerHeight - r.top + 6) + "px";
+    clearMenu = m;
+  };
+  root.addEventListener("pointerdown", (e) => { if (clearMenu && !clearMenu.contains(e.target) && !e.target.closest('[data-a="clear"]')) closeClearMenu(); }, true);
 
   // --- the bar's buttons, keys, and finishing
   let resolveDone;
@@ -728,7 +769,7 @@ export async function present(doc, start = 1, opts = {}) {
   bar.addEventListener("click", (e) => {
     const a = e.target.closest("[data-a]");
     if (!a) return;
-    ({ prev: () => go(n - 1), next: () => go(n + 1), undo, clear, done,
+    ({ prev: () => go(n - 1), next: () => go(n + 1), undo, clear: () => clearMenuOpen(a), done,
       in: () => zoomTo(zoom * 1.25), out: () => zoomTo(zoom / 1.25), width: fitWidth, pin: () => setPinned(!pinned),
       fit: () => { try { localStorage.setItem("rwd-present-fit", "fit"); } catch (e2) { /* private */ } zoomTo(1); } })[a.dataset.a]();
   });
@@ -814,7 +855,7 @@ export async function present(doc, start = 1, opts = {}) {
   try { if (localStorage.getItem("rwd-present-fit") === "width" && opts.fit !== "page") fitWidth(); } catch (e) { /* private */ }
   return {
     fitWidth, get pinned() { return pinned; }, setPinned, get tucked() { return root.classList.contains("tucked"); }, wake,
-    finished, go, undo, clear, setTool, done, zoomTo, panBy,
+    finished, go, undo, clear, clearChosen, clearAll, setTool, done, zoomTo, panBy, chosenNow: () => chosen,
     get page() { return n; },
     get zoom() { return zoom; },
     get drawings() { return drawings; },

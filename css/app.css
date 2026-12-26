@@ -1626,3 +1626,10 @@ html.cph .pane.cbelow .cpanel { height: var(--cph); max-height: calc(100% - 120p
 .fclist .fcitem { padding: 5px 12px; font-size: 16px; white-space: nowrap; cursor: pointer; }
 .fclist .fcitem:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 .fclist .fcitem.on { background: var(--rw-accent, #2f7fd0); color: #fff; }
+
+/* (1.29.5) Present's Clear: the chosen drawing, this page, every page */
+.present .pclearmenu { position: fixed; z-index: 3; display: flex; flex-direction: column; min-width: 240px; padding: 6px; border-radius: 10px;
+  background: #1f1e24; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+.present .pclearmenu button { height: 44px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: #f2f2f2; font: 16px var(--uifont); text-align: left; cursor: pointer; }
+.present .pclearmenu button:hover:not(:disabled) { background: #2f2e36; }
+.present .pclearmenu button:disabled { opacity: .38; cursor: default; }

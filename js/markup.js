@@ -39,10 +39,17 @@ export function close() { if (open) open.close(); }
 // file: a File (or Blob with a name); ctx: { save(blob, name, desc, ext, mime), toast(msg), kvGet(k), kvSet(k, v), onClose() }
 export async function openMarkup(file, ctx = {}) {
   if (open) open.close();
-  const name = file.name || "Picture";
-  const isPdf = /\.pdf$/i.test(name) || file.type === "application/pdf";
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const key = "markup:" + name + ":" + bytes.length;
+  let name = file.name || "Picture";
+  const isSlides = /\.(pptx|ppsx|potx|pptm|ppsm)$/i.test(name);
+  const isPdf = isSlides || /\.pdf$/i.test(name) || file.type === "application/pdf";
+  // (1.29.5) a PowerPoint file: its slides made into PDF pages (pptx.js), each slide a page to mark up and present;
+  // the .pptx itself is left as it was, and the marked copy exported as a PDF
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  if (isSlides) {
+    const X = await import("./pptx.js?v=1.9.22-d1.29.5");
+    bytes = new Uint8Array(await X.pptxToPdf(bytes.buffer, { onProgress: ctx.progress }));
+  }
+  const key = "markup:" + name + ":" + (isSlides ? file.size : bytes.length);
   const st = {
     tool: "pen", colour: COLOURS[0], width: 4, fill: false, textSize: 20, hlColour: HL_COLOURS[0],
     zoom: 0, pages: [], shapes: [], sel: null, undo: [], redo: [], nextId: 1,
@@ -67,11 +74,12 @@ export async function openMarkup(file, ctx = {}) {
       <button type="button" data-a="undo" title="Undo (Ctrl+Z)">${icon('<path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/>')}</button>
       <button type="button" data-a="redo" title="Redo (Ctrl+Y)">${icon('<path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0 0 12h2" transform="translate(0 -6)"/>')}</button>
       <button type="button" data-a="del" title="Delete the chosen drawing (Delete)">${icon('<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>')}</button>
-      <button type="button" data-a="clear" title="Take away every drawing (they can be brought back with Undo)">Clear</button><span class="mksep"></span>
+      <button type="button" data-a="clear" title="Clear: the chosen drawing, this page's, or all of them (Undo brings them back)">Clear ▾</button><span class="mksep"></span>
       <button type="button" data-a="out" title="Smaller (Ctrl+−)">−</button>
       <button type="button" data-a="fit" class="mkzoom" title="Fit the page's width to the view (Ctrl+0)">Fit</button>
       <button type="button" data-a="in" title="Larger (Ctrl+=)">+</button><span class="mksep"></span>
       <button type="button" data-a="pdf" class="mkmain" title="Export as a PDF, a new file (Ctrl+S); the original isn't changed">Export PDF…</button>
+      <button type="button" data-a="present" title="Present it, a page at a time filling the screen, with the drawings (F5)">Present</button>
       <button type="button" data-a="png" title="${isPdf ? "Export the page shown, with its drawings, as a PNG picture" : "Export the picture with its drawings as a PNG"}">Export PNG…</button>
       <button type="button" data-a="close" class="mkclose" title="Close (the drawings are kept with the file)">Close</button>
     </div>
@@ -203,7 +211,7 @@ export async function openMarkup(file, ctx = {}) {
   desk.addEventListener("wheel", (e) => {
     if (!e.ctrlKey) return;
     e.preventDefault();
-    setZoom(zoomNow() * (e.deltaY < 0 ? 1.12 : 1 / 1.12));
+    zoomAt(zoomNow() * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
   }, { passive: false });
 
   // ---------------------------------------------------------------- drawing them
@@ -328,6 +336,7 @@ export async function openMarkup(file, ctx = {}) {
   }
   function down(pg, e) {
     if (e.button && e.button !== 0) return;
+    if (e.pointerType === "touch" && !e.isPrimary) return;             // (a second finger: pinching)
     if (editing) { finishText(); return; }
     const [x, y] = pagePoint(pg, e);
     const h = e.target.closest && e.target.closest(".mkhandle");
@@ -511,6 +520,37 @@ export async function openMarkup(file, ctx = {}) {
     drawSel();
     keep();
   }
+  // (1.29.5) Clear: the chosen drawing, the page in view, or every drawing; Undo brings back what went
+  function pageInView() {
+    const d = desk.getBoundingClientRect();
+    let best = 0, n = 1;
+    for (const pg of st.pages) { const r = pg.el.getBoundingClientRect(); const v = Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top); if (v > best) { best = v; n = pg.n; } }
+    return n;
+  }
+  let clearMenu = null;
+  const closeClearMenu = () => { if (clearMenu) { clearMenu.remove(); clearMenu = null; } };
+  function clearMenuOpen(btn) {
+    if (clearMenu) { closeClearMenu(); return; }
+    const n = pageInView();
+    const m = document.createElement("div");
+    m.className = "mkmenu";
+    const item = (label, on, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.disabled = !on;
+      b.addEventListener("click", () => { closeClearMenu(); fn(); });
+      m.appendChild(b);
+    };
+    item("Clear the Chosen Drawing (Delete)", !!st.sel, deleteSel);
+    if (st.pages.length > 1) item(`Clear This Page (page ${n})`, byPage(n).length > 0, () => { pushUndo(); st.shapes = st.shapes.filter((x) => x.p !== n); if (st.sel && !st.shapes.some((x) => x.id === st.sel)) st.sel = null; renderAll(); keep(); say(`Page ${n}'s drawings taken away: Undo (Ctrl+Z) brings them back.`); });
+    item(st.pages.length > 1 ? "Clear All Pages" : "Clear All Drawings", st.shapes.length > 0, () => { pushUndo(); st.shapes = []; st.sel = null; renderAll(); keep(); say("Every drawing taken away: Undo (Ctrl+Z) brings them back."); });
+    root.appendChild(m);
+    const r = btn.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left)) + "px";
+    m.style.top = r.bottom + 4 + "px";
+    clearMenu = m;
+  }
+  root.addEventListener("pointerdown", (e) => { if (clearMenu && !clearMenu.contains(e.target) && !e.target.closest('[data-a="clear"]')) closeClearMenu(); }, true);
+
   // the bar's choices change the chosen drawing too
   function restyleSel(fn) {
     const s = st.shapes.find((x) => x.id === st.sel);
@@ -577,7 +617,8 @@ export async function openMarkup(file, ctx = {}) {
     if (a === "undo") undo();
     else if (a === "redo") redo();
     else if (a === "del") deleteSel();
-    else if (a === "clear") { if (st.shapes.length) { pushUndo(); st.shapes = []; st.sel = null; renderAll(); keep(); say("Every drawing taken away: Undo (Ctrl+Z) brings them back."); } }
+    else if (a === "clear") clearMenuOpen(b);
+    else if (a === "present") presentIt();
     else if (a === "out") setZoom(zoomNow() / 1.2);
     else if (a === "in") setZoom(zoomNow() * 1.2);
     else if (a === "fit") setZoom(0);
@@ -587,8 +628,9 @@ export async function openMarkup(file, ctx = {}) {
   });
 
   // keys: while Mark Up is open they're its own (the editor's shortcuts wait)
+  let presenting = false;
   const keys = (e) => {
-    if (!root.isConnected) return;
+    if (!root.isConnected || presenting) return;
     if (e.target && e.target.closest && e.target.closest(".mktext")) return;
     if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && e.key !== "Escape") return;
     const dlg = document.getElementById("dialog");
@@ -602,6 +644,7 @@ export async function openMarkup(file, ctx = {}) {
     else if (c && k === "-") setZoom(zoomNow() / 1.2);
     else if (c && k === "0") setZoom(0);
     else if (c && (k === "w" || k === "W")) api.close();
+    else if (k === "F5") presentIt();
     else if (c || e.altKey) done = false;
     else if (k === "Delete" || k === "Backspace") deleteSel();
     else if (k === "Escape") { if (st.sel) { st.sel = null; drawSel(); } }            // (Close, or Ctrl+W, closes)
@@ -721,12 +764,92 @@ export async function openMarkup(file, ctx = {}) {
     return blob;
   }
 
+  // (1.29.5) Present: the pages with the drawings on them, filling the screen a page at a time (Present's own pen,
+  // shapes, Clear and zoom on top; what's drawn there is for the showing, and stays out of the marks here)
+  async function presentIt() {
+    if (presenting) return;
+    if (editing) finishText();
+    presenting = true;
+    try {
+      const start = isPdf ? pageInView() : 1;
+      const blob = await makePdf();
+      const L = await import("../vendor/pdfjs/pdf.min.mjs");
+      L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
+      const doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
+        standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href }).promise;
+      const { present } = await import("./present.js?v=1.9.22-d1.29.5");
+      root.hidden = true;
+      const show = await present(doc, start, { onEnd: null });
+      api.presenting = show;
+      const last = await show.finished;
+      api.presenting = null;
+      root.hidden = false;
+      try { doc.destroy(); } catch (e) { /* gone */ }
+      if (isPdf && st.pages[last - 1]) st.pages[last - 1].el.scrollIntoView({ block: "start" });
+    } catch (e) {
+      root.hidden = false;
+      say(`It couldn't be presented: ${(e && e.message) || e}`, 7000);
+    }
+    presenting = false;
+    root.focus();
+  }
+
+  // (1.29.5) two fingers pinched or spread: the pages smaller or larger, about the place between the fingers
+  {
+    const fingers = new Map();
+    let pinch = null;
+    desk.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch") return;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size === 2) {
+        // a second finger: no drawing or moving goes on, and what the first began is let go
+        if (drag) {
+          const d = drag; drag = null;
+          if (d.kind === "draw" && d.el) d.el.remove();
+          else if (d.moved) { Object.assign(d.s, d.start); render(d.s.p); drawSel(); st.undo.pop(); }
+        }
+        const [a, b] = [...fingers.values()];
+        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: zoomNow() };
+      }
+    }, true);
+    desk.addEventListener("pointermove", (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (!pinch || fingers.size !== 2) return;
+      const [a, b] = [...fingers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      zoomAt(pinch.z * d / Math.max(1, pinch.d), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    }, true);
+    const lift = (e) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; };
+    desk.addEventListener("pointerup", lift, true);
+    desk.addEventListener("pointercancel", lift, true);
+    desk.addEventListener("touchstart", (e) => { if (e.touches.length >= 2) e.preventDefault(); }, { passive: false });
+    desk.addEventListener("touchmove", (e) => { if (e.touches.length >= 2) e.preventDefault(); }, { passive: false });
+  }
+  // the zoom changed about a point on the screen (it stays under the fingers, or the pointer)
+  function zoomAt(z, cx, cy) {
+    z = Math.max(0.1, Math.min(8, z));
+    const d = desk, r = d.getBoundingClientRect();
+    const was = zoomNow();
+    if (Math.abs(z - was) < 0.002) return;
+    const px = d.scrollLeft + (cx - r.left), py = d.scrollTop + (cy - r.top);
+    st.zoom = z;
+    layout();
+    const k = z / was;
+    d.scrollLeft = px * k - (cx - r.left);
+    d.scrollTop = py * k - (cy - r.top);
+    clearTimeout(zoomAt.t);
+    zoomAt.t = setTimeout(renderAll, 150);                 // (the finger-sized hit areas, once the fingers are still)
+  }
+
   // ---------------------------------------------------------------- open, close
   const api = {
     root, state: st,
     close() {
       if (!root.isConnected) return;
       if (editing) finishText();
+      if (api.presenting) { try { api.presenting.done(); } catch (e) { /* done */ } }
+      closeClearMenu();
       clearTimeout(keepT);
       try { if (ctx.kvSet) ctx.kvSet(key, st.shapes.length ? { shapes: st.shapes, at: Date.now() } : null); } catch (e) { /* fine */ }
       window.removeEventListener("keydown", keys, true);
@@ -739,7 +862,7 @@ export async function openMarkup(file, ctx = {}) {
       if (window.__rwMarkup === api) window.__rwMarkup = null;
       if (ctx.onClose) ctx.onClose();
     },
-    exportPdf, exportPng, setTool, undo, redo, setZoom,
+    exportPdf, exportPng, setTool, undo, redo, setZoom, zoomAt, presentIt, presenting: null,
   };
   open = api;
   window.__rwMarkup = api;           // (for the tests)
@@ -949,6 +1072,12 @@ const CSS = `
 #markup .mkhandle.mkgrip { fill: transparent; stroke: none; }
 #markup .mktext { position: absolute; z-index: 2; min-width: 80px; margin: 0; padding: 0; border: 1px dashed var(--rw-accent, #2f7fd0); outline: none;
   background: rgba(255,255,255,.85); font-family: Helvetica, Arial, sans-serif; line-height: 1.2; resize: none; overflow: hidden; white-space: pre; }
+#markup .mkmenu { position: fixed; z-index: 3; display: flex; flex-direction: column; min-width: 240px; padding: 5px; border-radius: 8px; zoom: var(--uiz, 1);
+  background: var(--rw-tool, #fff); border: 1px solid var(--rw-line, #c9d3df); box-shadow: 0 8px 26px rgba(0,0,0,.25); }
+#markup .mkmenu button { height: 38px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#markup .mkmenu button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+#markup .mkmenu button:disabled { opacity: .38; cursor: default; }
+#markup[hidden] { display: none; }
 #markup .mkhint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: rgba(20,24,30,.9); color: #fff;
   padding: 8px 14px; border-radius: 8px; font-size: 14px; pointer-events: none; max-width: 80vw; }
 html.dark #markup .mkpage, body.dark #markup .mkpage { box-shadow: 0 2px 14px rgba(0,0,0,.6); }
