@@ -13,6 +13,8 @@
 // Drawings are kept in the page's own units - PDF points (pdf.js's viewport at scale 1) or the picture's pixels -
 // so they stay put at every zoom, and turn into the PDF exactly.
 
+import * as MP from "./markup-pdf.js?v=1.9.22-d1.29.9";
+
 const TOOLS = [
   ["select", "Select (V): choose a drawing to move, resize or delete it", "V",
     '<path d="M5 3l13 8-6 1.5L9 19z" fill="currentColor" stroke="none"/>'],
@@ -27,9 +29,10 @@ const TOOLS = [
 ];
 const COLOURS = ["#e53935", "#1e88e5", "#43a047", "#fb8c00", "#8e24aa", "#212121", "#ffffff"];
 const WIDTHS = [["Thin", 2], ["Medium", 4], ["Thick", 7], ["Heavy", 12]];
-const TEXT_SIZES = [12, 16, 20, 28, 40];
+const TEXT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 60, 72];
 const HL_COLOURS = ["#ffeb3b", "#a5f36b", "#7fd8ff", "#ff9ecf"];
 const SVGNS = "http://www.w3.org/2000/svg";
+const PREFS = ["tool", "colour", "width", "fill", "textSize", "hlColour", "font", "bold", "ital"];
 
 let open = null;           // the one open now
 
@@ -46,16 +49,19 @@ export async function openMarkup(file, ctx = {}) {
   // the .pptx itself is left as it was, and the marked copy exported as a PDF
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (isSlides) {
-    const X = await import("./pptx.js?v=1.9.22-d1.29.8");
+    const X = await import("./pptx.js?v=1.9.22-d1.29.9");
     bytes = new Uint8Array(await X.pptxToPdf(bytes.buffer, { onProgress: ctx.progress }));
   }
   const key = "markup:" + name + ":" + (isSlides ? file.size : bytes.length);
   const st = {
-    tool: "pen", colour: COLOURS[0], width: 4, fill: false, textSize: 20, hlColour: HL_COLOURS[0],
-    zoom: 0, pages: [], shapes: [], sel: null, undo: [], redo: [], nextId: 1,
+    tool: "pen", colour: COLOURS[0], width: 4, fill: false, textSize: 16, hlColour: HL_COLOURS[0], font: "helv", bold: 0, ital: 0,
+    zoom: 0, pages: [], shapes: [], sel: null, undo: [], redo: [], nextId: 1, imported: false,
   };
-  try { const saved = ctx.kvGet ? await ctx.kvGet(key) : null; if (saved && Array.isArray(saved.shapes)) { st.shapes = saved.shapes; st.nextId = 1 + Math.max(0, ...saved.shapes.map((s) => s.id || 0)); } } catch (e) { /* none kept */ }
-  try { const pref = JSON.parse(localStorage.getItem("rwMarkupPrefs") || "{}"); Object.assign(st, pick(pref, ["tool", "colour", "width", "fill", "textSize", "hlColour"])); } catch (e) { /* defaults */ }
+  try {
+    const saved = ctx.kvGet ? await ctx.kvGet(key) : null;
+    if (saved && Array.isArray(saved.shapes)) { st.shapes = saved.shapes; st.imported = !!saved.imported; st.nextId = 1 + Math.max(0, ...saved.shapes.map((s) => s.id || 0)); }
+  } catch (e) { /* none kept */ }
+  try { const pref = JSON.parse(localStorage.getItem("rwMarkupPrefs") || "{}"); Object.assign(st, pick(pref, PREFS)); } catch (e) { /* defaults */ }
   if (st.tool === "select" && !st.shapes.length) st.tool = "pen";
 
   // ---------------------------------------------------------------- the view
@@ -69,7 +75,10 @@ export async function openMarkup(file, ctx = {}) {
       <span class="mkcolours"></span>
       <label class="mkcustom" title="Another colour"><input type="color" value="${st.colour}"></label><span class="mksep"></span>
       <select class="mkwidth" title="How thick the lines are"></select>
+      <select class="mkfont" title="The text's font"></select>
       <select class="mktsize" title="The size of the text"></select>
+      <button type="button" class="mkb" title="Bold (Ctrl+B)"><b>B</b></button>
+      <button type="button" class="mki" title="Italic (Ctrl+I)"><i style="font-family:serif">I</i></button>
       <button type="button" class="mkfill" title="Fill rectangles and ellipses with the colour (F)">Fill</button><span class="mksep"></span>
       <button type="button" data-a="undo" title="Undo (Ctrl+Z)">${icon('<path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/>')}</button>
       <button type="button" data-a="redo" title="Redo (Ctrl+Y)">${icon('<path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0 0 12h2" transform="translate(0 -6)"/>')}</button>
@@ -78,7 +87,7 @@ export async function openMarkup(file, ctx = {}) {
       <button type="button" data-a="out" title="Smaller (Ctrl+−)">−</button>
       <button type="button" data-a="fit" class="mkzoom" title="Fit the page's width to the view (Ctrl+0)">Fit</button>
       <button type="button" data-a="in" title="Larger (Ctrl+=)">+</button><span class="mksep"></span>
-      <button type="button" data-a="pdf" class="mkmain" title="Export as a PDF, a new file (Ctrl+S); the original isn't changed">Export PDF…</button>
+      <button type="button" data-a="pdf" class="mkmain" title="Export as a PDF, a new file (Ctrl+S): the drawings kept as the PDF's own objects, or made part of the page; the original isn't changed">Export PDF ▾</button>
       <button type="button" data-a="present" title="Present it, a page at a time filling the screen, with the drawings (F5)">Present</button>
       <button type="button" data-a="png" title="${isPdf ? "Export the page shown, with its drawings, as a PNG picture" : "Export the picture with its drawings as a PNG"}">Export PNG…</button>
       <button type="button" data-a="close" class="mkclose" title="Close (the drawings are kept with the file)">Close</button>
@@ -111,6 +120,8 @@ export async function openMarkup(file, ctx = {}) {
   for (const [l, w] of WIDTHS) wSel.add(new Option(l, w));
   const tSel = root.querySelector(".mktsize");
   for (const s of TEXT_SIZES) tSel.add(new Option(s + " pt", s));
+  const fSel = root.querySelector(".mkfont");
+  for (const [v, l] of MP.FONTS) fSel.add(new Option(l, v));
   const custom = root.querySelector(".mkcustom input");
 
   // ---------------------------------------------------------------- the pages
@@ -119,8 +130,26 @@ export async function openMarkup(file, ctx = {}) {
     if (isPdf) {
       const L = await import("../vendor/pdfjs/pdf.min.mjs");
       L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
-      pdf = await L.getDocument({ data: bytes.slice(), standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href,
+      const openPdf = (b) => L.getDocument({ data: b.slice(), standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href,
         isEvalSupported: false }).promise;
+      pdf = await openPdf(bytes);
+      // (1.29.9) the PDF's own lines, arrows, boxes, circles, ink and text boxes: Mark Up drawings now, to choose,
+      // move and change; taken off the page shown (the drawings stand for them)
+      try {
+        const refs = {}, found = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const pp = await pdf.getPage(i);
+          const r = await MP.readAnnotations(pp, pp.getViewport({ scale: 1 }), i, () => st.nextId++);
+          if (r.refs.length) { refs[i] = r.refs; found.push(...r.shapes); }
+        }
+        if (found.length) {
+          const P = await import("../vendor/pdflib/pdf-lib.esm.min.js");
+          const bare = await MP.stripAnnotations(P, bytes, refs);
+          if (bare !== bytes) { try { pdf.destroy(); } catch (e) { /* gone */ } bytes = bare; pdf = await openPdf(bytes); }
+          if (!st.imported) { st.shapes.push(...found); st.foundInPdf = found.length; }
+        }
+      } catch (e) { st.importError = (e && e.message) || String(e); }
+      st.imported = true;
       for (let i = 1; i <= pdf.numPages; i++) {
         const p = await pdf.getPage(i);
         const vp = p.getViewport({ scale: 1 });
@@ -232,7 +261,11 @@ export async function openMarkup(file, ctx = {}) {
       const [a, b] = s.t === "arrow" ? arrowParts(s) : [[s.x1, s.y1], [s.x2, s.y2]];
       hit("line", { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 });
       g.appendChild(el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...st2 }));
-      if (s.t === "arrow") g.appendChild(el("polygon", { points: arrowHead(s).map((p) => p.join(",")).join(" "), fill: s.c, stroke: s.c, "stroke-width": 1, "stroke-linejoin": "round" }));
+      if (s.t === "arrow") {
+        const h = arrowHead(s);
+        if (s.head === "open") g.appendChild(el("polyline", { points: [h[1], h[0], h[2]].map((p) => p.join(",")).join(" "), ...st2 }));
+        else g.appendChild(el("polygon", { points: h.map((p) => p.join(",")).join(" "), fill: s.c, stroke: s.c, "stroke-width": 1, "stroke-linejoin": "round" }));
+      }
     } else if (s.t === "rect" || s.t === "hl") {
       const r = box(s);
       if (s.t === "hl") {
@@ -252,25 +285,33 @@ export async function openMarkup(file, ctx = {}) {
       hit("path", { d });
       g.appendChild(el("path", { d, ...st2, ...(s.o ? { "stroke-opacity": s.o, "stroke-linecap": "butt", class: "mkhl" } : {}) }));
     } else if (s.t === "text") {
-      const lines = String(s.text || "").split("\n");
-      const t = el("text", { x: s.x1, y: s.y1, fill: s.c, "font-size": s.size, "font-family": "Helvetica, Arial, sans-serif" });
-      lines.forEach((ln, i) => { const sp = el("tspan", { x: s.x1, dy: i ? s.size * 1.2 : s.size * 0.85 }); sp.textContent = ln || " "; t.appendChild(sp); });
+      // (1.29.9) a text box: its words wrapped to its width, in its font, size, colour, bold and italic
+      const bb = textBox(s), pad = MP.textPad(s), lh = MP.lineH(s);
+      g.appendChild(el("rect", { ...bb, class: "mkhit", fill: "transparent", stroke: "none" }));
+      if (preview || !String(s.text || "").trim()) g.appendChild(el("rect", { ...bb, class: "mkframe", fill: "none", "stroke-width": 1, "stroke-dasharray": "4 3" }));
+      const t = el("text", { fill: s.c, "font-size": s.size, "font-family": MP.familyOf(s), "font-weight": s.b ? "bold" : "normal", "font-style": s.i ? "italic" : "normal" });
+      MP.wrapLines(s, bb.width).forEach((ln, i) => { const sp = el("tspan", { x: bb.x + pad, y: bb.y + pad + s.size * 0.85 + i * lh }); sp.textContent = ln || " "; t.appendChild(sp); });
       g.appendChild(t);
-      const bb = textBox(s);
-      g.insertBefore(el("rect", { ...bb, class: "mkhit", fill: "transparent", stroke: "none" }), t);
     }
     return g;
   }
   function el(tag, a) { const e = document.createElementNS(SVGNS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; }
   const box = (s) => ({ x: Math.min(s.x1, s.x2), y: Math.min(s.y1, s.y2), width: Math.abs(s.x2 - s.x1), height: Math.abs(s.y2 - s.y1) });
   let measure = null;
+  // a text box's place: as wide as it was made, as tall as its words need (never shorter than it was made)
   function textBox(s) {
-    if (!measure) { measure = document.createElement("canvas").getContext("2d"); }
-    measure.font = `${s.size}px Helvetica, Arial, sans-serif`;
-    const lines = String(s.text || "").split("\n");
-    const w = Math.max(s.size * 0.6, ...lines.map((l) => measure.measureText(l).width));
-    return { x: s.x1, y: s.y1, width: w, height: lines.length * s.size * 1.2 };
+    const x = Math.min(s.x1, s.x2), y = Math.min(s.y1, s.y2), w = Math.max(s.size * 2, Math.abs(s.x2 - s.x1));
+    return { x, y, width: w, height: Math.max(Math.abs(s.y2 - s.y1), MP.textNeeds(s, w)) };
   }
+  // a text from before text boxes (a place, no width): a box just round its words, where they were
+  function asBox(s) {
+    if (s.t !== "text" || Math.abs(s.x2 - s.x1) > 1) return s;
+    const pad = MP.textPad(s), w = MP.naturalWidth({ ...s, font: s.font || "helv" });
+    s.font = s.font || "helv";
+    s.x1 -= pad; s.y1 -= pad; s.x2 = s.x1 + w; s.y2 = s.y1 + MP.textNeeds(s, w);
+    return s;
+  }
+  void measure;
 
   // ---------------------------------------------------------------- choosing, moving, resizing
   let selG = null;
@@ -292,7 +333,7 @@ export async function openMarkup(file, ctx = {}) {
     else {
       const b = s.t === "text" ? textBox(s) : s.t === "pen" ? penBox(s.pts) : box(s);
       g.appendChild(el("rect", { x: b.x, y: b.y, width: b.width, height: b.height, class: "mkframe", "stroke-width": 1.2 / z, "stroke-dasharray": `${4 / z} ${3 / z}` }));
-      if (s.t !== "text" && s.t !== "pen") {
+      if (s.t !== "pen") {
         const xs = [b.x, b.x + b.width / 2, b.x + b.width], ys = [b.y, b.y + b.height / 2, b.y + b.height];
         const keys = [["nw", "n", "ne"], ["w", null, "e"], ["sw", "s", "se"]];
         for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (keys[j][i]) handle(xs[i], ys[j], keys[j][i]);
@@ -357,8 +398,14 @@ export async function openMarkup(file, ctx = {}) {
     } else if (st.tool === "text") {
       e.preventDefault();
       if (touchedShape && touchedShape.t === "text") { st.sel = touchedShape.id; drawSel(); editText(pg, touchedShape); return; }
-      const s = { id: st.nextId++, p: pg.n, t: "text", x1: x, y1: y, x2: x, y2: y, c: st.colour, size: st.textSize, text: "" };
-      editText(pg, s, true);
+      const s = { id: st.nextId++, p: pg.n, t: "text", x1: x, y1: y, x2: x, y2: y, c: st.colour, size: +st.textSize, text: "",
+        font: st.font, b: st.bold ? 1 : 0, i: st.ital ? 1 : 0 };
+      drag = { kind: "draw", s, pg, x, y, el: null, textbox: true };
+      try { pg.svg.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+      const mv2 = (ev) => move(ev), up2 = (ev) => { pg.svg.removeEventListener("pointermove", mv2); pg.svg.removeEventListener("pointerup", up2); pg.svg.removeEventListener("pointercancel", up2); if (ev.type === "pointerup" && drag) move(ev); finish(ev); };
+      pg.svg.addEventListener("pointermove", mv2);
+      pg.svg.addEventListener("pointerup", up2);
+      pg.svg.addEventListener("pointercancel", up2);
       return;
     } else {
       st.sel = null;
@@ -441,6 +488,17 @@ export async function openMarkup(file, ctx = {}) {
     if (d.kind === "draw") {
       if (d.raf) cancelAnimationFrame(d.raf);
       if (d.el) d.el.remove();
+      if (d.textbox) {                                   // the box dragged out (or, a click: one of a usual width)
+        const s = d.s, z = zoomNow(), pg = d.pg;
+        const w = Math.abs(s.x2 - s.x1), h = Math.abs(s.y2 - s.y1);
+        if (w * z < 12) { s.x2 = Math.min(pg.W, s.x1 + Math.max(s.size * 8, Math.min(pg.W * 0.35, 260))); }
+        else { const a = Math.min(s.x1, s.x2), b = Math.max(s.x1, s.x2); s.x1 = a; s.x2 = b; }
+        if (h * z < 12) s.y2 = s.y1 + MP.textNeeds(s, Math.abs(s.x2 - s.x1));
+        else { const a = Math.min(s.y1, s.y2), b = Math.max(s.y1, s.y2); s.y1 = a; s.y2 = b; }
+        for (const k of ["x1", "y1", "x2", "y2"]) s[k] = r1(s[k]);
+        editText(pg, s, true);
+        return;
+      }
       const s = d.s, z = zoomNow();
       const tiny = s.t === "pen" ? s.pts.length < 2 : Math.hypot(s.x2 - s.x1, s.y2 - s.y1) * z < 4;
       if (tiny) return;
@@ -464,22 +522,30 @@ export async function openMarkup(file, ctx = {}) {
     const ta = document.createElement("textarea");
     ta.className = "mktext";
     ta.value = s.text || "";
-    ta.style.left = s.x1 * z + "px";
-    ta.style.top = s.y1 * z + "px";
-    ta.style.fontSize = s.size * z + "px";
+    const bb = textBox(s), pad = MP.textPad(s);
+    ta.style.left = bb.x * z + "px";
+    ta.style.top = bb.y * z + "px";
+    ta.style.width = bb.width * z + "px";
+    ta.style.padding = pad * z + "px";
+    ta.style.font = MP.cssFont(s, s.size * z);
+    ta.style.lineHeight = "1.2";
     ta.style.color = s.c;
-    ta.rows = Math.max(1, (s.text || "").split("\n").length);
-    ta.placeholder = "Type, then Enter";
+    ta.placeholder = "Type (Enter: a new line; click outside, or Esc, when done)";
     pg.el.appendChild(ta);
-    const grow = () => { ta.style.width = "1px"; ta.style.height = "1px"; ta.style.width = Math.max(80, ta.scrollWidth + 8) + "px"; ta.style.height = ta.scrollHeight + "px"; };
+    const minH = Math.abs(s.y2 - s.y1) * z;
+    const grow = () => { ta.style.height = "1px"; ta.style.height = Math.max(minH, ta.scrollHeight + 2) + "px"; };
     ta.addEventListener("input", grow);
     ta.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); finishText(); }
-      else if (e.key === "Escape") { e.preventDefault(); finishText(true); }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finishText(); }
+      else if ((e.ctrlKey || e.metaKey) && /^s$/i.test(e.key)) { e.preventDefault(); finishText(); exportPdf(); }
+      else if ((e.ctrlKey || e.metaKey) && /^w$/i.test(e.key)) { e.preventDefault(); finishText(); api.close(); }
+      else if ((e.ctrlKey || e.metaKey) && /^[bi]$/i.test(e.key)) { e.preventDefault(); const k2 = e.key.toLowerCase(); st[k2 === "b" ? "bold" : "ital"] = st[k2 === "b" ? "bold" : "ital"] ? 0 : 1; restyleEditing(); syncBar(); prefs(); }
+      else if (e.key === "Escape") { e.preventDefault(); finishText(!ta.value.trim() && ed0.isNew); }
     });
     ta.addEventListener("blur", () => setTimeout(() => { if (editing && editing.ta === ta) finishText(); }, 120));
     editing = { ta, s, pg, isNew };
+    const ed0 = editing;
     const g = pg.svg.querySelector(`[data-id="${s.id}"]`);
     if (g) g.style.visibility = "hidden";
     setTimeout(() => { ta.focus(); grow(); }, 0);
@@ -510,9 +576,9 @@ export async function openMarkup(file, ctx = {}) {
   function keep() {
     syncBar();
     clearTimeout(keepT);
-    keepT = setTimeout(() => { try { if (ctx.kvSet) ctx.kvSet(key, st.shapes.length ? { shapes: st.shapes, at: Date.now() } : null); } catch (e) { /* kept next time */ } }, 300);
+    keepT = setTimeout(() => { try { if (ctx.kvSet) ctx.kvSet(key, { shapes: st.shapes, at: Date.now(), imported: true }); } catch (e) { /* kept next time */ } }, 300);
   }
-  function prefs() { try { localStorage.setItem("rwMarkupPrefs", JSON.stringify(pick(st, ["tool", "colour", "width", "fill", "textSize", "hlColour"]))); } catch (e) { /* fine */ } }
+  function prefs() { try { localStorage.setItem("rwMarkupPrefs", JSON.stringify(pick(st, PREFS))); } catch (e) { /* fine */ } }
   function deleteSel() {
     if (!st.sel) return;
     pushUndo();
@@ -552,7 +618,25 @@ export async function openMarkup(file, ctx = {}) {
     m.style.top = r.bottom + 4 + "px";
     clearMenu = m;
   }
-  root.addEventListener("pointerdown", (e) => { if (clearMenu && !clearMenu.contains(e.target) && !e.target.closest('[data-a="clear"]')) closeClearMenu(); }, true);
+  root.addEventListener("pointerdown", (e) => { if (clearMenu && !clearMenu.contains(e.target) && !e.target.closest('[data-a="clear"], [data-a="pdf"]')) closeClearMenu(); }, true);
+  function exportMenuOpen(btn) {
+    if (clearMenu) { closeClearMenu(); return; }
+    const m = document.createElement("div");
+    m.className = "mkmenu";
+    const item = (label, sub, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.innerHTML = `${label}<small>${sub}</small>`;
+      b.addEventListener("click", () => { closeClearMenu(); fn(); });
+      m.appendChild(b);
+    };
+    item("PDF, the drawings kept as objects (Ctrl+S)", "Each line, arrow, box and text still its own: chosen, moved and changed again here, or in Master PDF Editor, PDF-XChange, Okular, Acrobat", () => exportPdf(false));
+    item("PDF, the drawings made part of the page", "Flattened: they can't be moved or taken away any more", () => exportPdf(true));
+    root.appendChild(m);
+    const r = btn.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left)) + "px";
+    m.style.top = r.bottom + 4 + "px";
+    clearMenu = m;
+  }
 
   // the bar's choices change the chosen drawing too
   function restyleSel(fn) {
@@ -585,7 +669,16 @@ export async function openMarkup(file, ctx = {}) {
     wSel.value = String(nearest(s && s.w ? s.w : st.width, WIDTHS.map((w) => w[1])));
     const showT = s ? s.t === "text" : st.tool === "text";
     tSel.hidden = !showT;
-    tSel.value = String(nearest(s && s.size ? s.size : st.textSize, TEXT_SIZES));
+    const sz = s && s.size ? s.size : +st.textSize;
+    if (![...tSel.options].some((o) => +o.value === r1(sz))) tSel.add(new Option(r1(sz) + " pt", r1(sz)));   // (a PDF's own size, as it is)
+    tSel.value = String(r1(sz));
+    fSel.hidden = !showT;
+    fSel.value = (s && s.font) || st.font || "helv";
+    for (const [cls, on] of [["mkb", s ? !!s.b : !!st.bold], ["mki", s ? !!s.i : !!st.ital]]) {
+      const b = root.querySelector("." + cls);
+      b.hidden = !showT;
+      b.classList.toggle("on", showT && on);
+    }
     const fillB = root.querySelector(".mkfill");
     fillB.hidden = !(s ? ["rect", "ellipse"].includes(s.t) : ["rect", "ellipse"].includes(st.tool));
     fillB.classList.toggle("on", s ? !!s.f : st.fill);
@@ -596,6 +689,7 @@ export async function openMarkup(file, ctx = {}) {
     for (const pg of st.pages) pg.el.dataset.tool = st.tool;
   }
   function chooseColour(c) {
+    if (editing) { st.colour = c; restyleEditing(); syncBar(); prefs(); return; }
     if (st.sel) { const s = st.shapes.find((x) => x.id === st.sel); restyleSel((q) => { q.c = c; }); if (s && s.t === "hl") st.hlColour = c; else st.colour = c; }
     else if (st.tool === "hl") st.hlColour = c; else st.colour = c;
     syncBar();
@@ -605,7 +699,29 @@ export async function openMarkup(file, ctx = {}) {
   colBox.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) chooseColour(b.dataset.colour); });
   custom.addEventListener("input", () => chooseColour(custom.value));
   wSel.addEventListener("change", () => { st.width = +wSel.value; if (st.sel) restyleSel((s) => { if (s.w) s.w = st.width; }); prefs(); root.focus(); });
-  tSel.addEventListener("change", () => { st.textSize = +tSel.value; if (st.sel) restyleSel((s) => { if (s.t === "text") s.size = st.textSize; }); prefs(); root.focus(); });
+  tSel.addEventListener("change", () => { st.textSize = +tSel.value; if (st.sel) restyleSel((s) => { if (s.t === "text") s.size = st.textSize; }); restyleEditing(); prefs(); root.focus(); });
+  fSel.addEventListener("change", () => { st.font = fSel.value; if (st.sel) restyleSel((s) => { if (s.t === "text") s.font = st.font; }); restyleEditing(); prefs(); root.focus(); });
+  const toggleBI = (k, sk) => {
+    const s0 = st.shapes.find((x) => x.id === st.sel);
+    const on = !(s0 && s0.t === "text" ? s0[k] : st[sk]);
+    st[sk] = on ? 1 : 0;
+    if (s0 && s0.t === "text") restyleSel((q) => { q[k] = on ? 1 : 0; });
+    restyleEditing();
+    syncBar(); prefs();
+  };
+  root.querySelector(".mkb").addEventListener("click", () => toggleBI("b", "bold"));
+  root.querySelector(".mki").addEventListener("click", () => toggleBI("i", "ital"));
+  // a text being typed takes the font, size, colour, bold and italic chosen while it's typed
+  function restyleEditing() {
+    if (!editing) return;
+    const s0 = editing.s, z = zoomNow();
+    s0.size = +st.textSize; s0.font = st.font; s0.b = st.bold ? 1 : 0; s0.i = st.ital ? 1 : 0; s0.c = st.colour;
+    editing.ta.style.font = MP.cssFont(s0, s0.size * z);
+    editing.ta.style.color = s0.c;
+    editing.ta.style.padding = MP.textPad(s0) * z + "px";
+    editing.ta.dispatchEvent(new Event("input"));
+    setTimeout(() => editing && editing.ta.focus(), 0);
+  }
   root.querySelector(".mkfill").addEventListener("click", () => {
     const s = st.shapes.find((x) => x.id === st.sel);
     if (s && (s.t === "rect" || s.t === "ellipse")) restyleSel((q) => { q.f = q.f ? 0 : 1; });
@@ -625,7 +741,7 @@ export async function openMarkup(file, ctx = {}) {
     else if (a === "out") setZoom(zoomNow() / 1.2);
     else if (a === "in") setZoom(zoomNow() * 1.2);
     else if (a === "fit") setZoom(0);
-    else if (a === "pdf") exportPdf();
+    else if (a === "pdf") exportMenuOpen(b);
     else if (a === "png") exportPng();
     else if (a === "close") api.close();
   });
@@ -647,6 +763,8 @@ export async function openMarkup(file, ctx = {}) {
     else if (c && k === "-") setZoom(zoomNow() / 1.2);
     else if (c && k === "0") setZoom(0);
     else if (c && (k === "w" || k === "W")) api.close();
+    else if (c && (k === "b" || k === "B")) toggleBI("b", "bold");
+    else if (c && (k === "i" || k === "I")) toggleBI("i", "ital");
     else if (k === "F5") presentIt();
     else if (c || e.altKey) done = false;
     else if (k === "Delete" || k === "Backspace") deleteSel();
@@ -680,18 +798,20 @@ export async function openMarkup(file, ctx = {}) {
   // ---------------------------------------------------------------- export
   const base = name.replace(/\.[^.]+$/, "");
   // (1.29.1) the place to save it is asked for first, then the PDF made (so the tap that asked still counts)
-  async function exportPdf() {
+  // (1.29.9) two kinds of PDF: the drawings kept as the PDF's own objects (annotations: chosen, moved and changed
+  // again in Master PDF Editor, PDF-XChange, Okular, Acrobat - and here), or made part of the page (flattened)
+  async function exportPdf(flat = false) {
     if (editing) finishText();
-    const nm = base + " - marked.pdf";
+    const nm = base + (flat ? " - marked (flat).pdf" : " - marked.pdf");
     try {
-      const got = ctx.save ? await ctx.save(() => makePdf(), nm, "PDF", ".pdf", "application/pdf") : download(await makePdf(), nm);
+      const got = ctx.save ? await ctx.save(() => makePdf(!flat), nm, "PDF", ".pdf", "application/pdf") : download(await makePdf(!flat), nm);
       hint.hidden = true;
       if (got) say(`Saved “${got}”.`, 3500);
     } catch (e) {
       say(`The PDF couldn't be made: ${(e && e.message) || e}`, 7000);
     }
   }
-  async function makePdf() {
+  async function makePdf(asObjects = false) {
     say("Making the PDF…", 20000);
     const P = await import("../vendor/pdflib/pdf-lib.esm.min.js");
     let doc, pageOf;
@@ -711,12 +831,27 @@ export async function openMarkup(file, ctx = {}) {
       page.drawImage(pic, { x: 0, y: 0, width: W * k, height: H * k });
       pageOf = () => ({ page, conv: (x, y) => [x * k, (H - y) * k], k });
     }
-    const font = await doc.embedFont(P.StandardFonts.Helvetica);
-    for (const pg of st.pages) {
-      const list = byPage(pg.n);
-      if (!list.length) continue;
-      const { page, conv, k } = pageOf(pg.n);
-      for (const s of list) drawPdfShape(P, page, s, conv, k, font);
+    const fonts = {};
+    if (asObjects) {
+      for (const pg of st.pages) {
+        const list = byPage(pg.n);
+        if (!list.length) continue;
+        const { page, conv, k } = pageOf(pg.n);
+        await MP.writeAnnotations(P, doc, page, list, conv, k, fonts);
+      }
+    } else {
+      // each text's own font (Helvetica, Times or Courier; bold, italic), embedded once
+      const STD = { helv: ["Helvetica", "HelveticaBold", "HelveticaOblique", "HelveticaBoldOblique"], times: ["TimesRoman", "TimesRomanBold", "TimesRomanItalic", "TimesRomanBoldItalic"],
+        courier: ["Courier", "CourierBold", "CourierOblique", "CourierBoldOblique"] };
+      const fkey = (q) => (q.font || "helv") + (q.b ? 1 : 0) + (q.i ? 2 : 0);
+      for (const q of st.shapes) if (q.t === "text" && !fonts[fkey(q)]) fonts[fkey(q)] = await doc.embedFont(P.StandardFonts[STD[q.font || "helv"][(q.b ? 1 : 0) + (q.i ? 2 : 0)]]);
+      const fontFor = (q) => fonts[fkey(q)];
+      for (const pg of st.pages) {
+        const list = byPage(pg.n);
+        if (!list.length) continue;
+        const { page, conv, k } = pageOf(pg.n);
+        for (const q of list) drawPdfShape(P, page, q, conv, k, fontFor);
+      }
     }
     doc.setProducer("RW-Draft Mark Up");
     const out = await doc.save();
@@ -780,7 +915,7 @@ export async function openMarkup(file, ctx = {}) {
       L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
       const doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
         standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href }).promise;
-      const { present } = await import("./present.js?v=1.9.22-d1.29.8");
+      const { present } = await import("./present.js?v=1.9.22-d1.29.9");
       root.hidden = true;
       const show = await present(doc, start, { onEnd: null });
       api.presenting = show;
@@ -886,7 +1021,7 @@ export async function openMarkup(file, ctx = {}) {
       if (api.presenting) { try { api.presenting.done(); } catch (e) { /* done */ } }
       closeClearMenu();
       clearTimeout(keepT);
-      try { if (ctx.kvSet) ctx.kvSet(key, st.shapes.length ? { shapes: st.shapes, at: Date.now() } : null); } catch (e) { /* fine */ }
+      try { if (ctx.kvSet) ctx.kvSet(key, { shapes: st.shapes, at: Date.now(), imported: true }); } catch (e) { /* fine */ }
       window.removeEventListener("keydown", keys, true);
       if (io) io.disconnect();
       ro.disconnect();
@@ -901,6 +1036,7 @@ export async function openMarkup(file, ctx = {}) {
   };
   open = api;
   window.__rwMarkup = api;           // (for the tests)
+  for (const q of st.shapes) asBox(q);
   colourButtons();
   wSel.value = String(st.width);
   tSel.value = String(st.textSize);
@@ -908,7 +1044,8 @@ export async function openMarkup(file, ctx = {}) {
   renderAll();
   syncBar();
   root.focus();
-  if (st.shapes.length) say(`The drawings from last time are back (${st.shapes.length}). Clear takes them away.`, 4000);
+  if (st.foundInPdf) say(`${st.foundInPdf} of the PDF's own drawing${st.foundInPdf === 1 ? " is" : "s are"} ready to choose, move and change (the Select tool, V).`, 5000);
+  else if (st.shapes.length) say(`The drawings from last time are back (${st.shapes.length}). Clear takes them away.`, 4000);
   return api;
 }
 
@@ -923,7 +1060,7 @@ function arrowHead(s) {
 function arrowParts(s) {
   const a = Math.atan2(s.y2 - s.y1, s.x2 - s.x1), L = Math.max(10, s.w * 4) * Math.cos(0.45) * 0.85;
   const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
-  const back = Math.min(L, len);
+  const back = s.head === "open" ? 0 : Math.min(L, len);                 // (an open head: the line runs to its point)
   return [[s.x1, s.y1], [s.x2 - Math.cos(a) * back, s.y2 - Math.sin(a) * back]];
 }
 function penPath(pts) {
@@ -963,7 +1100,8 @@ function drawPdfShape(P, page, s, conv, k, font) {
     page.drawSvgPath(`M${pt(a[0], a[1])} L${pt(b[0], b[1])}`, line);
     if (s.t === "arrow") {
       const h = arrowHead(s);
-      page.drawSvgPath(`M${pt(...h[0])} L${pt(...h[1])} L${pt(...h[2])} Z`, { x: 0, y: 0, color: colour, borderColor: colour, borderWidth: 1 * k });
+      if (s.head === "open") page.drawSvgPath(`M${pt(...h[1])} L${pt(...h[0])} L${pt(...h[2])}`, line);
+      else page.drawSvgPath(`M${pt(...h[0])} L${pt(...h[1])} L${pt(...h[2])} Z`, { x: 0, y: 0, color: colour, borderColor: colour, borderWidth: 1 * k });
     }
   } else if (s.t === "rect" || s.t === "hl") {
     const x1 = Math.min(s.x1, s.x2), x2 = Math.max(s.x1, s.x2), y1 = Math.min(s.y1, s.y2), y2 = Math.max(s.y1, s.y2);
@@ -993,12 +1131,14 @@ function drawPdfShape(P, page, s, conv, k, font) {
     }
     page.drawSvgPath(d, s.o ? { ...line, borderOpacity: s.o, borderLineCap: P.LineCapStyle.Butt, blendMode: P.BlendMode.Multiply } : line);
   } else if (s.t === "text") {
-    const lines = String(s.text || "").split("\n");
-    lines.forEach((ln, i) => {
-      const y = s.y1 + s.size * 0.85 + i * s.size * 1.2;
-      const [ax, ay] = conv(s.x1, y), [bx, by] = conv(s.x1 + 10, y);
+    const f = typeof font === "function" ? font(s) : font;
+    const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2), pad = MP.textPad(s), lh = MP.lineH(s);
+    MP.wrapLines(s).forEach((ln, i) => {
+      if (!ln) return;
+      const y = y0 + pad + s.size * 0.85 + i * lh;
+      const [ax, ay] = conv(x0 + pad, y), [bx, by] = conv(x0 + pad + 10, y);
       const ang = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
-      page.drawText(winAnsi(font, ln), { x: ax, y: ay, size: s.size * k, font, color: colour, rotate: P.degrees(ang) });
+      page.drawText(winAnsi(f, ln), { x: ax, y: ay, size: s.size * k, font: f, color: colour, rotate: P.degrees(ang) });
     });
   }
 }
@@ -1014,7 +1154,11 @@ function drawCanvasShape(g, s) {
   if (s.t === "line" || s.t === "arrow") {
     const [a, b] = s.t === "arrow" ? arrowParts(s) : [[s.x1, s.y1], [s.x2, s.y2]];
     g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
-    if (s.t === "arrow") { const h = arrowHead(s); g.lineWidth = 1; g.beginPath(); g.moveTo(...h[0]); g.lineTo(...h[1]); g.lineTo(...h[2]); g.closePath(); g.fill(); g.stroke(); }
+    if (s.t === "arrow") {
+      const h = arrowHead(s);
+      if (s.head === "open") { g.beginPath(); g.moveTo(...h[1]); g.lineTo(...h[0]); g.lineTo(...h[2]); g.stroke(); }
+      else { g.lineWidth = 1; g.beginPath(); g.moveTo(...h[0]); g.lineTo(...h[1]); g.lineTo(...h[2]); g.closePath(); g.fill(); g.stroke(); }
+    }
   } else if (s.t === "rect" || s.t === "hl") {
     const x = Math.min(s.x1, s.x2), y = Math.min(s.y1, s.y2), w = Math.abs(s.x2 - s.x1), h = Math.abs(s.y2 - s.y1);
     if (s.t === "hl") { g.globalAlpha = 0.4; g.globalCompositeOperation = "multiply"; g.fillRect(x, y, w, h); }
@@ -1028,9 +1172,10 @@ function drawCanvasShape(g, s) {
     if (s.o) { g.globalAlpha = s.o; g.globalCompositeOperation = "multiply"; g.lineCap = "butt"; }
     g.stroke(new Path2D(penPath(s.pts)));
   } else if (s.t === "text") {
-    g.font = `${s.size}px Helvetica, Arial, sans-serif`;
+    g.font = MP.cssFont(s);
     g.textBaseline = "alphabetic";
-    String(s.text || "").split("\n").forEach((ln, i) => g.fillText(ln, s.x1, s.y1 + s.size * 0.85 + i * s.size * 1.2));
+    const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2), pad = MP.textPad(s), lh = MP.lineH(s);
+    MP.wrapLines(s).forEach((ln, i) => g.fillText(ln, x0 + pad, y0 + pad + s.size * 0.85 + i * lh));
   }
   g.restore();
 }
@@ -1113,6 +1258,10 @@ const CSS = `
 #markup .mkmenu button { height: 38px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 #markup .mkmenu button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
 #markup .mkmenu button:disabled { opacity: .38; cursor: default; }
+#markup .mkmenu button:has(small) { height: auto; padding: 8px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 420px; }
+#markup .mkmenu small { font-size: 12px; opacity: .7; white-space: normal; }
+#markup .mktext { white-space: pre-wrap !important; overflow-wrap: break-word; box-sizing: border-box; }
+#markup .mkb, #markup .mki { min-width: 30px !important; }
 #markup[hidden] { display: none; }
 #markup .mkhint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: rgba(20,24,30,.9); color: #fff;
   padding: 8px 14px; border-radius: 8px; font-size: 14px; pointer-events: none; max-width: 80vw; }

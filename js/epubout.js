@@ -1,7 +1,7 @@
 // 1.28.0 (as Ross Writer): File ▸ Export ▸ Export as E-book (EPUB)…: the chosen notes or scenes as an EPUB 3 book,
 // one chapter for each (a note with several Heading 1s: one for each of them), with its headings, lists, quotes,
 // alignment, bold, italic and the rest, links and pictures. Readers that know only EPUB 2 find its NCX too.
-import * as wordio from "./wordio.js?v=1.9.22-d1.29.8";
+import * as wordio from "./wordio.js?v=1.9.22-d1.29.9";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
