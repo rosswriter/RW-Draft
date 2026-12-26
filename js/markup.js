@@ -603,44 +603,49 @@ export async function openMarkup(file, ctx = {}) {
 
   // ---------------------------------------------------------------- export
   const base = name.replace(/\.[^.]+$/, "");
+  // (1.29.1) the place to save it is asked for first, then the PDF made (so the tap that asked still counts)
   async function exportPdf() {
     if (editing) finishText();
-    say("Making the PDF…", 20000);
+    const nm = base + " - marked.pdf";
     try {
-      const P = await import("../vendor/pdflib/pdf-lib.esm.min.js");
-      let doc, pageOf;
-      if (isPdf) {
-        doc = await P.PDFDocument.load(bytes, { ignoreEncryption: true });
-        const pp = doc.getPages();
-        pageOf = (n) => {
-          const vp = st.pages[n - 1].vp;
-          return { page: pp[n - 1], conv: (x, y) => vp.convertToPdfPoint(x, y), k: 1 };
-        };
-      } else {
-        doc = await P.PDFDocument.create();
-        const pic = await embedPicture(P, doc);
-        const k = 0.75;                                          // (the picture's pixels at 96 to the inch)
-        const W = st.pages[0].W, H = st.pages[0].H;
-        const page = doc.addPage([W * k, H * k]);
-        page.drawImage(pic, { x: 0, y: 0, width: W * k, height: H * k });
-        pageOf = () => ({ page, conv: (x, y) => [x * k, (H - y) * k], k });
-      }
-      const font = await doc.embedFont(P.StandardFonts.Helvetica);
-      for (const pg of st.pages) {
-        const list = byPage(pg.n);
-        if (!list.length) continue;
-        const { page, conv, k } = pageOf(pg.n);
-        for (const s of list) drawPdfShape(P, page, s, conv, k, font);
-      }
-      doc.setProducer("RW-Draft Mark Up");
-      const out = await doc.save();
-      const blob = new Blob([out], { type: "application/pdf" });
+      const got = ctx.save ? await ctx.save(() => makePdf(), nm, "PDF", ".pdf", "application/pdf") : download(await makePdf(), nm);
       hint.hidden = true;
-      const got = ctx.save ? await ctx.save(blob, base + " - marked.pdf", "PDF", ".pdf", "application/pdf") : download(blob, base + " - marked.pdf");
       if (got) say(`Saved “${got}”.`, 3500);
     } catch (e) {
       say(`The PDF couldn't be made: ${(e && e.message) || e}`, 7000);
     }
+  }
+  async function makePdf() {
+    say("Making the PDF…", 20000);
+    const P = await import("../vendor/pdflib/pdf-lib.esm.min.js");
+    let doc, pageOf;
+    if (isPdf) {
+      doc = await P.PDFDocument.load(bytes, { ignoreEncryption: true });
+      const pp = doc.getPages();
+      pageOf = (n) => {
+        const vp = st.pages[n - 1].vp;
+        return { page: pp[n - 1], conv: (x, y) => vp.convertToPdfPoint(x, y), k: 1 };
+      };
+    } else {
+      doc = await P.PDFDocument.create();
+      const pic = await embedPicture(P, doc);
+      const k = 0.75;                                          // (the picture's pixels at 96 to the inch)
+      const W = st.pages[0].W, H = st.pages[0].H;
+      const page = doc.addPage([W * k, H * k]);
+      page.drawImage(pic, { x: 0, y: 0, width: W * k, height: H * k });
+      pageOf = () => ({ page, conv: (x, y) => [x * k, (H - y) * k], k });
+    }
+    const font = await doc.embedFont(P.StandardFonts.Helvetica);
+    for (const pg of st.pages) {
+      const list = byPage(pg.n);
+      if (!list.length) continue;
+      const { page, conv, k } = pageOf(pg.n);
+      for (const s of list) drawPdfShape(P, page, s, conv, k, font);
+    }
+    doc.setProducer("RW-Draft Mark Up");
+    const out = await doc.save();
+    hint.hidden = true;
+    return new Blob([out], { type: "application/pdf" });
   }
   async function embedPicture(P, doc) {
     if (/\.jpe?g$/i.test(name) || file.type === "image/jpeg") { try { return await doc.embedJpg(bytes); } catch (e) { /* drawn instead */ } }
@@ -653,33 +658,37 @@ export async function openMarkup(file, ctx = {}) {
   }
   async function exportPng() {
     if (editing) finishText();
-    say("Making the picture…", 20000);
+    let n = 1;
+    if (isPdf) {                                        // the page most in view
+      const d = desk.getBoundingClientRect();
+      let best = 0;
+      for (const pg of st.pages) { const r = pg.el.getBoundingClientRect(); const v = Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top); if (v > best) { best = v; n = pg.n; } }
+    }
+    const nm = base + (isPdf && st.pages.length > 1 ? ` - page ${n}` : "") + " - marked.png";
     try {
-      let n = 1;
-      if (isPdf) {                                        // the page most in view
-        const d = desk.getBoundingClientRect();
-        let best = 0;
-        for (const pg of st.pages) { const r = pg.el.getBoundingClientRect(); const v = Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top); if (v > best) { best = v; n = pg.n; } }
-      }
-      const pg = st.pages[n - 1];
-      const scale = isPdf ? Math.min(3, Math.sqrt(16e6 / (pg.W * pg.H))) : 1;
-      const c = document.createElement("canvas");
-      c.width = Math.round(pg.W * scale); c.height = Math.round(pg.H * scale);
-      const g = c.getContext("2d");
-      if (isPdf) { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); await pg.page.render({ canvasContext: g, viewport: pg.page.getViewport({ scale }) }).promise; }
-      else g.drawImage(img, 0, 0);
-      g.save();
-      g.scale(scale, scale);
-      for (const s of byPage(n)) drawCanvasShape(g, s);
-      g.restore();
-      const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+      const got = ctx.save ? await ctx.save(() => makePng(n), nm, "PNG picture", ".png", "image/png") : download(await makePng(n), nm);
       hint.hidden = true;
-      const nm = base + (isPdf && st.pages.length > 1 ? ` - page ${n}` : "") + " - marked.png";
-      const got = ctx.save ? await ctx.save(blob, nm, "PNG picture", ".png", "image/png") : download(blob, nm);
       if (got) say(`Saved “${got}”.`, 3500);
     } catch (e) {
       say(`The picture couldn't be made: ${(e && e.message) || e}`, 7000);
     }
+  }
+  async function makePng(n) {
+    say("Making the picture…", 20000);
+    const pg = st.pages[n - 1];
+    const scale = isPdf ? Math.min(3, Math.sqrt(16e6 / (pg.W * pg.H))) : 1;
+    const c = document.createElement("canvas");
+    c.width = Math.round(pg.W * scale); c.height = Math.round(pg.H * scale);
+    const g = c.getContext("2d");
+    if (isPdf) { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); await pg.page.render({ canvasContext: g, viewport: pg.page.getViewport({ scale }) }).promise; }
+    else g.drawImage(img, 0, 0);
+    g.save();
+    g.scale(scale, scale);
+    for (const s of byPage(n)) drawCanvasShape(g, s);
+    g.restore();
+    const blob = await new Promise((ok, no) => c.toBlob((b) => (b && b.size ? ok(b) : no(new Error("the picture came out empty"))), "image/png"));
+    hint.hidden = true;
+    return blob;
   }
 
   // ---------------------------------------------------------------- open, close
