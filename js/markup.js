@@ -194,6 +194,7 @@ export async function openMarkup(file, ctx = {}) {
     const d = desk, cy = (d.scrollTop + d.clientHeight / 2) / Math.max(1, d.scrollHeight), cx = (d.scrollLeft + d.clientWidth / 2) / Math.max(1, d.scrollWidth);
     st.zoom = z ? Math.max(0.1, Math.min(8, z)) : 0;
     layout();
+    renderAll();
     d.scrollTop = cy * d.scrollHeight - d.clientHeight / 2;
     d.scrollLeft = cx * d.scrollWidth - d.clientWidth / 2;
   }
@@ -217,7 +218,7 @@ export async function openMarkup(file, ctx = {}) {
   const renderAll = () => { for (const pg of st.pages) render(pg.n); drawSel(); };
   function shapeEl(s, preview = false) {
     const g = el("g", { "data-id": s.id, class: "mkshape" + (preview ? " mkpreview" : "") });
-    const hit = (tag, a) => g.appendChild(el(tag, { ...a, class: "mkhit", "stroke-width": Math.max(14, (s.w || 2) + 12) }));
+    const hit = (tag, a) => g.appendChild(el(tag, { ...a, class: "mkhit", "stroke-width": Math.max(14, (s.w || 2) + 12, 30 / zoomNow()) }));
     const st2 = { stroke: s.c, "stroke-width": s.w, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" };
     if (s.t === "line" || s.t === "arrow") {
       const [a, b] = s.t === "arrow" ? arrowParts(s) : [[s.x1, s.y1], [s.x2, s.y2]];
@@ -274,7 +275,11 @@ export async function openMarkup(file, ctx = {}) {
     const z = zoomNow();
     const hs = 7 / z;                                     // handles the same size on screen at any zoom
     const g = el("g", { class: "mksel" });
-    const handle = (x, y, k) => g.appendChild(el("rect", { x: x - hs, y: y - hs, width: hs * 2, height: hs * 2, "data-h": k, class: "mkhandle", "stroke-width": 1.4 / z }));
+    const gs = 18 / z;                                    // (and a larger, unseen grip round each, for a finger)
+    const handle = (x, y, k) => {
+      g.appendChild(el("rect", { x: x - gs, y: y - gs, width: gs * 2, height: gs * 2, "data-h": k, class: "mkhandle mkgrip" }));
+      g.appendChild(el("rect", { x: x - hs, y: y - hs, width: hs * 2, height: hs * 2, "data-h": k, class: "mkhandle", "stroke-width": 1.4 / z }));
+    };
     if (s.t === "line" || s.t === "arrow") { handle(s.x1, s.y1, "a"); handle(s.x2, s.y2, "b"); }
     else {
       const b = s.t === "text" ? textBox(s) : s.t === "pen" ? penBox(s.pts) : box(s);
@@ -306,6 +311,14 @@ export async function openMarkup(file, ctx = {}) {
   }
   for (const pg of st.pages) {
     pg.svg.addEventListener("pointerdown", (e) => down(pg, e));
+    // (1.29.4) a finger on a drawing or a handle moves that, not the page: Chrome takes no touch-action from the
+    // shapes inside an SVG, so the page itself scrolled and the drag was cut short; stopped here instead
+    pg.svg.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      const t = e.target.closest && e.target.closest(".mkshape, .mkhandle");
+      if (st.tool !== "select" || t) e.preventDefault();
+    }, { passive: false });
+    pg.svg.addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false });
     pg.svg.addEventListener("mousedown", (e) => { if (st.tool !== "select" || e.target.closest(".mkshape, .mkhandle")) e.preventDefault(); });   // (the focus stays put)
     pg.svg.addEventListener("dblclick", (e) => {
       const g = e.target.closest && e.target.closest(".mkshape");
@@ -363,9 +376,14 @@ export async function openMarkup(file, ctx = {}) {
     if (drag.kind === "draw") {
       if (s.t === "pen") { const last = s.pts[s.pts.length - 1]; if (Math.hypot(x - last[0], y - last[1]) > 0.8 / zoomNow()) s.pts.push([r1(x), r1(y)]); }
       else { if (e.shiftKey && s.t !== "hl") [x, y] = snap(s.x1, s.y1, x, y, s.t); s.x2 = x; s.y2 = y; }
-      const ne = shapeEl(s, true);
-      if (drag.el) drag.el.replaceWith(ne); else pg.svg.appendChild(ne);
-      drag.el = ne;
+      if (!drag.raf) drag.raf = requestAnimationFrame(() => {
+        const d = drag;
+        if (!d || d.kind !== "draw") return;
+        d.raf = 0;
+        const ne = shapeEl(d.s, true);
+        if (d.el) d.el.replaceWith(ne); else d.pg.svg.appendChild(ne);
+        d.el = ne;
+      });
       return;
     }
     const dx = x - drag.x, dy = y - drag.y;
@@ -390,14 +408,26 @@ export async function openMarkup(file, ctx = {}) {
         s.x1 = Math.min(L, R); s.x2 = Math.max(L, R); s.y1 = Math.min(T, B); s.y2 = Math.max(T, B);
       }
     }
-    render(s.p);
-    drawSel();
+    redrawSoon(s);
+  }
+  let rafId = 0;
+  function redrawSoon(s) {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      const pg = st.pages[s.p - 1];
+      const old = pg && pg.svg.querySelector(`.mkshape[data-id="${s.id}"]`);
+      if (old) old.replaceWith(shapeEl(s)); else render(s.p);
+      drawSel();
+    });
   }
   function finish() {
     const d = drag;
     drag = null;
     if (!d) return;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; if (d.kind !== "draw") { render(d.s.p); drawSel(); } }
     if (d.kind === "draw") {
+      if (d.raf) cancelAnimationFrame(d.raf);
       if (d.el) d.el.remove();
       const s = d.s, z = zoomNow();
       const tiny = s.t === "pen" ? s.pts.length < 2 : Math.hypot(s.x2 - s.x1, s.y2 - s.y1) * z < 4;
@@ -895,13 +925,15 @@ const CSS = `
 #markup .mkcustom input { width: 24px; height: 24px; padding: 0; border: 1px solid var(--rw-line, #bbb); border-radius: 50%; background: none; cursor: pointer; }
 #markup .mkcustom input::-webkit-color-swatch-wrapper { padding: 0; } #markup .mkcustom input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 #markup select { height: 30px; border: 1px solid var(--rw-line, #c9d3df); border-radius: 5px; background: var(--rw-box, #fff); color: inherit; font: inherit; padding: 0 4px; }
-#markup select[hidden], #markup button[hidden] { display: none !important; }
+/* (1.29.4) the controls a tool doesn't use are hidden but keep their room, so the bar never changes its height and
+   the page never jumps under the mouse or finger when a drawing is chosen */
+#markup .mkbar select[hidden], #markup .mkbar button[hidden] { display: inline-block !important; visibility: hidden; }
 #markup .mkzoom { min-width: 54px !important; }
 #markup .mkdesk { flex: 1; overflow: auto; overscroll-behavior: contain; }
 #markup .mkpages { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px; width: max-content; min-width: 100%; box-sizing: border-box; }
 #markup .mkpage { position: relative; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.35); flex: none; }
 #markup .mkback { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
-#markup .mkink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; cursor: crosshair; }
+#markup .mkink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #markup .mkpage[data-tool="select"] .mkink { touch-action: pan-x pan-y pinch-zoom; cursor: default; }
 #markup .mkpage[data-tool="text"] .mkink { cursor: text; }
 #markup .mkshape { touch-action: none; }
@@ -914,6 +946,7 @@ const CSS = `
 #markup .mkpreview { opacity: .85; }
 #markup .mkframe { fill: none; stroke: var(--rw-accent, #2f7fd0); }
 #markup .mkhandle { fill: #fff; stroke: var(--rw-accent, #2f7fd0); cursor: grab; touch-action: none; pointer-events: all; }
+#markup .mkhandle.mkgrip { fill: transparent; stroke: none; }
 #markup .mktext { position: absolute; z-index: 2; min-width: 80px; margin: 0; padding: 0; border: 1px dashed var(--rw-accent, #2f7fd0); outline: none;
   background: rgba(255,255,255,.85); font-family: Helvetica, Arial, sans-serif; line-height: 1.2; resize: none; overflow: hidden; white-space: pre; }
 #markup .mkhint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: rgba(20,24,30,.9); color: #fff;
