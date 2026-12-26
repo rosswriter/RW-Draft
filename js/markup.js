@@ -46,7 +46,7 @@ export async function openMarkup(file, ctx = {}) {
   // the .pptx itself is left as it was, and the marked copy exported as a PDF
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (isSlides) {
-    const X = await import("./pptx.js?v=1.9.22-d1.29.5");
+    const X = await import("./pptx.js?v=1.9.22-d1.29.6");
     bytes = new Uint8Array(await X.pptxToPdf(bytes.buffer, { onProgress: ctx.progress }));
   }
   const key = "markup:" + name + ":" + (isSlides ? file.size : bytes.length);
@@ -371,7 +371,10 @@ export async function openMarkup(file, ctx = {}) {
     }
     e.preventDefault();
     try { pg.svg.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
-    const mv = (ev) => move(ev), up = (ev) => { pg.svg.removeEventListener("pointermove", mv); pg.svg.removeEventListener("pointerup", up); pg.svg.removeEventListener("pointercancel", up); finish(ev); };
+    // (1.29.5) the lift itself counts as the last move: a finger's last moves can come together, or not at all, and
+    // the drawing ends where the finger left the glass
+    const mv = (ev) => { const cs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : []; move(cs.length ? cs[cs.length - 1] : ev); };
+    const up = (ev) => { pg.svg.removeEventListener("pointermove", mv); pg.svg.removeEventListener("pointerup", up); pg.svg.removeEventListener("pointercancel", up); if (ev.type === "pointerup" && drag) move(ev); finish(ev); };
     pg.svg.addEventListener("pointermove", mv);
     pg.svg.addEventListener("pointerup", up);
     pg.svg.addEventListener("pointercancel", up);
@@ -777,7 +780,7 @@ export async function openMarkup(file, ctx = {}) {
       L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
       const doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
         standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href }).promise;
-      const { present } = await import("./present.js?v=1.9.22-d1.29.5");
+      const { present } = await import("./present.js?v=1.9.22-d1.29.6");
       root.hidden = true;
       const show = await present(doc, start, { onEnd: null });
       api.presenting = show;
