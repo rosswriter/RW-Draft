@@ -1419,6 +1419,34 @@ body.onstart #rwbar, body.onstart #rwfmt { display: none !important; }
 #start.bluestart .bsfind { margin-left: auto; width: 250px; max-width: 100%; padding: 7px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.15); font: 13px var(--uifont); color: #fff; }
 #start.bluestart .bsfind::placeholder { color: rgba(255,255,255,.5); }
 #start.bluestart .bslist { margin-top: 12px; border-radius: 14px; overflow: auto; border: 1px solid rgba(255,255,255,.1); background: rgba(3,12,36,.22); min-height: 60px; }
+/* (1.29.11) the page scrolls as one (a finger anywhere on it): Recent as long as it is, not squeezed into a slot under the rest;
+   the Recent bar (its kinds and the find box) stays at the top as it scrolls */
+#start.bluestart .bslist { flex: 1 0 auto; overflow: visible; }
+#start.bluestart .bsrhead { position: sticky; top: -26px; z-index: 2; padding: 10px 0 8px; margin-top: 14px;
+  background: linear-gradient(#0d2464 80%, rgba(13,36,100,0)); }
+#start.bluestart.darker .bsrhead { background: linear-gradient(#060f2a 80%, rgba(6,15,42,0)); }
+#start.bluestart .bsfind { flex: 1 1 200px; }
+#start.bluestart .bsfoot button { white-space: nowrap; }
+/* a short screen: the top compact */
+#start.bluestart.bsshort .bsw { padding-top: 14px; }
+#start.bluestart.bsshort .bsrhead { top: -14px; }
+#start.bluestart.bsshort .bsmark { width: 40px; height: 40px; border-radius: 11px; }
+#start.bluestart.bsshort .bsbrand { gap: 12px; }
+#start.bluestart.bsshort .bsbrand h1, #start.bluestart.bsshort .bsname { font-size: 30px; }
+#start.bluestart.bsshort .bsver { margin-top: 2px; }
+#start.bluestart.bsshort .bsdate { font-size: 18px; }
+#start.bluestart.bsshort .bscarry { margin-top: 12px; padding: 12px 20px; gap: 18px; }
+#start.bluestart.bsshort h3 { font-size: 24px; }
+#start.bluestart.bsshort .bswhere { margin-top: 3px; }
+#start.bluestart.bsshort blockquote, #start.bluestart.bsshort .bsgo small { display: none; }
+#start.bluestart.bsshort button.big { padding: 11px 24px; }
+#start.bluestart.bsshort .bsrow { min-height: 44px; padding-top: 7px; padding-bottom: 7px; }
+#start.bluestart.bsshort .bskeys { display: none; }
+#start.bluestart.bsshort .bsfoot { padding-top: 8px; padding-bottom: 8px; }
+/* very short: the date and the version go too */
+#start.bluestart.bstiny .bsdate, #start.bluestart.bstiny .bsver { display: none; }
+#start.bluestart.bstiny .bscarry { padding: 9px 16px; }
+#start.bluestart.bstiny h3 { font-size: 20px; }
 #start.bluestart .bsrow { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid rgba(255,255,255,.07); min-height: 52px; cursor: pointer; }
 #start.bluestart .bsrow:last-child { border-bottom: none; }
 #start.bluestart .bsrow.sel { background: rgba(255,255,255,.12); box-shadow: inset 3px 0 0 #fff; }
@@ -1641,3 +1669,5 @@ html.cph .pane.cbelow .cpanel { height: var(--cph); max-height: calc(100% - 120p
 .present .pinkany input { width: 24px; height: 24px; padding: 0; border: 1px solid #888; border-radius: 50%; background: none; cursor: pointer; }
 .present .pinkany input::-webkit-color-swatch-wrapper { padding: 0; } .present .pinkany input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .present .pfill.on { background: #3d6fb6; color: #fff; }
+/* (1.29.11) a row chosen with the arrow keys comes into view below the pinned Recent bar, not under it */
+#start.bluestart .bsrow { scroll-margin-top: 76px; scroll-margin-bottom: 8px; }

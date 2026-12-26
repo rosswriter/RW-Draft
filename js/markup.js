@@ -13,7 +13,7 @@
 // Drawings are kept in the page's own units - PDF points (pdf.js's viewport at scale 1) or the picture's pixels -
 // so they stay put at every zoom, and turn into the PDF exactly.
 
-import * as MP from "./markup-pdf.js?v=1.9.22-d1.29.10";
+import * as MP from "./markup-pdf.js?v=1.9.22-d1.29.11";
 
 const TOOLS = [
   ["select", "Select (V): choose a drawing to move, resize or delete it", "V",
@@ -49,7 +49,7 @@ export async function openMarkup(file, ctx = {}) {
   // the .pptx itself is left as it was, and the marked copy exported as a PDF
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (isSlides) {
-    const X = await import("./pptx.js?v=1.9.22-d1.29.10");
+    const X = await import("./pptx.js?v=1.9.22-d1.29.11");
     bytes = new Uint8Array(await X.pptxToPdf(bytes.buffer, { onProgress: ctx.progress }));
   }
   const key = "markup:" + name + ":" + (isSlides ? file.size : bytes.length);
@@ -1056,7 +1056,7 @@ export async function openMarkup(file, ctx = {}) {
       L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
       const doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
         standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href }).promise;
-      const { present } = await import("./present.js?v=1.9.22-d1.29.10");
+      const { present } = await import("./present.js?v=1.9.22-d1.29.11");
       root.hidden = true;
       const show = await present(doc, start, { onEnd: null });
       api.presenting = show;
