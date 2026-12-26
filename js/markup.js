@@ -13,7 +13,7 @@
 // Drawings are kept in the page's own units - PDF points (pdf.js's viewport at scale 1) or the picture's pixels -
 // so they stay put at every zoom, and turn into the PDF exactly.
 
-import * as MP from "./markup-pdf.js?v=1.9.22-d1.29.9";
+import * as MP from "./markup-pdf.js?v=1.9.22-d1.29.10";
 
 const TOOLS = [
   ["select", "Select (V): choose a drawing to move, resize or delete it", "V",
@@ -49,7 +49,7 @@ export async function openMarkup(file, ctx = {}) {
   // the .pptx itself is left as it was, and the marked copy exported as a PDF
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (isSlides) {
-    const X = await import("./pptx.js?v=1.9.22-d1.29.9");
+    const X = await import("./pptx.js?v=1.9.22-d1.29.10");
     bytes = new Uint8Array(await X.pptxToPdf(bytes.buffer, { onProgress: ctx.progress }));
   }
   const key = "markup:" + name + ":" + (isSlides ? file.size : bytes.length);
@@ -62,7 +62,7 @@ export async function openMarkup(file, ctx = {}) {
     if (saved && Array.isArray(saved.shapes)) { st.shapes = saved.shapes; st.imported = !!saved.imported; st.nextId = 1 + Math.max(0, ...saved.shapes.map((s) => s.id || 0)); }
   } catch (e) { /* none kept */ }
   try { const pref = JSON.parse(localStorage.getItem("rwMarkupPrefs") || "{}"); Object.assign(st, pick(pref, PREFS)); } catch (e) { /* defaults */ }
-  if (st.tool === "select" && !st.shapes.length) st.tool = "pen";
+  st.tool = "select";                 // (1.29.10: Mark Up opens with Select, to choose a drawing; the others a tap away)
 
   // ---------------------------------------------------------------- the view
   const root = document.createElement("div");
@@ -289,8 +289,14 @@ export async function openMarkup(file, ctx = {}) {
       const bb = textBox(s), pad = MP.textPad(s), lh = MP.lineH(s);
       g.appendChild(el("rect", { ...bb, class: "mkhit", fill: "transparent", stroke: "none" }));
       if (preview || !String(s.text || "").trim()) g.appendChild(el("rect", { ...bb, class: "mkframe", fill: "none", "stroke-width": 1, "stroke-dasharray": "4 3" }));
-      const t = el("text", { fill: s.c, "font-size": s.size, "font-family": MP.familyOf(s), "font-weight": s.b ? "bold" : "normal", "font-style": s.i ? "italic" : "normal" });
-      MP.wrapLines(s, bb.width).forEach((ln, i) => { const sp = el("tspan", { x: bb.x + pad, y: bb.y + pad + s.size * 0.85 + i * lh }); sp.textContent = ln || " "; t.appendChild(sp); });
+      const t = el("text", { "xml:space": "preserve" });
+      void lh;
+      for (const ln of MP.layoutText(s, bb.width).lines) for (const pc of ln.pieces) {
+        const sp = el("tspan", { x: bb.x + pad + pc.x, y: bb.y + pad + ln.base, fill: pc.st.c, "font-size": pc.st.size, "font-family": MP.familyOf(pc.st),
+          "font-weight": pc.st.b ? "bold" : "normal", "font-style": pc.st.i ? "italic" : "normal" });
+        sp.textContent = pc.t;
+        t.appendChild(sp);
+      }
       g.appendChild(t);
     }
     return g;
@@ -371,10 +377,12 @@ export async function openMarkup(file, ctx = {}) {
     pg.svg.addEventListener("mousedown", (e) => { if (st.tool !== "select" || e.target.closest(".mkshape, .mkhandle")) e.preventDefault(); });   // (the focus stays put)
     pg.svg.addEventListener("dblclick", (e) => {
       const g = e.target.closest && e.target.closest(".mkshape");
-      const s = g && st.shapes.find((x) => x.id === +g.dataset.id);
+      // (the chosen box's own frame and handles take the second click: the chosen one is meant)
+      const s = g ? st.shapes.find((x) => x.id === +g.dataset.id) : e.target.closest && e.target.closest(".mksel") ? st.shapes.find((x) => x.id === st.sel) : null;
       if (s && s.t === "text") editText(pg, s);
     });
   }
+  let lastDown = null;                       // (the last press: a second soon after, on a text box, types in it)
   function down(pg, e) {
     if (e.button && e.button !== 0) return;
     if (e.pointerType === "touch" && !e.isPrimary) return;             // (a second finger: pinching)
@@ -387,6 +395,12 @@ export async function openMarkup(file, ctx = {}) {
       const s = st.shapes.find((q) => q.id === st.sel);
       drag = { kind: "resize", h: h.dataset.h, s, start: JSON.parse(JSON.stringify(s)), x, y, pg, moved: false };
     } else if (st.tool === "select") {
+      // (a second click or tap on a text box: typed in again)
+      const sel0 = st.shapes.find((q) => q.id === st.sel);
+      const now = performance.now(), again = lastDown && now - lastDown.t < 500 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 12;
+      lastDown = { t: now, x: e.clientX, y: e.clientY };
+      const twice = again && ((touchedShape && touchedShape.t === "text") ? touchedShape : (sel0 && sel0.t === "text" && e.target.closest && e.target.closest(".mksel")) ? sel0 : null);
+      if (twice) { e.preventDefault(); st.sel = twice.id; drawSel(); editText(pg, twice); return; }
       if (touchedShape) {
         st.sel = touchedShape.id;
         drag = { kind: "move", s: touchedShape, start: JSON.parse(JSON.stringify(touchedShape)), x, y, pg, moved: false };
@@ -516,55 +530,181 @@ export async function openMarkup(file, ctx = {}) {
 
   // ---------------------------------------------------------------- text
   let editing = null;
+  // (1.29.10) a text box typed in as Word's: words chosen in it take the bar's bold, italic, font, size and colour
+  // (nothing chosen: the whole box does); Enter a new line; Esc, Ctrl+Enter or a click outside to finish
+  const FAM = { helv: MP.familyOf({ font: "helv" }), times: MP.familyOf({ font: "times" }), courier: MP.familyOf({ font: "courier" }) };
   function editText(pg, s, isNew = false) {
     finishText();
     const z = zoomNow();
-    const ta = document.createElement("textarea");
+    const ta = document.createElement("div");
     ta.className = "mktext";
-    ta.value = s.text || "";
+    ta.contentEditable = "true";
+    ta.spellcheck = true;
     const bb = textBox(s), pad = MP.textPad(s);
-    ta.style.left = bb.x * z + "px";
-    ta.style.top = bb.y * z + "px";
-    ta.style.width = bb.width * z + "px";
-    ta.style.padding = pad * z + "px";
-    ta.style.font = MP.cssFont(s, s.size * z);
-    ta.style.lineHeight = "1.2";
-    ta.style.color = s.c;
-    ta.placeholder = "Type (Enter: a new line; click outside, or Esc, when done)";
+    Object.assign(ta.style, { left: bb.x * z + "px", top: bb.y * z + "px", width: bb.width * z + "px", padding: pad * z + "px",
+      minHeight: Math.abs(s.y2 - s.y1) * z + "px", font: MP.cssFont(s, s.size * z), lineHeight: "1.2", color: s.c });
+    ta.dataset.placeholder = "Type here. Choose words to make them bold, larger, another colour… Esc when done.";
+    // the words, each piece in its style
+    for (const r of MP.runsOf(s)) {
+      String(r.t || "").split("\n").forEach((part, i) => {
+        if (i) ta.appendChild(document.createElement("br"));
+        if (!part) return;
+        const sp = document.createElement("span");
+        sp.style.cssText = styleCss(r, z);
+        sp.textContent = part;
+        ta.appendChild(sp);
+      });
+    }
     pg.el.appendChild(ta);
-    const minH = Math.abs(s.y2 - s.y1) * z;
-    const grow = () => { ta.style.height = "1px"; ta.style.height = Math.max(minH, ta.scrollHeight + 2) + "px"; };
-    ta.addEventListener("input", grow);
+    const ed = { ta, s, pg, isNew, range: null, z, before: JSON.stringify(MP.runsOf(s)) };
+    editing = ed;
+    const keepRange = () => { const sel = getSelection(); if (sel.rangeCount && ta.contains(sel.anchorNode)) { ed.range = sel.getRangeAt(0).cloneRange(); syncBar(); } };
+    document.addEventListener("selectionchange", keepRange);
+    ed.unlisten = () => document.removeEventListener("selectionchange", keepRange);
     ta.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finishText(); }
-      else if ((e.ctrlKey || e.metaKey) && /^s$/i.test(e.key)) { e.preventDefault(); finishText(); exportPdf(); }
-      else if ((e.ctrlKey || e.metaKey) && /^w$/i.test(e.key)) { e.preventDefault(); finishText(); api.close(); }
-      else if ((e.ctrlKey || e.metaKey) && /^[bi]$/i.test(e.key)) { e.preventDefault(); const k2 = e.key.toLowerCase(); st[k2 === "b" ? "bold" : "ital"] = st[k2 === "b" ? "bold" : "ital"] ? 0 : 1; restyleEditing(); syncBar(); prefs(); }
-      else if (e.key === "Escape") { e.preventDefault(); finishText(!ta.value.trim() && ed0.isNew); }
+      const c = e.ctrlKey || e.metaKey;
+      if (e.key === "Enter" && c) { e.preventDefault(); finishText(); }
+      else if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); }
+      else if (c && /^s$/i.test(e.key)) { e.preventDefault(); finishText(); exportPdf(); }
+      else if (c && /^w$/i.test(e.key)) { e.preventDefault(); finishText(); api.close(); }
+      else if (c && /^b$/i.test(e.key)) { e.preventDefault(); styleWords("b"); }
+      else if (c && /^i$/i.test(e.key)) { e.preventDefault(); styleWords("i"); }
+      else if (e.key === "Escape") { e.preventDefault(); finishText(!ta.textContent.trim() && isNew); }
     });
-    ta.addEventListener("blur", () => setTimeout(() => { if (editing && editing.ta === ta) finishText(); }, 120));
-    editing = { ta, s, pg, isNew };
-    const ed0 = editing;
+    // pasted: the words alone (their look taken from where they go)
+    ta.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, (e.clipboardData || window.clipboardData).getData("text/plain")); });
+    // the bar may be used while typing (its lists and colours take the focus a moment): only a click elsewhere ends it
+    ta.addEventListener("blur", () => setTimeout(() => {
+      if (editing !== ed) return;
+      const a2 = document.activeElement;
+      if (a2 && (a2 === ta || ta.contains(a2) || (a2.closest && a2.closest("#markup .mkbar")))) return;
+      finishText();
+    }, 150));
     const g = pg.svg.querySelector(`[data-id="${s.id}"]`);
     if (g) g.style.visibility = "hidden";
-    setTimeout(() => { ta.focus(); grow(); }, 0);
+    setTimeout(() => {
+      ta.focus();
+      const r = document.createRange(); r.selectNodeContents(ta); r.collapse(false);
+      getSelection().removeAllRanges(); getSelection().addRange(r);
+    }, 0);
+    syncBar();
+  }
+  // a piece's look as the editor shows it (at the zoom)
+  function styleCss(r, z) {
+    return `font-family:${FAM[r.font] || FAM.helv};font-size:${(+r.size) * z}px;color:${r.c};font-weight:${r.b ? "bold" : "normal"};font-style:${r.i ? "italic" : "normal"}`;
+  }
+  // the words chosen in the box being typed (or, none chosen, all of them) given a look: b, i (toggled), font, size, c
+  function styleWords(k, v) {
+    const ed = editing;
+    if (!ed) return false;
+    const ta = ed.ta;
+    ta.focus();
+    const sel = getSelection();
+    if (ed.range) { sel.removeAllRanges(); sel.addRange(ed.range); }
+    let range = sel.rangeCount ? sel.getRangeAt(0) : null;
+    if (!range || !ta.contains(range.commonAncestorContainer) || range.collapsed) {
+      range = document.createRange(); range.selectNodeContents(ta);          // (nothing chosen: the whole box)
+    }
+    // each text node in the range, cut at the range's ends, wrapped in (or its own) span, given the look
+    const nodes = [];
+    const walker = document.createTreeWalker(ta, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (range.intersectsNode(n) && n.data.length) nodes.push(n);
+    if (!nodes.length) return false;
+    const first = nodes[0], last = nodes[nodes.length - 1];
+    let so = range.startContainer === first ? range.startOffset : 0, eo = range.endContainer === last ? range.endOffset : last.data.length;
+    const pieces = [];
+    nodes.forEach((n, idx) => {
+      let a = idx === 0 ? so : 0, b = idx === nodes.length - 1 ? eo : n.data.length;
+      if (n === first && n === last) { a = so; b = eo; }
+      if (a >= b) return;
+      let mid = n;
+      if (b < mid.data.length) mid.splitText(b);
+      if (a > 0) mid = mid.splitText(a);
+      pieces.push(mid);
+    });
+    if (!pieces.length) return false;
+    // b and i: on for all of them unless all have it already (then off), as Word's
+    const look = (n) => readLook(n.parentElement, ed.z);
+    const allOn = (key) => pieces.every((n) => look(n)[key]);
+    const val = k === "b" || k === "i" ? !allOn(k) : v;
+    for (const n of pieces) {
+      let sp = n.parentElement;
+      if (sp === ta || sp.childNodes.length > 1) { const w = document.createElement("span"); w.style.cssText = styleCss(look(n), ed.z); n.replaceWith(w); w.appendChild(n); sp = w; }
+      const L = { ...look(n), [k]: k === "size" ? +val : k === "b" || k === "i" ? (val ? 1 : 0) : val };
+      sp.style.cssText = styleCss(L, ed.z);
+    }
+    const r2 = document.createRange();
+    r2.setStart(pieces[0], 0); r2.setEnd(pieces[pieces.length - 1], pieces[pieces.length - 1].data.length);
+    sel.removeAllRanges(); sel.addRange(r2);
+    ed.range = r2.cloneRange();
+    syncBar();
+    return true;
+  }
+  // the look of the words in an element of the editor (from what the browser shows)
+  function readLook(e, z) {
+    const cs = getComputedStyle(e);
+    const fam = cs.fontFamily.toLowerCase();
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(cs.color) || [0, 0, 0, 0];
+    return { b: (+cs.fontWeight || (cs.fontWeight === "bold" ? 700 : 400)) >= 600 ? 1 : 0, i: /italic|oblique/.test(cs.fontStyle) ? 1 : 0,
+      c: "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join(""), size: r1(parseFloat(cs.fontSize) / z),
+      font: /courier|mono/.test(fam) ? "courier" : /times|liberation serif|(^|,)\s*serif/.test(fam) ? "times" : "helv" };
+  }
+  // the editor's words back as the box's pieces
+  function readRuns(ta, z) {
+    const runs = [];
+    const add = (t, L) => {
+      const last = runs[runs.length - 1];
+      if (last && last.b === L.b && last.i === L.i && last.c === L.c && last.size === L.size && last.font === L.font) last.t += t;
+      else runs.push({ t, ...L });
+    };
+    let lastLook = readLook(ta, z);
+    const walk = (node, top) => {
+      for (const n of node.childNodes) {
+        if (n.nodeType === 3) { if (n.data) { lastLook = readLook(n.parentElement, z); add(n.data.replace(/\u00a0/g, " "), lastLook); } }
+        else if (n.nodeName === "BR") add("\n", lastLook);
+        else if (n.nodeType === 1) {
+          const block = /^(DIV|P)$/.test(n.nodeName);
+          if (block && runs.length && !/\n$/.test(runs[runs.length - 1].t)) add("\n", lastLook);
+          walk(n, false);
+        }
+      }
+      void top;
+    };
+    walk(ta, true);
+    // (the last line's own ending, and spaces at the very end, aren't kept)
+    while (runs.length && !runs[runs.length - 1].t.replace(/\s+$/, "")) runs.pop();
+    if (runs.length) runs[runs.length - 1].t = runs[runs.length - 1].t.replace(/\s+$/, "");
+    return runs;
   }
   function finishText(cancel = false) {
     const ed = editing;
     if (!ed) return;
     editing = null;
-    const v = ed.ta.value.replace(/\s+$/, "");
+    if (ed.unlisten) ed.unlisten();
+    const runs = readRuns(ed.ta, ed.z);
     ed.ta.remove();
     const s = ed.s;
     if (!cancel) {
-      if (ed.isNew) { if (v) { pushUndo(); s.text = v; st.shapes.push(s); st.sel = s.id; } }
-      else if (v !== s.text) { pushUndo(); if (v) s.text = v; else st.shapes = st.shapes.filter((x) => x !== s); }
+      const plain = runs.map((r) => r.t).join("");
+      const changed = JSON.stringify(runs) !== ed.before;
+      if (plain.trim() && (changed || ed.isNew)) {
+        pushUndo();
+        s.runs = runs; s.text = plain;
+        Object.assign(s, { size: runs[0].size, font: runs[0].font, b: runs[0].b, i: runs[0].i, c: runs[0].c });   // (the box's own look: its first words')
+        if (ed.isNew) st.shapes.push(s);
+        st.sel = s.id;
+      } else if (!plain.trim() && !ed.isNew) { pushUndo(); st.shapes = st.shapes.filter((x) => x !== s); st.sel = null; }
     }
     render(ed.pg.n);
     drawSel();
     keep();
     root.focus();
+  }
+  // a whole text box given a look (chosen, not being typed in): each of its pieces too
+  function lookWhole(q, k, v) {
+    q[k] = v;
+    if (q.runs) for (const r of q.runs) r[k] = v;
   }
 
   // ---------------------------------------------------------------- undo, keeping
@@ -660,14 +800,21 @@ export async function openMarkup(file, ctx = {}) {
   }
   function syncBar() {
     for (const b of toolBox.children) b.classList.toggle("on", b.dataset.tool === st.tool);
-    const s = st.shapes.find((x) => x.id === st.sel);
+    let s = st.shapes.find((x) => x.id === st.sel);
+    if (editing) {                      // (typing: the bar shows the look of the words at the cursor, as Word's)
+      let n = editing.range ? editing.range.startContainer : null;
+      if (n && n.nodeType === 3) n = n.parentElement;
+      if (n && n.nodeType !== 1) n = null;
+      const L = n && editing.ta.contains(n) && editing.ta.textContent ? readLook(n, editing.z) : null;
+      s = L ? { ...editing.s, ...L, t: "text" } : { ...editing.s, t: "text" };
+    }
     const colour = s ? s.c : st.tool === "hl" ? st.hlColour : st.colour;
     for (const b of colBox.children) b.classList.toggle("on", b.dataset.colour.toLowerCase() === String(colour).toLowerCase());
     custom.value = /^#[0-9a-f]{6}$/i.test(colour) ? colour : "#000000";
     const showW = s ? !["text", "hl"].includes(s.t) : !["text", "hl", "select"].includes(st.tool);
     wSel.hidden = !showW;
     wSel.value = String(nearest(s && s.w ? s.w : st.width, WIDTHS.map((w) => w[1])));
-    const showT = s ? s.t === "text" : st.tool === "text";
+    const showT = editing ? true : s ? s.t === "text" : st.tool === "text";
     tSel.hidden = !showT;
     const sz = s && s.size ? s.size : +st.textSize;
     if (![...tSel.options].some((o) => +o.value === r1(sz))) tSel.add(new Option(r1(sz) + " pt", r1(sz)));   // (a PDF's own size, as it is)
@@ -689,8 +836,8 @@ export async function openMarkup(file, ctx = {}) {
     for (const pg of st.pages) pg.el.dataset.tool = st.tool;
   }
   function chooseColour(c) {
-    if (editing) { st.colour = c; restyleEditing(); syncBar(); prefs(); return; }
-    if (st.sel) { const s = st.shapes.find((x) => x.id === st.sel); restyleSel((q) => { q.c = c; }); if (s && s.t === "hl") st.hlColour = c; else st.colour = c; }
+    if (editing) { st.colour = c; styleWords("c", c); prefs(); return; }
+    if (st.sel) { const s = st.shapes.find((x) => x.id === st.sel); restyleSel((q) => { if (q.t === "text") lookWhole(q, "c", c); else q.c = c; }); if (s && s.t === "hl") st.hlColour = c; else st.colour = c; }
     else if (st.tool === "hl") st.hlColour = c; else st.colour = c;
     syncBar();
     prefs();
@@ -699,29 +846,19 @@ export async function openMarkup(file, ctx = {}) {
   colBox.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) chooseColour(b.dataset.colour); });
   custom.addEventListener("input", () => chooseColour(custom.value));
   wSel.addEventListener("change", () => { st.width = +wSel.value; if (st.sel) restyleSel((s) => { if (s.w) s.w = st.width; }); prefs(); root.focus(); });
-  tSel.addEventListener("change", () => { st.textSize = +tSel.value; if (st.sel) restyleSel((s) => { if (s.t === "text") s.size = st.textSize; }); restyleEditing(); prefs(); root.focus(); });
-  fSel.addEventListener("change", () => { st.font = fSel.value; if (st.sel) restyleSel((s) => { if (s.t === "text") s.font = st.font; }); restyleEditing(); prefs(); root.focus(); });
+  tSel.addEventListener("change", () => { st.textSize = +tSel.value; if (styleWords("size", st.textSize)) return prefs(); if (st.sel) restyleSel((s) => { if (s.t === "text") lookWhole(s, "size", st.textSize); }); prefs(); root.focus(); });
+  fSel.addEventListener("change", () => { st.font = fSel.value; if (styleWords("font", st.font)) return prefs(); if (st.sel) restyleSel((s) => { if (s.t === "text") lookWhole(s, "font", st.font); }); prefs(); root.focus(); });
   const toggleBI = (k, sk) => {
+    if (styleWords(k)) return;
     const s0 = st.shapes.find((x) => x.id === st.sel);
     const on = !(s0 && s0.t === "text" ? s0[k] : st[sk]);
     st[sk] = on ? 1 : 0;
-    if (s0 && s0.t === "text") restyleSel((q) => { q[k] = on ? 1 : 0; });
-    restyleEditing();
+    if (s0 && s0.t === "text") restyleSel((q) => lookWhole(q, k, on ? 1 : 0));
     syncBar(); prefs();
   };
   root.querySelector(".mkb").addEventListener("click", () => toggleBI("b", "bold"));
   root.querySelector(".mki").addEventListener("click", () => toggleBI("i", "ital"));
-  // a text being typed takes the font, size, colour, bold and italic chosen while it's typed
-  function restyleEditing() {
-    if (!editing) return;
-    const s0 = editing.s, z = zoomNow();
-    s0.size = +st.textSize; s0.font = st.font; s0.b = st.bold ? 1 : 0; s0.i = st.ital ? 1 : 0; s0.c = st.colour;
-    editing.ta.style.font = MP.cssFont(s0, s0.size * z);
-    editing.ta.style.color = s0.c;
-    editing.ta.style.padding = MP.textPad(s0) * z + "px";
-    editing.ta.dispatchEvent(new Event("input"));
-    setTimeout(() => editing && editing.ta.focus(), 0);
-  }
+  function restyleEditing() { /* (1.29.10: the words chosen take the look, by styleWords) */ }
   root.querySelector(".mkfill").addEventListener("click", () => {
     const s = st.shapes.find((x) => x.id === st.sel);
     if (s && (s.t === "rect" || s.t === "ellipse")) restyleSel((q) => { q.f = q.f ? 0 : 1; });
@@ -729,6 +866,7 @@ export async function openMarkup(file, ctx = {}) {
   });
   const bar = root.querySelector(".mkbar");
   bar.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+  bar.addEventListener("pointerdown", (e) => { if (editing && e.target.closest("button") && e.pointerType !== "mouse") e.preventDefault(); });
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("[data-a]");
     if (!b) return;
@@ -768,6 +906,9 @@ export async function openMarkup(file, ctx = {}) {
     else if (k === "F5") presentIt();
     else if (c || e.altKey) done = false;
     else if (k === "Delete" || k === "Backspace") deleteSel();
+    else if ((k === "Enter" || k === "F2") && st.sel && (st.shapes.find((x) => x.id === st.sel) || {}).t === "text") {
+      const q = st.shapes.find((x) => x.id === st.sel); editText(st.pages[q.p - 1], q);                // (a text box chosen: typed in again)
+    }
     else if (k === "Escape") { if (st.sel) { st.sel = null; drawSel(); } }            // (Close, or Ctrl+W, closes)
     else if (k === "f" || k === "F") root.querySelector(".mkfill").click();
     else if (k.startsWith("Arrow") && st.sel) {
@@ -844,7 +985,7 @@ export async function openMarkup(file, ctx = {}) {
       const STD = { helv: ["Helvetica", "HelveticaBold", "HelveticaOblique", "HelveticaBoldOblique"], times: ["TimesRoman", "TimesRomanBold", "TimesRomanItalic", "TimesRomanBoldItalic"],
         courier: ["Courier", "CourierBold", "CourierOblique", "CourierBoldOblique"] };
       const fkey = (q) => (q.font || "helv") + (q.b ? 1 : 0) + (q.i ? 2 : 0);
-      for (const q of st.shapes) if (q.t === "text" && !fonts[fkey(q)]) fonts[fkey(q)] = await doc.embedFont(P.StandardFonts[STD[q.font || "helv"][(q.b ? 1 : 0) + (q.i ? 2 : 0)]]);
+      for (const q0 of st.shapes) if (q0.t === "text") for (const q of MP.runsOf(q0)) if (!fonts[fkey(q)]) fonts[fkey(q)] = await doc.embedFont(P.StandardFonts[STD[q.font || "helv"][(q.b ? 1 : 0) + (q.i ? 2 : 0)]]);
       const fontFor = (q) => fonts[fkey(q)];
       for (const pg of st.pages) {
         const list = byPage(pg.n);
@@ -915,7 +1056,7 @@ export async function openMarkup(file, ctx = {}) {
       L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
       const doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
         standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href }).promise;
-      const { present } = await import("./present.js?v=1.9.22-d1.29.9");
+      const { present } = await import("./present.js?v=1.9.22-d1.29.10");
       root.hidden = true;
       const show = await present(doc, start, { onEnd: null });
       api.presenting = show;
@@ -1131,15 +1272,15 @@ function drawPdfShape(P, page, s, conv, k, font) {
     }
     page.drawSvgPath(d, s.o ? { ...line, borderOpacity: s.o, borderLineCap: P.LineCapStyle.Butt, blendMode: P.BlendMode.Multiply } : line);
   } else if (s.t === "text") {
-    const f = typeof font === "function" ? font(s) : font;
-    const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2), pad = MP.textPad(s), lh = MP.lineH(s);
-    MP.wrapLines(s).forEach((ln, i) => {
-      if (!ln) return;
-      const y = y0 + pad + s.size * 0.85 + i * lh;
-      const [ax, ay] = conv(x0 + pad, y), [bx, by] = conv(x0 + pad + 10, y);
+    const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2), L = MP.layoutText(s);
+    for (const ln of L.lines) for (const pc of ln.pieces) {
+      if (!pc.t.trim()) continue;
+      const f = typeof font === "function" ? font(pc.st) : font;
+      const y = y0 + L.pad + ln.base, x = x0 + L.pad + pc.x;
+      const [ax, ay] = conv(x, y), [bx, by] = conv(x + 10, y);
       const ang = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
-      page.drawText(winAnsi(f, ln), { x: ax, y: ay, size: s.size * k, font: f, color: colour, rotate: P.degrees(ang) });
-    });
+      page.drawText(winAnsi(f, pc.t), { x: ax, y: ay, size: pc.st.size * k, font: f, color: hexRgb(P, pc.st.c), rotate: P.degrees(ang) });
+    }
   }
 }
 // Helvetica holds only the WinAnsi letters: any others become "?" rather than stopping the PDF
@@ -1172,10 +1313,9 @@ function drawCanvasShape(g, s) {
     if (s.o) { g.globalAlpha = s.o; g.globalCompositeOperation = "multiply"; g.lineCap = "butt"; }
     g.stroke(new Path2D(penPath(s.pts)));
   } else if (s.t === "text") {
-    g.font = MP.cssFont(s);
     g.textBaseline = "alphabetic";
-    const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2), pad = MP.textPad(s), lh = MP.lineH(s);
-    MP.wrapLines(s).forEach((ln, i) => g.fillText(ln, x0 + pad, y0 + pad + s.size * 0.85 + i * lh));
+    const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2), L = MP.layoutText(s);
+    for (const ln of L.lines) for (const pc of ln.pieces) { g.font = MP.cssFont(pc.st); g.fillStyle = pc.st.c; g.fillText(pc.t, x0 + L.pad + pc.x, y0 + L.pad + ln.base); }
   }
   g.restore();
 }
@@ -1260,7 +1400,8 @@ const CSS = `
 #markup .mkmenu button:disabled { opacity: .38; cursor: default; }
 #markup .mkmenu button:has(small) { height: auto; padding: 8px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 420px; }
 #markup .mkmenu small { font-size: 12px; opacity: .7; white-space: normal; }
-#markup .mktext { white-space: pre-wrap !important; overflow-wrap: break-word; box-sizing: border-box; }
+#markup .mktext { white-space: pre-wrap !important; overflow-wrap: break-word; box-sizing: border-box; outline: none; cursor: text; }
+#markup .mktext:empty::before { content: attr(data-placeholder); opacity: .45; }
 #markup .mkb, #markup .mki { min-width: 30px !important; }
 #markup[hidden] { display: none; }
 #markup .mkhint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: rgba(20,24,30,.9); color: #fff;

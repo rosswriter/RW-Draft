@@ -56,8 +56,77 @@ export function wrapLines(s, width = Math.abs(s.x2 - s.x1)) {
   }
   return out;
 }
+// (1.29.10) a text box's words, each piece in its own style: [{ t, b, i, c, size, font }]; a box from before has one
+export function runsOf(s) {
+  if (s.runs && s.runs.length) return s.runs;
+  return [{ t: String(s.text || ""), b: s.b ? 1 : 0, i: s.i ? 1 : 0, c: s.c, size: s.size, font: s.font || "helv" }];
+}
+const sameStyle = (a, b) => a.b === b.b && a.i === b.i && a.c === b.c && a.size === b.size && a.font === b.font;
+// the box's words in lines that fit its width, each line's pieces placed (x from the box's inner left edge) and the
+// line's height that of its largest words: { lines: [{ pieces: [{ t, st, x, w }], top, base, h }], height }
+export function layoutText(s, width = Math.abs(s.x2 - s.x1)) {
+  const g = measurer();
+  const pad = textPad(s), avail = Math.max(s.size, width - 2 * pad);
+  const lines = [];
+  let cur = null;
+  const newLine = (st) => { cur = { pieces: [], w: 0, size: 0, space: null, emptySize: st.size }; lines.push(cur); };
+  const measure = (t, st) => { g.font = cssFont(st); return g.measureText(t).width; };
+  const put = (t, st, w) => {
+    const last = cur.pieces[cur.pieces.length - 1];
+    if (last && sameStyle(last.st, st) && last.x + last.w === cur.w) { last.t += t; last.w += w; }
+    else cur.pieces.push({ t, st, x: cur.w, w });
+    cur.w += w;
+    cur.size = Math.max(cur.size, st.size);
+  };
+  const runs = runsOf(s);
+  newLine(runs[0] || s);
+  for (const r of runs) {
+    const st = { b: r.b ? 1 : 0, i: r.i ? 1 : 0, c: r.c || s.c, size: +r.size || s.size, font: r.font || s.font || "helv" };
+    for (const tok of String(r.t || "").split(/(\n|[ \t]+)/)) {
+      if (!tok) continue;
+      if (tok === "\n") { newLine(st); continue; }
+      if (/^[ \t]+$/.test(tok)) { if (cur.pieces.length) cur.space = { t: tok, st, w: measure(tok, st) }; continue; }
+      let w = measure(tok, st);
+      const sp = cur.space;
+      if (cur.pieces.length && cur.w + (sp ? sp.w : 0) + w > avail) { newLine(st); }
+      else if (sp) put(sp.t, sp.st, sp.w);
+      cur.space = null;
+      let word = tok;
+      // a word wider than the box: broken where it must be
+      while (w > avail && word.length > 1) {
+        let k = word.length - 1;
+        while (k > 1 && measure(word.slice(0, k), st) > avail - cur.w) k--;
+        if (cur.pieces.length && k <= 1) { newLine(st); continue; }
+        put(word.slice(0, k), st, measure(word.slice(0, k), st));
+        word = word.slice(k); w = measure(word, st);
+        newLine(st);
+      }
+      put(word, st, w);
+    }
+  }
+  let y = 0;
+  for (const ln of lines) {
+    const size = ln.size || ln.emptySize || s.size;
+    ln.top = y; ln.h = size * 1.2; ln.base = y + size * 0.95; y += ln.h;
+  }
+  return { lines, height: y + 2 * pad, pad };
+}
 // the height its words need (the box is never shorter)
-export const textNeeds = (s, width) => wrapLines(s, width).length * lineH(s) + 2 * textPad(s);
+export const textNeeds = (s, width) => layoutText(s, width).height;
+// the words of a box written out plainly (what other programs show when they can't show the styles)
+export const plainText = (s) => runsOf(s).map((r) => r.t).join("");
+// the box's words as XHTML, for the PDF's rich text (RC): what Acrobat and others show with its styles
+export function richText(s) {
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const fam = { helv: "Helvetica", times: "Times", courier: "Courier" };
+  const paras = [[]];
+  for (const r of runsOf(s)) {
+    String(r.t || "").split("\n").forEach((part, i) => { if (i) paras.push([]); if (part) paras[paras.length - 1].push({ ...r, t: part }); });
+  }
+  const span = (r) => `<span style="font-family:${fam[r.font || s.font] || "Helvetica"};font-size:${+(r.size || s.size).toFixed(1)}pt;color:${r.c || s.c};font-weight:${r.b ? "bold" : "normal"};font-style:${r.i ? "italic" : "normal"}">${esc(r.t)}</span>`;
+  return `<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="Acrobat:11.0.0" xfa:spec="2.0.2"><p>` +
+    paras.map((p) => p.map(span).join("")).join("</p><p>") + "</p></body>";
+}
 // the widest line of a text written without a box (older texts; and a new one before it's given a width)
 export function naturalWidth(s) {
   const g = measurer();
@@ -260,29 +329,32 @@ export async function writeAnnotations(P, doc, page, shapes, conv, k, fontCache)
         `${pt(cub.start)} m ` + cub.segs.map((q) => (q.l ? `${pt(q.l)} l` : `${pt(q.c[0])} ${pt(q.c[1])} ${pt(q.c[2])} c`)).join(" ") + " S");
       dict = { Subtype: "Ink", InkList: [pp.flatMap(([x, y]) => C(x, y))], BS: { W: lw, S: "S" }, C: col, ...(s.o ? { CA: s.o } : {}) };
     } else if (s.t === "text") {
-      if (!String(s.text || "").trim()) continue;
-      const f = await font(s);
-      const lines = wrapLines(s);
-      const pad = textPad(s), lh = lineH(s);
+      if (!plainText(s).trim()) continue;
+      const L = layoutText(s);
       const x1 = Math.min(s.x1, s.x2), y1 = Math.min(s.y1, s.y2), x2 = Math.max(s.x1, s.x2);
-      const y2 = Math.max(Math.max(s.y1, s.y2), y1 + lines.length * lh + 2 * pad);
+      const y2 = Math.max(Math.max(s.y1, s.y2), y1 + L.height);
       all = [[x1, y1], [x2, y2], [x1, y2], [x2, y1]];
-      res.Font = { F0: f.ref };
+      res.Font = {};
+      const fname = {};
       // the text's own direction on the PDF page (a turned page turns the words with it)
       const o = C(0, 0), ex = C(1, 0), ey = C(0, -1);
       const a = n2(ex[0] - o[0]), b = n2(ex[1] - o[1]), c = n2(ey[0] - o[0]), d = n2(ey[1] - o[1]);
-      ops.push(`BT ${col.join(" ")} rg /F0 ${n2(s.size)} Tf`);
-      lines.forEach((ln, i) => {
-        if (!ln) return;
-        const [e, f2] = C(x1 + pad, y1 + pad + s.size * 0.85 + i * lh);
+      ops.push("BT");
+      for (const ln of L.lines) for (const pc of ln.pieces) {
+        if (!pc.t.trim()) continue;
+        const f = await font(pc.st);
+        const fk = (pc.st.font || "helv") + (pc.st.b ? "b" : "") + (pc.st.i ? "i" : "");
+        if (!fname[fk]) { fname[fk] = "F" + Object.keys(fname).length; res.Font[fname[fk]] = f.ref; }
+        const [e, f2] = C(x1 + L.pad + pc.x, y1 + L.pad + ln.base);
         let enc;
-        try { enc = f.encodeText(ln).toString(); } catch (er) { enc = f.encodeText(ln.replace(/[^\x20-\x7e\u00a0-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2026]/g, "?")).toString(); }
-        ops.push(`${a} ${b} ${c} ${d} ${e} ${f2} Tm ${enc} Tj`);
-      });
+        try { enc = f.encodeText(pc.t).toString(); } catch (er) { enc = f.encodeText(pc.t.replace(/[^\x20-\x7e\u00a0-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2026]/g, "?")).toString(); }
+        ops.push(`${rgb(pc.st.c).join(" ")} rg /${fname[fk]} ${n2(pc.st.size)} Tf ${a} ${b} ${c} ${d} ${e} ${f2} Tm ${enc} Tj`);
+      }
       ops.push("ET");
       margin = 0.5;
-      dict = { Subtype: "FreeText", Contents: P.PDFHexString.fromText(s.text), DA: P.PDFString.of(`/${DA_NAME[s.font || "helv"]} ${n2(s.size * k)} Tf ${col.join(" ")} rg`),
-        BS: { W: 0 }, Q: 0, ...(s.b || s.i ? {} : {}) };
+      const r0 = runsOf(s)[0] || s;
+      dict = { Subtype: "FreeText", Contents: P.PDFHexString.fromText(plainText(s)), RC: P.PDFHexString.fromText(richText(s)),
+        DA: P.PDFString.of(`/${DA_NAME[r0.font || s.font || "helv"]} ${n2((r0.size || s.size) * k)} Tf ${rgb(r0.c || s.c).join(" ")} rg`), BS: { W: 0 }, Q: 0 };
     }
     if (!dict) continue;
     const U = all.map(([x, y]) => C(x, y));
