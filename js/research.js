@@ -127,6 +127,7 @@ export async function showPdf(box, file, actions = {}) {
   const saveB = (actions.saveBack || actions.save) ? btn("Save", "Save the highlights and comments into the PDF (Ctrl+S)", () => saveMarks(), "pdfsave") : null;
   if (saveB) saveB.disabled = true;
   // 1.20.0: the PDF presented, a page filling the screen, with drawing over it
+  if (actions.markup) btn("Mark Up", "Draw lines, arrows, boxes, circles and text on the pages, then export them as a new PDF", () => actions.markup(file), "pdfmarkup");
   btn("Present", "Present it, a page at a time filling the screen, and draw over it (lines, arrows, boxes, circles, highlighter)", () => presentNow(), "pdfpresent");
   if (actions.share) btn(navigator.canShare && navigator.canShare({ files: [file] }) ? "Share…" : "Save a Copy…", "Open it in another app, or keep a copy", () => actions.share(file));
   if (actions.close) btn("Close", "Close the PDF", () => actions.close(), "pdfclose");
@@ -1136,7 +1137,7 @@ export async function showPdf(box, file, actions = {}) {
   let presenting = null;
   const presentNow = async (start) => {
     if (presenting) return presenting;
-    const { present } = await import("./present.js?v=1.9.22-d1.28.8");
+    const { present } = await import("./present.js?v=1.9.22-d1.29.0");
     presenting = await present(doc, start || pageNow(), { onEnd: null });
     box.classList.add("presenting");
     presenting.finished.then((last) => { presenting = null; box.classList.remove("presenting"); goTo(last); });
