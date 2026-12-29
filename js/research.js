@@ -128,7 +128,7 @@ export async function showPdf(box, file, actions = {}) {
   if (saveB) saveB.disabled = true;
   // 1.20.0: the PDF presented, a page filling the screen, with drawing over it
   if (actions.markup) btn("Mark Up", "Draw lines, arrows, boxes, circles and text on the pages, then export them as a new PDF", () => actions.markup(file), "pdfmarkup");
-  btn("Present", "Present it, a page at a time filling the screen, and draw over it (lines, arrows, boxes, circles, highlighter)", () => presentNow(), "pdfpresent");
+  btn("Present", "Present it, a page at a time filling the screen, and draw over it (lines, arrows, boxes, circles, highlighter) (Alt+Shift+P)", () => presentNow(), "pdfpresent");
   if (actions.share) btn(navigator.canShare && navigator.canShare({ files: [file] }) ? "Share…" : "Save a Copy…", "Open it in another app, or keep a copy", () => actions.share(file));
   if (actions.close) btn("Close", "Close the PDF", () => actions.close(), "pdfclose");
 
@@ -1137,7 +1137,7 @@ export async function showPdf(box, file, actions = {}) {
   let presenting = null;
   const presentNow = async (start) => {
     if (presenting) return presenting;
-    const { present } = await import("./present.js?v=1.9.22-d1.29.12");
+    const { present } = await import("./present.js?v=1.9.22-d1.29.13");
     presenting = await present(doc, start || pageNow(), { onEnd: null });
     box.classList.add("presenting");
     presenting.finished.then((last) => { presenting = null; box.classList.remove("presenting"); goTo(last); });
@@ -1145,13 +1145,19 @@ export async function showPdf(box, file, actions = {}) {
   };
   const onKeys = (e) => {
     if (!box.isConnected) return;
+    // Alt+Shift+P: Present (as in Ross Reader); in the writing page the same key is Preview Only
+    if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === "KeyP" || e.key === "p" || e.key === "P") && box.closest("#reader, .pane.active") && box.offsetParent && !presenting) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      presentNow();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "s" || e.key === "S") && box.closest("#reader, .pane.active")) {
       if (!saveB) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (dirty) saveMarks();
     }
   };
-  document.addEventListener("keydown", onKeys, true);
+  window.addEventListener("keydown", onKeys, true);       // (on the window: first, before the editor's own keys, as Mark Up's are)
   // the marks of the first pages read now; the rest in the background (for the count, and the list)
   (async () => { await allMarks(); })().catch(() => {});
   // the saving library fetched now (and so kept for use offline), not first when Save is pressed
@@ -1262,7 +1268,7 @@ export async function showPdf(box, file, actions = {}) {
       io.disconnect(); ro.disconnect(); closeMenu();
       document.removeEventListener("pointerdown", away, true);
       document.removeEventListener("keydown", esc, true);
-      document.removeEventListener("keydown", onKeys, true);
+      window.removeEventListener("keydown", onKeys, true);
       document.removeEventListener("pointerdown", onPDown);
       document.removeEventListener("pointerup", onPUp);
       window.removeEventListener("blur", onBlur);

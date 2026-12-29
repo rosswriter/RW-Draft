@@ -13,7 +13,7 @@
 // Drawings are kept in the page's own units - PDF points (pdf.js's viewport at scale 1) or the picture's pixels -
 // so they stay put at every zoom, and turn into the PDF exactly.
 
-import * as MP from "./markup-pdf.js?v=1.9.22-d1.29.12";
+import * as MP from "./markup-pdf.js?v=1.9.22-d1.29.13";
 
 const TOOLS = [
   ["select", "Select (V): choose a drawing to move, resize or delete it", "V",
@@ -49,7 +49,7 @@ export async function openMarkup(file, ctx = {}) {
   // the .pptx itself is left as it was, and the marked copy exported as a PDF
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (isSlides) {
-    const X = await import("./pptx.js?v=1.9.22-d1.29.12");
+    const X = await import("./pptx.js?v=1.9.22-d1.29.13");
     bytes = new Uint8Array(await X.pptxToPdf(bytes.buffer, { onProgress: ctx.progress }));
   }
   const key = "markup:" + name + ":" + (isSlides ? file.size : bytes.length);
@@ -88,7 +88,7 @@ export async function openMarkup(file, ctx = {}) {
       <button type="button" data-a="fit" class="mkzoom" title="Fit the page's width to the view (Ctrl+0)">Fit</button>
       <button type="button" data-a="in" title="Larger (Ctrl+=)">+</button><span class="mksep"></span>
       <button type="button" data-a="pdf" class="mkmain" title="Export as a PDF, a new file (Ctrl+S): the drawings kept as the PDF's own objects, or made part of the page; the original isn't changed">Export PDF ▾</button>
-      <button type="button" data-a="present" title="Present it, a page at a time filling the screen, with the drawings (F5)">Present</button>
+      <button type="button" data-a="present" title="Present it, a page at a time filling the screen, with the drawings (F5, Alt+Shift+P)">Present</button>
       <button type="button" data-a="png" title="${isPdf ? "Export the page shown, with its drawings, as a PNG picture" : "Export the picture with its drawings as a PNG"}">Export PNG…</button>
       <button type="button" data-a="close" class="mkclose" title="Close (the drawings are kept with the file)">Close</button>
     </div>
@@ -904,6 +904,7 @@ export async function openMarkup(file, ctx = {}) {
     else if (c && (k === "b" || k === "B")) toggleBI("b", "bold");
     else if (c && (k === "i" || k === "I")) toggleBI("i", "ital");
     else if (k === "F5") presentIt();
+    else if (e.altKey && e.shiftKey && !c && (e.code === "KeyP" || k === "p" || k === "P")) presentIt();   // (Alt+Shift+P, as in Ross Reader)
     else if (c || e.altKey) done = false;
     else if (k === "Delete" || k === "Backspace") deleteSel();
     else if ((k === "Enter" || k === "F2") && st.sel && (st.shapes.find((x) => x.id === st.sel) || {}).t === "text") {
@@ -1056,7 +1057,7 @@ export async function openMarkup(file, ctx = {}) {
       L.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
       const doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
         standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href }).promise;
-      const { present } = await import("./present.js?v=1.9.22-d1.29.12");
+      const { present } = await import("./present.js?v=1.9.22-d1.29.13");
       root.hidden = true;
       const show = await present(doc, start, { onEnd: null });
       api.presenting = show;
