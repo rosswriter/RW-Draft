@@ -4,7 +4,7 @@
 import * as Store from "./store.js";
 import { ICONS } from "./icons.js";
 
-const VERSION = "0.1.1";
+const VERSION = "0.1.2";
 const PX = 96 / 72;                  // screen pixels per point at 100%
 const GAP = 14;                      // between pages
 
@@ -106,6 +106,7 @@ async function openBytes(bytes, name, extra = {}) {
   Object.assign(doc, { open: true, name, pages: r.pages, outline: r.outline, modified: false, handle: extra.handle || null, androidUri: extra.uri || null });
   textSel = null; hits = []; hitAt = -1; chosen = null;
   annots.clear();
+  pictures.clear();
   rendered.clear();
   tool = "text";
   showApp();
@@ -1054,6 +1055,8 @@ $("view").addEventListener("contextmenu", async (e) => {
   await annotsOn(p.page);
   const a = annotAt(p);
   const items = [];
+  const im = a ? null : await imageAt(p);     // a picture there: saved or copied, as in the Debian version
+  if (im) items.push({ label: "Save Picture\u2026", run: () => savePicture(im) }, { label: "Copy Picture", run: () => copyPicture(im) }, "-");
   if (a) {
     choose(a);
     items.push({ label: (a.contents ? "Its Comment\u2026" : "Comment\u2026"), key: "Shift+Click", run: () => openComment(a) });
@@ -1068,6 +1071,52 @@ $("view").addEventListener("contextmenu", async (e) => {
   }
   popMenu(items, e.clientX, e.clientY);
 });
+
+// ---- pictures in the PDF: Save Picture, Copy Picture (right-click, or press and hold on a tablet), Save All Pictures
+const pictures = new Map();          // page -> its pictures: where each is, its size
+async function imageAt(p) {
+  if (!pictures.has(p.page)) { try { pictures.set(p.page, await call("images", { n: p.page })); } catch (e) { pictures.set(p.page, []); } }
+  let best = null, area = 1e18;
+  for (const im of pictures.get(p.page)) {
+    const b = im.bbox;
+    if (p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3] || im.w < 8 || im.h < 8) continue;
+    const ar = (b[2] - b[0]) * (b[3] - b[1]);
+    if (ar < area) { area = ar; best = { ...im, page: p.page }; }
+  }
+  return best;
+}
+const baseName = () => (doc.name || "document").replace(/\.pdf$/i, "");
+async function savePicture(im) {
+  const r = await call("imageData", { n: im.page, i: im.i });
+  await saveOut(new Uint8Array(r.bytes), `${baseName()} - page ${im.page + 1} picture ${im.i + 1}.${r.ext}`, r.type);
+  if (!android()) status(`The picture saved: ${r.w} \u00d7 ${r.h} pixels, as ${r.ext === "jpg" ? "JPEG" : "PNG"}.`);
+}
+async function copyPicture(im) {
+  const r = await call("imageData", { n: im.page, i: im.i, png: true });
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([new Uint8Array(r.bytes)], { type: "image/png" }) })]);
+    status(`The picture copied (${r.w} \u00d7 ${r.h} pixels): paste it where you want it.`);
+  } catch (e) {
+    status("This " + (android() ? "tablet" : "browser") + " won't take a picture on its clipboard here: Save Picture keeps it as a file instead.");
+  }
+}
+async function saveAllPictures() {
+  status("Finding the pictures\u2026");
+  const r = await call("allImages");
+  const list = r.list;
+  if (!list.length) { await ask({ title: "Save All Pictures", text: "There are no pictures in this PDF.", cancel: null }); status(""); return; }
+  if (list.length === 1) {
+    const one = list[0];
+    await saveOut(new Uint8Array(one.bytes), `${baseName()} - page ${one.page + 1} picture ${one.k}.${one.ext}`, one.ext === "jpg" ? "image/jpeg" : "image/png");
+    return;
+  }
+  // (several: one zip file of them, as Android's save picker saves one file at a time)
+  const ok = await ask({ title: "Save All Pictures", text: `${list.length} pictures, saved together in one zip file (each named by its page).`, ok: "Save" });
+  if (!ok) return;
+  const files = list.map((x) => [`${baseName()} - page ${x.page + 1} picture ${x.k}.${x.ext}`, new Uint8Array(x.bytes)]);
+  await saveOut(zip(files), `${baseName()} - pictures.zip`, "application/zip");
+  if (!android()) status(`${list.length} pictures saved, in \u201c${baseName()} - pictures.zip\u201d.`);
+}
 
 // ---- comments exported, as in RW-Draft (and Ross PDF for Debian): Word or text
 async function exportComments() {
@@ -1193,7 +1242,7 @@ function zip(files) {
   let off = 0;
   const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
   for (const [name, text] of files) {
-    const n = enc.encode(name), d = enc.encode(text), c = crc(d);
+    const n = enc.encode(name), d = typeof text === "string" ? enc.encode(text) : text, c = crc(d);
     const head = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0)]);
     parts.push(head, n, d);
     central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), n);
@@ -1386,6 +1435,7 @@ const ACTIONS = {
   ellipse: { label: "Ellipse", key: "E", run: () => setTool("ellipse"), needs: true },
   pen: { label: "Pen", key: "P", run: () => setTool("pen"), needs: true },
   comment: { label: "Comment\u2026", key: "Ctrl+Alt+M", run: () => commentHere(), needs: true },
+  saveAllPictures: { label: "Save All Pictures\u2026", run: () => saveAllPictures(), needs: true },
   exportComments: { label: "Export Comments\u2026", run: () => exportComments(), needs: true },
   yourName: { label: "Your Name on Comments\u2026", run: async () => { const n = await ask({ title: "Your name", text: "The name put on your comments:", input: "text", value: prefs.get("author", ""), ok: "Keep" }); if (n && n.trim()) prefs.set("author", n.trim()); } },
   find: { label: "Find\u2026", key: "Ctrl+F", run: () => { const f = document.querySelector(".findbox"); f.focus(); f.select(); }, needs: true },
@@ -1407,7 +1457,7 @@ const ACTIONS = {
   about: { label: "About Ross PDF", run: () => ask({ title: "Ross PDF " + VERSION, text: "A PDF editor, the web version of Ross PDF for Debian and Ubuntu.\nMuPDF (AGPL) draws its pages.\n\n\u00a9 Jacob Ross", cancel: null }) },
 };
 const MENUS = [
-  ["File", ["open", "home", "-", "save", "saveCopy", "-", "close"]],
+  ["File", ["open", "home", "-", "save", "saveCopy", "-", "saveAllPictures", "-", "close"]],
   ["Edit", ["undo", "redo", "-", "copy", "del", "-", "find", "-", "select", "text"]],
   ["Comment", ["comment", "-", "highlight", "underline", "strike", "-", "note", "textbox", "line", "arrow", "rect", "ellipse", "pen", "-", "exportComments", "yourName"]],
   ["View", ["zoomIn", "zoomOut", "actual", "fitWidth", "fitPage", "-", "first", "last", "-", "side", "words", "dark", "-", ...UI_SIZES.map(([, v]) => "ui" + v), "uiBigger", "uiSmaller"]],

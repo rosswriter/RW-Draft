@@ -17,6 +17,79 @@ function text(n) {
   if (!texts.has(n)) texts.set(n, page(n).toStructuredText("preserve-whitespace,preserve-spans"));
   return texts.get(n);
 }
+function eachImage(n, fn) {
+  const st = page(n).toStructuredText("preserve-images");
+  try { st.walk({ onImageBlock(bbox, matrix, image) { fn(bbox, image); } }); }
+  finally { st.destroy && st.destroy(); }
+}
+// the page's pictures stored as JPEG (DCTDecode), by their size: given back exactly as they're kept, not made again
+function jpegsOn(n) {
+  const out = new Map();
+  if (!doc.isPDF || !doc.isPDF()) return out;
+  const seen = new Set();
+  const walk = (res, depth) => {
+    if (!res || res.isNull() || depth > 3) return;
+    const xo = res.get("XObject");
+    if (!xo || xo.isNull()) return;
+    xo.forEach((v) => {
+      const o = v.resolve ? v.resolve() : v;
+      if (!o || !(v.isStream() || o.isStream())) return;
+      const key = v.isIndirect && v.isIndirect() ? v.asIndirect() : null;
+      if (key != null) { if (seen.has(key)) return; seen.add(key); }
+      const sub = String(o.get("Subtype"));
+      if (sub === "/Form" || sub === "Form") { walk(o.get("Resources"), depth + 1); return; }
+      // its filters: the JPEG last, with at most a text wrapping (ASCII85 or hex) before it, unwrapped here
+      const f = o.get("Filter");
+      const filters = !f || f.isNull() ? [] : f.isArray() ? Array.from({ length: f.length }, (_, j) => String(f.get(j))) : [String(f)];
+      if (!filters.length || !/DCTDecode$/.test(filters[filters.length - 1])) return;
+      let raw = v.readRawStream().asUint8Array().slice();
+      for (const fl of filters.slice(0, -1).reverse().reverse()) {
+        if (/ASCII85Decode$/.test(fl)) raw = a85(raw);
+        else if (/ASCIIHexDecode$/.test(fl)) raw = ahx(raw);
+        else return;                         // (squeezed as well: the picture made again instead)
+      }
+      const k = o.get("Width").asNumber() + "x" + o.get("Height").asNumber();
+      if (raw && !out.has(k)) out.set(k, raw);
+    });
+  };
+  try { walk(page(n).getObject().get("Resources"), 0); } catch (e) { /* (a picture's file made again instead) */ }
+  return out;
+}
+function a85(b) {
+  const out = []; let t = 0, c = 0;
+  for (let i = 0; i < b.length; i++) {
+    const ch = b[i];
+    if (ch === 0x7e) break;                                    // "~>": the end
+    if (ch <= 0x20) continue;
+    if (ch === 0x7a && c === 0) { out.push(0, 0, 0, 0); continue; }   // "z": four noughts
+    if (ch < 0x21 || ch > 0x75) return null;
+    t = t * 85 + (ch - 33); c++;
+    if (c === 5) { out.push((t >>> 24) & 255, (t >>> 16) & 255, (t >>> 8) & 255, t & 255); t = 0; c = 0; }
+  }
+  if (c > 1) { for (let k = c; k < 5; k++) t = t * 85 + 84; const by = [(t >>> 24) & 255, (t >>> 16) & 255, (t >>> 8) & 255, t & 255]; out.push(...by.slice(0, c - 1)); }
+  return new Uint8Array(out);
+}
+function ahx(b) {
+  const hex = String.fromCharCode(...b).replace(/[^0-9a-fA-F>]/g, "").split(">")[0];
+  const out = new Uint8Array(Math.ceil(hex.length / 2));
+  for (let i = 0; i < out.length; i++) out[i] = parseInt((hex.substr(i * 2, 2) + "0").slice(0, 2), 16);
+  return out;
+}
+function picture(image, png, jpegs) {
+  if (!png && jpegs && !image.getImageMask()) {
+    const raw = jpegs.get(image.getWidth() + "x" + image.getHeight());
+    if (raw && raw[0] === 0xff && raw[1] === 0xd8) return { bytes: raw.slice(), type: "image/jpeg", ext: "jpg", w: image.getWidth(), h: image.getHeight() };
+  }
+  let pix = image.toPixmap();
+  const cs = pix.getColorSpace();
+  if (cs && !cs.isRGB() && !cs.isGray()) { const rgb = pix.convertToColorSpace(mupdf.ColorSpace.DeviceRGB); pix.destroy && pix.destroy(); pix = rgb; }
+  const n = pix.getNumberOfComponents ? pix.getNumberOfComponents() : 3;
+  const photo = false;              // (anything not kept as JPEG: a PNG, nothing lost)
+  const bytes = pix.asPNG();
+  const out = { bytes: new Uint8Array(bytes).slice(), type: photo ? "image/jpeg" : "image/png", ext: photo ? "jpg" : "png", w: pix.getWidth(), h: pix.getHeight() };
+  pix.destroy && pix.destroy();
+  return out;
+}
 function forget() {
   for (const p of pages.values()) try { p.destroy(); } catch (e) { /* gone */ }
   for (const t of texts.values()) try { t.destroy(); } catch (e) { /* gone */ }
@@ -151,6 +224,36 @@ const cmds = {
     return hits;
   },
   pageText({ n }) { return text(n).asText(); },
+  // the pictures on a page: where each is, and its own size (Save Picture, Copy Picture, Save All Pictures)
+  images({ n }) {
+    const out = [];
+    eachImage(n, (bbox, image) => { out.push({ i: out.length, bbox: [bbox[0], bbox[1], bbox[2], bbox[3]], w: image.getWidth(), h: image.getHeight() }); });
+    return out;
+  },
+  // one picture, as a file: a photograph as JPEG, anything with see-through parts or few colours as PNG
+  imageData({ n, i, png }) {
+    let got = null, k = 0;
+    const jpegs = png ? null : jpegsOn(n);
+    eachImage(n, (bbox, image) => { if (k++ === i && !got) got = picture(image, png, jpegs); });
+    if (!got) throw new Error("That picture isn't there now");
+    return { bytes: got.bytes.buffer, type: got.type, ext: got.ext, w: got.w, h: got.h, transfer: [got.bytes.buffer] };
+  },
+  // every picture in the PDF (Save All Pictures): page by page, each as a file
+  allImages() {
+    const out = [], transfer = [];
+    for (let n = 0; n < doc.countPages(); n++) {
+      let k = 0;
+      const jpegs = jpegsOn(n);
+      eachImage(n, (bbox, image) => {
+        k++;
+        if (image.getWidth() < 8 || image.getHeight() < 8) return;      // (dots and rules: not pictures)
+        const p = picture(image, false, jpegs);
+        out.push({ page: n, k, bytes: p.bytes.buffer, ext: p.ext });
+        transfer.push(p.bytes.buffer);
+      });
+    }
+    return { list: out, transfer };
+  },
   links({ n }) {
     return (page(n).getLinks() || []).map((l) => {
       let to = -1;
