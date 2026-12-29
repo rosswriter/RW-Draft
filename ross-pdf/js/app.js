@@ -1368,7 +1368,7 @@ $("view").addEventListener("dblclick", (e) => {
 });
 async function chooseWord(p) {
   const r = await call("word", { n: p.page, p: [p.x, p.y] });
-  if (!r) return;
+  if (!r || !(r.text || "").trim()) return;             // (no word there: a picture, empty paper)
   textSel = { page: p.page, a: r.a, b: r.b, boxes: r.boxes, text: r.text };
   drawMarks();
   status("Chosen: \u201c" + r.text.trim() + "\u201d. Ctrl+C copies it.");
