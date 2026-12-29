@@ -854,7 +854,9 @@ async function openComment(a) {
   let quote = a.quote || "";
   if (!quote && ["Highlight", "Underline", "StrikeOut", "Squiggly"].includes(a.type)) quote = await call("wordsUnder", { n: a.page, i: a.i });
   if (!quote && a.type === "FreeText") quote = a.contents;
-  buildComment({ page: a.page, near: a.rect, quote, html: a.html || "", plain: a.type === "FreeText" ? "" : a.contents, who: a.author || author(), when: a.modified, annot: a, title: (KIND[a.type] || "Comment") + " \u00b7 page " + (a.page + 1) });
+  // (the name over a comment is its writer's; a mark with no comment yet: the one about to write it)
+  const hasComment = !!(a.html || (a.type !== "FreeText" && (a.contents || "").trim()));
+  buildComment({ page: a.page, near: a.rect, quote, html: a.html || "", plain: a.type === "FreeText" ? "" : a.contents, who: hasComment ? a.author || author() : author(), when: a.modified, annot: a, title: (KIND[a.type] || "Comment") + " \u00b7 page " + (a.page + 1) });
 }
 async function openCommentOn(page, on, quote) {
   closeComment(true);
