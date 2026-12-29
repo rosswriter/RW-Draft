@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ross PDF</title>
+<meta name="theme-color" content="#0b2257">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<!-- the start screen: the recent files, in RW-Draft's blue design -->
+<section id="start" aria-label="Recent files">
+  <div class="col">
+    <header class="shead">
+      <div class="badge"><span>RP</span><i></i></div>
+      <div><h1>Ross PDF</h1><div class="ver" id="ver"></div></div>
+      <div class="date" id="today"></div>
+    </header>
+    <div class="sbar">
+      <h2>Recent</h2>
+      <button class="chip on" data-f="All">All</button>
+      <button class="chip" data-f="Pinned">Pinned</button>
+      <button class="chip" data-f="This Week">This Week</button>
+      <button class="chip" data-f="Marked Up">Marked Up</button>
+      <input id="sfind" type="search" placeholder="Type to find a recent file…" autocomplete="off">
+    </div>
+    <div id="slist" class="slist" tabindex="0"></div>
+    <footer class="sfoot">
+      <button class="sbtn" id="sclear" title="Take every file off the list (pinned ones stay)">Clear All</button>
+      <span class="ssep"></span>
+      <button class="sbtn" id="ssmall" title="Smaller writing here">A−</button>
+      <button class="sbtn" id="sbig" title="Bigger writing here">A+</button>
+      <span class="ssep"></span>
+      <label class="stog"><input type="checkbox" id="sdark"><i></i>Darker blue</label>
+      <span class="skeys">↑ ↓ choose · Enter open · Del remove · P pin · double-click anywhere: open</span>
+      <span class="sgrow"></span>
+      <button class="big" id="sopen">Open Other…</button>
+    </footer>
+  </div>
+</section>
+
+<!-- the document -->
+<section id="app" hidden>
+  <nav id="menubar" class="menubar"></nav>
+  <div id="toolbar" class="toolbar"></div>
+  <div class="main">
+    <aside id="side" class="side">
+      <div class="tabs"><button data-tab="thumbs" class="on">Pages</button><button data-tab="outline">Bookmarks</button></div>
+      <div id="thumbs" class="thumbs" tabindex="0"></div>
+      <div id="outline" class="outline" hidden></div>
+      <div class="grip" id="sidegrip" title="Drag to make the panel wider or narrower"></div>
+    </aside>
+    <div id="view" class="view" tabindex="0">
+      <div id="pages" class="pages"></div>
+    </div>
+  </div>
+  <footer id="status" class="status"><span id="statustext">Ready.</span><span id="pageof"></span></footer>
+</section>
+
+<div id="ask" class="ask" hidden></div>
+<div id="tip" class="tip" hidden></div>
+<input type="file" id="filein" accept="application/pdf,.pdf" hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

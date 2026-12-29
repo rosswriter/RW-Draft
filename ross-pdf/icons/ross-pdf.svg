@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#2563eb"/>
+  <path d="M150 96h150l70 70v250a20 20 0 0 1-20 20H150a20 20 0 0 1-20-20V116a20 20 0 0 1 20-20z" fill="#fff"/>
+  <path d="M300 96v54a16 16 0 0 0 16 16h54z" fill="#bfd3fb"/>
+  <rect x="170" y="210" width="150" height="16" rx="8" fill="#f5c518"/>
+  <rect x="170" y="250" width="172" height="12" rx="6" fill="#c7d2e3"/>
+  <rect x="170" y="282" width="140" height="12" rx="6" fill="#c7d2e3"/>
+  <text x="256" y="400" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="86" fill="#2563eb">RP</text>
+</svg>

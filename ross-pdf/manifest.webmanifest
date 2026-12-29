@@ -1,0 +1,17 @@
+{
+  "name": "Ross PDF",
+  "short_name": "Ross PDF",
+  "description": "Read, mark up and comment on PDFs: highlights, notes, shapes, comments with bullets and numbering, exported to Word.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef3fb",
+  "theme_color": "#2563eb",
+  "file_handlers": [{ "action": "./", "accept": { "application/pdf": [".pdf"] } }],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/ross-pdf.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
