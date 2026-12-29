@@ -913,12 +913,27 @@ function buildComment(c) {
   x = Math.max(6, Math.min(x, window.innerWidth - bw - 6));
   const y = Math.max(6, Math.min(nr.t - 10, window.innerHeight - bh - 6));
   Object.assign(box.style, { left: x + "px", top: y + "px" });
-  commentBox = { box, ed, c };
+  commentBox = { box, ed, c, y };
   ed.focus();
+  fitComment();
   const range = document.createRange(); range.selectNodeContents(ed); range.collapse(false);
   const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
   status("Comment: B, I, U, bullets and numbering (Tab and Shift+Tab for the level). Ctrl+Enter or a click elsewhere keeps it; Esc leaves it.");
 }
+// the on-screen keyboard takes the bottom of the screen: the comment box kept above it, its writing space smaller if need be
+function fitComment() {
+  if (!commentBox) return;
+  const { box, ed } = commentBox;
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const top = window.visualViewport ? window.visualViewport.offsetTop : 0;
+  ed.style.maxHeight = "";
+  let bh = box.offsetHeight;
+  if (bh > vh - 12) { ed.style.maxHeight = Math.max(48, ed.offsetHeight - (bh - (vh - 12))) + "px"; bh = box.offsetHeight; }
+  const y = Math.max(top + 6, Math.min(commentBox.y, top + vh - bh - 6));
+  box.style.top = y + "px";
+}
+window.addEventListener("resize", fitComment);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", fitComment);
 function cleanHtml(h) {
   // (Ross PDF for Debian keeps Qt's own HTML: only its body, its lists and its bold, italic, underlining kept)
   const t = document.createElement("template");
