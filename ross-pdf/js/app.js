@@ -4,7 +4,7 @@
 import * as Store from "./store.js";
 import { ICONS } from "./icons.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const PX = 96 / 72;                  // screen pixels per point at 100%
 const GAP = 14;                      // between pages
 
@@ -39,6 +39,12 @@ const prefs = {
   set(k, v) { try { localStorage.setItem("rosspdf." + k, JSON.stringify(v)); } catch (e) { /* (private window) */ } },
 };
 function status(t) { $("statustext").textContent = t; }
+// the interface size, as RW-Draft's (View ▸ Interface Size): menus, bars, panels, comment boxes and questions; the
+// pages keep their own zoom. A box floating over the pages is placed in screen pixels: put() turns those into its own.
+const UI_SIZES = [["Small", 90], ["Normal", 100], ["Large", 115], ["Larger", 130], ["Largest", 150]];
+const uiz = () => Math.min(2, Math.max(0.8, (+prefs.get("ui", 100) || 100) / 100));
+function applyUiSize() { document.documentElement.style.setProperty("--uiz", String(uiz())); }
+function put(el, left, top) { const z = uiz(); if (left != null) el.style.left = left / z + "px"; if (top != null) el.style.top = top / z + "px"; }
 const android = () => !!window.RPBridge;
 
 // a question, as the Debian version's dialogs (OK / Cancel, or a word to type)
@@ -917,12 +923,12 @@ function buildComment(c) {
   // beside what it's on: to its right if there's room, otherwise to its left
   const pg = $("pages").children[c.page].getBoundingClientRect(), sc = cssScale(), P = doc.pages[c.page];
   const nr = { l: pg.left + (c.near[0] - P.x) * sc, t: pg.top + (c.near[1] - P.y) * sc, r: pg.left + (c.near[2] - P.x) * sc };
-  const bw = box.offsetWidth, bh = box.offsetHeight;
+  const bw = box.offsetWidth * uiz(), bh = box.offsetHeight * uiz();
   let x = nr.r + 14;
   if (x + bw > window.innerWidth - 6) x = nr.l - bw - 14;
   x = Math.max(6, Math.min(x, window.innerWidth - bw - 6));
   const y = Math.max(6, Math.min(nr.t - 10, window.innerHeight - bh - 6));
-  Object.assign(box.style, { left: x + "px", top: y + "px" });
+  put(box, x, y);
   commentBox = { box, ed, c, y };
   ed.focus();
   fitComment();
@@ -937,10 +943,11 @@ function fitComment() {
   const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
   const top = window.visualViewport ? window.visualViewport.offsetTop : 0;
   ed.style.maxHeight = "";
-  let bh = box.offsetHeight;
-  if (bh > vh - 12) { ed.style.maxHeight = Math.max(48, ed.offsetHeight - (bh - (vh - 12))) + "px"; bh = box.offsetHeight; }
+  const z = uiz();
+  let bh = box.offsetHeight * z;
+  if (bh > vh - 12) { ed.style.maxHeight = Math.max(48, ed.offsetHeight - (bh - (vh - 12)) / z) + "px"; bh = box.offsetHeight * z; }
   const y = Math.max(top + 6, Math.min(commentBox.y, top + vh - bh - 6));
-  box.style.top = y + "px";
+  put(box, null, y);
 }
 window.addEventListener("resize", fitComment);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", fitComment);
@@ -1017,7 +1024,7 @@ function hoverAt(e) {
   const a = p ? annotAt(p) : null;
   const tip = $("tip");
   if (!a || !(a.contents || "").trim() || a.type === "FreeText") { tip.hidden = true; tipAt = null; return; }
-  if (tipAt === a) { Object.assign(tip.style, { left: Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 6) + "px", top: Math.min(e.clientY + 16, window.innerHeight - tip.offsetHeight - 6) + "px" }); return; }
+  if (tipAt === a) { put(tip, Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth * uiz() - 6), Math.min(e.clientY + 16, window.innerHeight - tip.offsetHeight * uiz() - 6)); return; }
   tipAt = a;
   tip.innerHTML = "";
   const show = (quote) => {
@@ -1028,7 +1035,7 @@ function hoverAt(e) {
     if (a.modified) by.append(el("span", "cwhen", " \u00b7 " + new Date(a.modified).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })));
     tip.append(by, el("div", "ctext", a.contents));
     tip.hidden = false;
-    Object.assign(tip.style, { left: Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 6) + "px", top: Math.min(e.clientY + 16, window.innerHeight - tip.offsetHeight - 6) + "px" });
+    put(tip, Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth * uiz() - 6), Math.min(e.clientY + 16, window.innerHeight - tip.offsetHeight * uiz() - 6));
   };
   if (a.quote) show(a.quote);
   else if (["Highlight", "Underline", "StrikeOut"].includes(a.type)) call("wordsUnder", { n: a.page, i: a.i }).then(show);
@@ -1391,6 +1398,9 @@ const ACTIONS = {
   actual: { label: "Actual Size", key: "Ctrl+1", run: () => setZoom(1), needs: true },
   side: { label: "Side Panel", key: "F4", run: () => toggleSide(), check: () => !$("side").classList.contains("closed") },
   words: { label: "Words on the Toolbar", run: () => { const on = !prefs.get("words", false); prefs.set("words", on); $("toolbar").classList.toggle("words", on); }, check: () => prefs.get("words", false) },
+  ...Object.fromEntries(UI_SIZES.map(([l, v]) => ["ui" + v, { label: `Interface Size: ${l} (${v}%)`, run: () => setUiSize(v), check: () => (+prefs.get("ui", 100) || 100) === v }])),
+  uiBigger: { label: "Interface Larger", key: "Ctrl+Alt+=", run: () => stepUi(1) },
+  uiSmaller: { label: "Interface Smaller", key: "Ctrl+Alt+\u2212", run: () => stepUi(-1) },
   dark: { label: "Dark", run: () => { const on = !document.documentElement.classList.contains("dark"); prefs.set("dark", on); document.documentElement.classList.toggle("dark", on); }, check: () => document.documentElement.classList.contains("dark") },
   first: { label: "First Page", key: "Home", run: () => goToPage(0), needs: true },
   last: { label: "Last Page", key: "End", run: () => goToPage(doc.pages.length - 1), needs: true },
@@ -1400,7 +1410,7 @@ const MENUS = [
   ["File", ["open", "home", "-", "save", "saveCopy", "-", "close"]],
   ["Edit", ["undo", "redo", "-", "copy", "del", "-", "find", "-", "select", "text"]],
   ["Comment", ["comment", "-", "highlight", "underline", "strike", "-", "note", "textbox", "line", "arrow", "rect", "ellipse", "pen", "-", "exportComments", "yourName"]],
-  ["View", ["zoomIn", "zoomOut", "actual", "fitWidth", "fitPage", "-", "first", "last", "-", "side", "words", "dark"]],
+  ["View", ["zoomIn", "zoomOut", "actual", "fitWidth", "fitPage", "-", "first", "last", "-", "side", "words", "dark", "-", ...UI_SIZES.map(([, v]) => "ui" + v), "uiBigger", "uiSmaller"]],
   ["Help", ["about"]],
 ];
 let openMenu = null;
@@ -1419,8 +1429,7 @@ function popMenu(items, x, y, from) {
   });
   document.body.append(m);
   const r = m.getBoundingClientRect();
-  m.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + "px";
-  m.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + "px";
+  put(m, Math.max(4, Math.min(x, window.innerWidth - r.width - 4)), Math.max(4, Math.min(y, window.innerHeight - r.height - 4)));
   openMenu = { m, from };
   if (from) from.classList.add("open");
 }
@@ -1525,6 +1534,8 @@ document.addEventListener("keydown", (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
   if (ctrl && k === "o") { e.preventDefault(); chooseFile(); return; }
+  if (ctrl && e.altKey && (k === "=" || k === "+")) { e.preventDefault(); stepUi(1); return; }
+  if (ctrl && e.altKey && (k === "-" || k === "_")) { e.preventDefault(); stepUi(-1); return; }
   if ($("app").hidden) return;
   if (ctrl && k === "s") { e.preventDefault(); e.shiftKey ? saveCopy() : save(); return; }
   if (ctrl && k === "w") { e.preventDefault(); closeDoc(); return; }
@@ -1591,3 +1602,16 @@ async function markOrTool(t) {
   if (textSel && textSel.text) { await markText(MARK_TOOLS[t]); return; }
   setTool(t);
 }
+
+function setUiSize(v) {
+  prefs.set("ui", v);
+  applyUiSize();
+  if (doc.open) relayout(false);      // (the panel and bars take a different room: the pages fitted again)
+  status("Interface size " + v + "%.");
+}
+function stepUi(d) {
+  const vals = UI_SIZES.map(([, v]) => v), cur = +prefs.get("ui", 100) || 100;
+  let k = vals.indexOf(cur); if (k < 0) k = 1;
+  setUiSize(vals[Math.max(0, Math.min(vals.length - 1, k + d))]);
+}
+applyUiSize();

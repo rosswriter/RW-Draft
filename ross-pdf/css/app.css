@@ -99,7 +99,7 @@ button { font: inherit; color: inherit; }
 .tsep { width: 1px; height: 24px; background: var(--line); margin: 0 5px; flex: none; }
 .zoombox { width: 76px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: 13px var(--ui); text-align: center; }
 .pagebox { width: 56px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: 13px var(--ui); text-align: center; }
-.findbox { width: 170px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: 13px var(--ui); margin-left: auto; }
+.findbox { width: auto; min-width: 90px; max-width: 220px; flex: 1 1 90px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: 13px var(--ui); margin-left: auto; }
 .main { flex: 1; display: flex; min-height: 0; }
 .side { width: 190px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; position: relative; flex: none; }
 .side.closed { display: none; }
@@ -169,3 +169,10 @@ button { font: inherit; color: inherit; }
 /* a menu never wider than the screen; on a phone, without its keys */
 .menu { max-width: calc(100vw - 8px); }
 @media (max-width: 520px) { .menu button .k { display: none; } }
+/* the interface size (View ▸ Interface Size): the bars, the panel, menus, comment boxes, bubbles and questions; the pages keep their zoom */
+:root { --uiz: 1; }
+.menubar, .toolbar, aside#side, #status, .menu, .cbox, .tip, .askbox { zoom: var(--uiz); }
+.menu { max-width: calc((100vw - 8px) / var(--uiz)); max-height: calc((100vh - 8px) / var(--uiz)); overflow-y: auto; }
+.cbox { max-width: calc((100vw - 12px) / var(--uiz)); }
+.askbox { max-width: calc((100vw - 24px) / var(--uiz)); }
+.toolbar { flex-wrap: wrap; row-gap: 2px; overflow-x: visible; }   /* (larger sizes, narrower screens: rows, nothing out of sight) */
