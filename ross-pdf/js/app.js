@@ -145,6 +145,14 @@ $("filein").onchange = async () => { const f = $("filein").files[0]; if (f) awai
 const incoming = new Map();
 window.__rpBegin = (id, name, uri) => { incoming.set(id, { name, uri, parts: [] }); return true; };
 window.__rpChunk = (id, b64) => { const f = incoming.get(id); if (f) f.parts.push(b64); return true; };
+// the app's save picker, done: where it went (null: not saved)
+let androidSaving = null;
+window.__rpSaved = (uri, name) => {
+  if (!uri) { status("Not saved."); androidSaving = null; return; }
+  if (androidSaving === "doc") { doc.androidUri = uri; if (name) doc.name = name; doc.modified = false; call("saved"); }
+  androidSaving = null;
+  status("Saved: \u201c" + (name || "") + "\u201d.");
+};
 window.__rpEnd = (id) => {
   const f = incoming.get(id);
   if (!f) return false;
@@ -180,7 +188,8 @@ async function save() {
   if (android()) {
     const r = toAndroid(bytes, doc.androidUri, doc.name);
     status(r === "ok" ? "Saved." : r === "picker" ? "Choose where to save it\u2026" : "Couldn't save: " + r);
-    if (r === "ok") doc.modified = false;
+    if (r === "ok") { doc.modified = false; call("saved"); }
+    if (r === "picker") androidSaving = "doc";
     return;
   }
   if (doc.handle && doc.handle.createWritable) {
@@ -1402,6 +1411,7 @@ function tbButton(icon, act, word, extra = {}) {
   b.innerHTML = ICONS[icon] + `<span class="w">${word}</span>`;
   b.title = a.label.replace("\u2026", "") + (a.key ? "  (" + a.key + ")" : "");
   b.onclick = () => a.run();
+  b.dataset.act = act;
   Object.entries(extra).forEach(([k, v]) => { b.dataset[k] = v; });
   $("toolbar").append(b);
   return b;
@@ -1534,7 +1544,7 @@ window.__rpBack = () => {
   if (openMenu) { closeMenu(); return true; }
   if (commentBox) { closeComment(false); return true; }
   if (chosen) { choose(null); return true; }
-  if (!$("ask").hidden) { $("ask").hidden = true; return true; }
+  if (!$("ask").hidden) { const c = $("ask").querySelector(".askbtns button:not(.go)"); if (c) c.click(); else $("ask").hidden = true; return true; }
   if (textSel) { textSel = null; drawMarks(); return true; }
   if (doc.open) { closeDoc(); return true; }
   return false;
