@@ -842,15 +842,23 @@ async function commentHere() {
   if (textSel && textSel.text) { const r = await markText("Highlight"); if (r) openComment(chosen || r); return; }
   status("Choose something (or words), then Ctrl+Alt+M; or Shift+click anything to comment on it.");
 }
+// the name on comments: asked once (a tablet has no login name to go by), kept; Comment ▸ Your Name on Comments changes it
+async function nameOnce() {
+  if (prefs.get("author", "")) return;
+  const n = await ask({ title: "Your name on comments", text: "The name put on your comments (Comment \u25b8 Your Name on Comments changes it):", input: "text", value: "", ok: "Keep", cancel: "Not Now" });
+  prefs.set("author", n && n.trim() ? n.trim() : "Me");
+}
 async function openComment(a) {
   closeComment(true);
+  await nameOnce();
   let quote = a.quote || "";
   if (!quote && ["Highlight", "Underline", "StrikeOut", "Squiggly"].includes(a.type)) quote = await call("wordsUnder", { n: a.page, i: a.i });
   if (!quote && a.type === "FreeText") quote = a.contents;
   buildComment({ page: a.page, near: a.rect, quote, html: a.html || "", plain: a.type === "FreeText" ? "" : a.contents, who: a.author || author(), when: a.modified, annot: a, title: (KIND[a.type] || "Comment") + " \u00b7 page " + (a.page + 1) });
 }
-function openCommentOn(page, on, quote) {
+async function openCommentOn(page, on, quote) {
   closeComment(true);
+  await nameOnce();
   buildComment({ page, near: on, quote, html: "", plain: "", who: author(), when: 0, annot: null, on, title: "Comment \u00b7 page " + (page + 1) });
 }
 function buildComment(c) {
@@ -1028,6 +1036,8 @@ $("view").addEventListener("pointerleave", () => { $("tip").hidden = true; tipAt
 
 // ---- the right-click menu on the page (and a long press with Choose and Move)
 $("view").addEventListener("contextmenu", async (e) => {
+  // (a finger held still while drawing or marking: no menu; a press and hold with Choose Text: the menu)
+  if (dragging && !dragging.touchWait) { e.preventDefault(); return; }
   if (!doc.open) return;
   const p = pagePoint(e);
   if (!p) return;

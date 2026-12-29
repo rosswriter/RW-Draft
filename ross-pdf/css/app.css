@@ -166,3 +166,6 @@ button { font: inherit; color: inherit; }
 .ctext { white-space: pre-wrap; line-height: 1.35; }
 /* a narrow window (a phone, a tablet upright): the toolbar's buttons in rows, none out of sight */
 @media (max-width: 1000px) { .toolbar { flex-wrap: wrap; row-gap: 2px; overflow-x: visible; } }
+/* a menu never wider than the screen; on a phone, without its keys */
+.menu { max-width: calc(100vw - 8px); }
+@media (max-width: 520px) { .menu button .k { display: none; } }
