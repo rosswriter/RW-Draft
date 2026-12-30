@@ -187,6 +187,30 @@ const cmds = {
     try { title = doc.getMetaData("info:Title") || ""; } catch (e) { title = ""; }
     return { pages: sizes(), outline: ol, title, isPdf: !!doc.isPDF && doc.isPDF() };
   },
+  // pages turned by a quarter (90), the other way (-90) or half round (180), Undo-able: the pages' sizes now
+  rotatePages({ list, by }) {
+    if (!doc.isPDF || !doc.isPDF()) throw new Error("Only a PDF's pages can be turned");
+    checkpoint();
+    for (const n of list) {
+      const obj = page(n).getObject();
+      const cur = obj.getInheritable("Rotate");
+      const r = cur && !cur.isNull() ? cur.asNumber() : 0;
+      obj.put("Rotate", (((r + by) % 360) + 360) % 360);
+    }
+    forget();
+    return { pages: sizes() };
+  },
+  // pages put in a new order (order[i]: the page that is now i-th), Undo-able: the pages' sizes, as at opening
+  movePages({ order }) {
+    if (!doc.isPDF || !doc.isPDF()) throw new Error("Only a PDF's pages can be moved");
+    const n = doc.countPages();
+    if (!Array.isArray(order) || order.length !== n || new Set(order).size !== n) throw new Error("Not a whole order of the pages");
+    checkpoint();
+    forget();
+    doc.rearrangePages(order);
+    forget();
+    return { pages: sizes() };
+  },
   // a page drawn at a scale (pixels per point): its pixels, handed over
   render({ n, scale }) {
     const pix = page(n).toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true);

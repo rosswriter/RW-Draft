@@ -2,7 +2,7 @@
 // (for at most 2.5 s) so a new version arrives; the rest comes from the kept copy, made again for each version.
 // Its own cache names ("rosspdf-"), so the other apps' offline copies on the same site are never touched.
 const PREFIX = "rosspdf-";
-const CACHE = PREFIX + "0.1.2";
+const CACHE = PREFIX + "0.1.3";
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/app.css", "js/app.js", "js/worker.js", "js/store.js", "js/icons.js",
   "vendor/mupdf/mupdf.js", "vendor/mupdf/mupdf-wasm.js", "vendor/mupdf/mupdf-wasm.wasm",
   "icons/ross-pdf.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",

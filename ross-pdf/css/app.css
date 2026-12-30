@@ -176,3 +176,24 @@ button { font: inherit; color: inherit; }
 .cbox { max-width: calc((100vw - 12px) / var(--uiz)); }
 .askbox { max-width: calc((100vw - 24px) / var(--uiz)); }
 .toolbar { flex-wrap: wrap; row-gap: 2px; overflow-x: visible; }   /* (larger sizes, narrower screens: rows, nothing out of sight) */
+
+/* ---- the Pages panel: chosen pages, a drag's line, its picture under the finger */
+#thumbs { position: relative; }
+#thumbs .th { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 6px; padding: 4px 2px; }
+#thumbs .th.sel { background: rgba(37, 99, 235, .16); outline: 2px solid #2563eb; }
+#thumbs .th.dragging { opacity: .35; }
+.dropline { position: absolute; left: 6px; right: 6px; height: 4px; border-radius: 2px; background: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.25); pointer-events: none; z-index: 5; }
+.thghost { position: fixed; z-index: 90; pointer-events: none; opacity: .9; background: #fff; padding: 3px; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.thghost b { position: absolute; right: -8px; top: -8px; background: #2563eb; color: #fff; border-radius: 10px; padding: 1px 7px; font: 600 12px var(--ui); }
+/* ---- chosen words by finger: big handles (a wide area to take hold of), the bar, the magnifier */
+.selhandle { position: absolute; width: 52px; height: 58px; margin-left: -26px; margin-top: 0; z-index: 6; touch-action: none; }
+.selhandle i { position: absolute; left: 50%; top: 0; width: 26px; height: 26px; margin: 6px 0 0 -13px; background: #2563eb; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.selhandle.a i { border-radius: 50% 0 50% 50%; }
+.selhandle.b i { border-radius: 0 50% 50% 50%; }
+.selhandle::before { content: ""; position: absolute; left: 50%; top: -2px; width: 2px; height: 10px; margin-left: -1px; background: #2563eb; }
+.selbar { position: absolute; z-index: 7; display: flex; gap: 2px; background: #1f2937; border-radius: 10px; padding: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.35); white-space: nowrap; zoom: var(--uiz); }
+.selbar button { background: none; border: 0; color: #fff; font: 600 14px var(--ui); padding: 9px 11px; border-radius: 7px; min-height: 40px; }
+.selbar button:active { background: rgba(255,255,255,.18); }
+.loupe { position: fixed; z-index: 95; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.4); border: 2px solid #fff; pointer-events: none; background: #fff; }
+.loupe canvas { display: block; }
+.loupe i { position: absolute; left: 50%; top: 12px; bottom: 12px; width: 2px; margin-left: -1px; background: #2563eb; }

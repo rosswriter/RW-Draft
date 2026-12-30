@@ -4,7 +4,7 @@
 import * as Store from "./store.js";
 import { ICONS } from "./icons.js";
 
-const VERSION = "0.1.2";
+const VERSION = "0.1.3";
 const PX = 96 / 72;                  // screen pixels per point at 100%
 const GAP = 14;                      // between pages
 
@@ -107,6 +107,7 @@ async function openBytes(bytes, name, extra = {}) {
   textSel = null; hits = []; hitAt = -1; chosen = null;
   annots.clear();
   pictures.clear();
+  thumbSel.clear();
   rendered.clear();
   tool = "text";
   showApp();
@@ -510,6 +511,7 @@ $("view").addEventListener("pointercancel", lift);
 let thumbObs = null;
 function buildThumbs() {
   const t = $("thumbs");
+  const keep = t.scrollTop;                      // (made again, as after Undo: it stays scrolled where it was)
   t.innerHTML = "";
   if (thumbObs) thumbObs.disconnect();
   const W = Math.max(60, $("side").clientWidth - 40);
@@ -535,10 +537,11 @@ function buildThumbs() {
     const ph = el("div", "ph");
     ph.style.width = W + "px"; ph.style.height = (W * p.h / p.w) + "px";
     d.append(ph, el("span", null, String(k + 1)));
-    d.onclick = () => goToPage(k);
+    if (thumbSel.has(k)) d.classList.add("sel");
     t.append(d);
     thumbObs.observe(d);
   });
+  t.scrollTop = keep;
 }
 function markThumb() {
   document.querySelectorAll("#thumbs .th").forEach((d) => d.classList.toggle("on", +d.dataset.page === current));
@@ -588,8 +591,27 @@ function pagePoint(e) {
   const sc = cssScale();
   return { page: k, x: (e.clientX - r.left) / sc + doc.pages[k].x, y: (e.clientY - r.top) / sc + doc.pages[k].y };
 }
+// what a finger can pick up and move (not words' marks, which belong to their words)
+const PICKUP = { Square: 1, Circle: 1, Line: 1, Ink: 1, FreeText: 1, Text: 1, Stamp: 1, Polygon: 1, PolyLine: 1, FileAttachment: 1 };
+// a finger on an object (or a handle of the chosen one): the page mustn't scroll away under it
+$("view").addEventListener("touchstart", (e) => {
+  if (e.touches.length !== 1 || !doc.open) return;
+  const t = e.touches[0];
+  lastPointer = "touch";
+  const target = document.elementFromPoint(t.clientX, t.clientY);
+  const pgEl = target && target.closest && target.closest(".page");
+  if (handleAt(t.clientX, t.clientY)) { e.preventDefault(); return; }
+  if (!pgEl || tool !== "select") return;
+  const r = pgEl.getBoundingClientRect(), k = +pgEl.dataset.page, sc = cssScale();
+  const p = { page: k, x: (t.clientX - r.left) / sc + doc.pages[k].x, y: (t.clientY - r.top) / sc + doc.pages[k].y };
+  if (annotAt(p)) e.preventDefault();
+}, { passive: false });
+$("view").addEventListener("touchmove", (e) => {
+  if (dragging && (dragging.move || dragging.handle || dragging.shape || dragging.text)) e.preventDefault();
+}, { passive: false });
 // the marks over the pages: chosen words, words found, the chosen comment or mark (its handles), what's being drawn
 function drawMarks() {
+  queueMicrotask(selUi);
   const sc = cssScale();
   document.querySelectorAll(".page .marks").forEach((m) => { m.innerHTML = ""; });
   const marksOf = (page) => { const d = $("pages").children[page]; return d ? d.querySelector(".marks") : null; };
@@ -621,7 +643,8 @@ function drawMarks() {
     if (g) {
       const [x0, y0] = P(chosen.page, r[0], r[1]), [x1, y1] = P(chosen.page, r[2], r[3]);
       svgEl(g, "rect", { x: x0 - 3, y: y0 - 3, width: x1 - x0 + 6, height: y1 - y0 + 6, class: "mk-chosen" });
-      handlesOf(chosen, r).forEach(([hx, hy]) => { const [vx, vy] = P(chosen.page, hx, hy); svgEl(g, "rect", { x: vx - 5, y: vy - 5, width: 10, height: 10, class: "mk-handle" }); });
+      const hz = lastPointer === "touch" ? 9 : 5;      // (a finger's: bigger, round)
+      handlesOf(chosen, r).forEach(([hx, hy]) => { const [vx, vy] = P(chosen.page, hx, hy); svgEl(g, "rect", { x: vx - hz, y: vy - hz, width: 2 * hz, height: 2 * hz, rx: lastPointer === "touch" ? hz : 0, class: "mk-handle" }); });
     }
   }
   if (dragging && dragging.shape) {
@@ -674,7 +697,7 @@ function handleAt(cx, cy) {
   const hs = handlesOf(chosen, chosen.rect);
   for (let k = 0; k < hs.length; k++) {
     const vx = box.left + (hs[k][0] - pg.x) * sc, vy = box.top + (hs[k][1] - pg.y) * sc;
-    if (Math.hypot(vx - cx, vy - cy) < 12) return { k, line: chosen.type === "Line" };
+    if (Math.hypot(vx - cx, vy - cy) < (lastPointer === "touch" ? 28 : 12)) return { k, line: chosen.type === "Line" };
   }
   return null;
 }
@@ -1048,6 +1071,7 @@ $("view").addEventListener("pointerleave", () => { $("tip").hidden = true; tipAt
 $("view").addEventListener("contextmenu", async (e) => {
   // (a finger held still while drawing or marking: no menu; a press and hold with Choose Text: the menu)
   if (dragging && !dragging.touchWait) { e.preventDefault(); return; }
+  if (e.pointerType === "touch" && tool === "text" && !e.__more) { e.preventDefault(); return; }   // (the words chosen, their bar shown)
   if (!doc.open) return;
   const p = pagePoint(e);
   if (!p) return;
@@ -1069,6 +1093,9 @@ $("view").addEventListener("contextmenu", async (e) => {
   } else {
     items.push({ label: "Comment Here\u2026", key: "Shift+Click", run: () => commentAt(p) }, { label: "A Note Here", run: () => placeNote(p) });
   }
+  // this page, turned (as in the Pages menu)
+  const turn = (by) => () => { thumbSel.clear(); thumbSel.add(p.page); showThumbSel(); rotatePages(by); };
+  items.push("-", { label: "Rotate This Page Left", key: "Ctrl+Shift+L", run: turn(-90) }, { label: "Rotate This Page Right", key: "Ctrl+Shift+R", run: turn(90) }, { label: "Rotate This Page 180\u00b0", run: turn(180) });
   popMenu(items, e.clientX, e.clientY);
 });
 
@@ -1277,8 +1304,16 @@ $("view").addEventListener("pointerdown", async (e) => {
     if (a) {
       e.preventDefault();
       choose(a);
-      dragging = { move: a, start: p, last: p, page: p.page };
+      const d = dragging = { move: a, start: p, last: p, page: p.page, x: e.clientX, y: e.clientY };
       $("view").setPointerCapture(e.pointerId);
+      // (a finger held still on it: its menu, as a right-click gives it)
+      if (e.pointerType === "touch") d.timer = setTimeout(() => {
+        if (dragging !== d || d.wandered) return;
+        dragging = null; haptic(); drawMarks();
+        const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: d.x, clientY: d.y });
+        ev.__more = true;
+        e.target.dispatchEvent(ev);
+      }, 600);
       return;
     }
     if (chosen) choose(null);
@@ -1294,7 +1329,24 @@ $("view").addEventListener("pointerdown", async (e) => {
     return;
   }
   // Choose Text, and the tools that mark text (highlight, underline, strike out)
-  if (e.pointerType === "touch" && tool === "text") { dragging = { touchWait: true, p, t: Date.now(), x: e.clientX, y: e.clientY }; return; }
+  if (e.pointerType === "touch" && tool === "text") {
+    const d = dragging = { touchWait: true, p, t: Date.now(), x: e.clientX, y: e.clientY, id: e.pointerId };
+    d.timer = setTimeout(() => {
+      if (dragging !== d || d.moved) return;
+      d.fired = true; haptic();
+      const a = annotAt(d.p);
+      if (a && PICKUP[a.type]) {                     // picked up, to move with the finger; Choose and Move for it
+        setTool("select");
+        choose(a);
+        dragging = { move: a, start: d.p, last: d.p, page: d.p.page, x: d.x, y: d.y, wandered: true };
+        try { $("view").setPointerCapture(d.id); } catch (er) { /* (gone) */ }
+        status("Picked up: move it with your finger. (Choose and Move now: a tap on the paper puts it down.)");
+        return;
+      }
+      chooseWord(d.p);
+    }, 450);
+    return;
+  }
   e.preventDefault();
   dragging = { text: true, p };
   $("view").setPointerCapture(e.pointerId);
@@ -1306,10 +1358,13 @@ $("view").addEventListener("pointermove", async (e) => {
     $("view").scrollTop = dragging.st - (e.clientY - dragging.y);
     return;
   }
-  if (dragging.touchWait) return;
+  if (dragging.touchWait) { if (Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) > 10) { dragging.moved = true; clearTimeout(dragging.timer); } return; }
   const page = dragging.page != null ? dragging.page : dragging.p ? dragging.p.page : 0;
   const p = pagePointAt(e.clientX, e.clientY, page);
-  if (dragging.move) { dragging.last = p; drawMarks(); return; }
+  if (dragging.move) {
+    if (Math.hypot(e.clientX - (dragging.x || e.clientX), e.clientY - (dragging.y || e.clientY)) > 8) { dragging.wandered = true; clearTimeout(dragging.timer); }
+    dragging.last = p; drawMarks(); return;
+  }
   if (dragging.handle) { dragging.p = p; drawMarks(); return; }
   if (dragging.shape) { dragging.b = p; if (dragging.shape === "pen") dragging.pts.push([p.x, p.y]); drawMarks(); return; }
   if (!dragging.text) return;
@@ -1337,8 +1392,13 @@ $("view").addEventListener("pointerup", async (e) => {
   const d = dragging;
   dragging = null;
   if (!d) return;
-  if (d.touchWait && Date.now() - d.t > 450 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) chooseWord(d.p);   // a long press: the word
+  if (d.touchWait) {
+    clearTimeout(d.timer);
+    if (!d.fired && !d.moved && e.type !== "pointercancel" && textSel) { textSel = null; drawMarks(); }   // a tap: nothing chosen now
+    return;
+  }
   if (d.move) {
+    clearTimeout(d.timer);
     const dx = d.last.x - d.start.x, dy = d.last.y - d.start.y;
     if (Math.hypot(dx, dy) * cssScale() > 3) { const r = await call("move", { n: d.page, i: d.move.i, dx, dy }); await changed(d.page, r); status("Moved. (Ctrl+Z puts it back.)"); }
     else drawMarks();
@@ -1435,6 +1495,14 @@ const ACTIONS = {
   ellipse: { label: "Ellipse", key: "E", run: () => setTool("ellipse"), needs: true },
   pen: { label: "Pen", key: "P", run: () => setTool("pen"), needs: true },
   comment: { label: "Comment\u2026", key: "Ctrl+Alt+M", run: () => commentHere(), needs: true },
+  pagesUp: { label: "Move Up", key: "Ctrl+Shift+\u2191", run: () => movePagesBy(-1), needs: true },
+  pagesDown: { label: "Move Down", key: "Ctrl+Shift+\u2193", run: () => movePagesBy(1), needs: true },
+  pagesStart: { label: "Move to the Start", key: "Ctrl+Shift+Home", run: () => movePagesTo(0), needs: true },
+  pagesEnd: { label: "Move to the End", key: "Ctrl+Shift+End", run: () => movePagesTo(doc.pages.length), needs: true },
+  pagesTo: { label: "Move To\u2026", run: () => movePagesAsk(), needs: true },
+  rotLeft: { label: "Rotate Left", key: "Ctrl+Shift+L", run: () => rotatePages(-90), needs: true },
+  rotRight: { label: "Rotate Right", key: "Ctrl+Shift+R", run: () => rotatePages(90), needs: true },
+  rot180: { label: "Rotate 180\u00b0", run: () => rotatePages(180), needs: true },
   saveAllPictures: { label: "Save All Pictures\u2026", run: () => saveAllPictures(), needs: true },
   exportComments: { label: "Export Comments\u2026", run: () => exportComments(), needs: true },
   yourName: { label: "Your Name on Comments\u2026", run: async () => { const n = await ask({ title: "Your name", text: "The name put on your comments:", input: "text", value: prefs.get("author", ""), ok: "Keep" }); if (n && n.trim()) prefs.set("author", n.trim()); } },
@@ -1459,6 +1527,7 @@ const ACTIONS = {
 const MENUS = [
   ["File", ["open", "home", "-", "save", "saveCopy", "-", "saveAllPictures", "-", "close"]],
   ["Edit", ["undo", "redo", "-", "copy", "del", "-", "find", "-", "select", "text"]],
+  ["Pages", ["rotLeft", "rotRight", "rot180", "-", "pagesUp", "pagesDown", "pagesStart", "pagesEnd", "pagesTo"]],
   ["Comment", ["comment", "-", "highlight", "underline", "strike", "-", "note", "textbox", "line", "arrow", "rect", "ellipse", "pen", "-", "exportComments", "yourName"]],
   ["View", ["zoomIn", "zoomOut", "actual", "fitWidth", "fitPage", "-", "first", "last", "-", "side", "words", "dark", "-", ...UI_SIZES.map(([, v]) => "ui" + v), "uiBigger", "uiSmaller"]],
   ["Help", ["about"]],
@@ -1580,6 +1649,7 @@ document.documentElement.classList.toggle("dark", prefs.get("dark", window.match
 // the keys
 document.addEventListener("keydown", (e) => {
   if (!$("ask").hidden) return;
+  if (e.key === "Escape" && openMenu) { e.preventDefault(); closeMenu(); return; }      // (Esc: a menu shut, first)
   const inField = e.target.matches && e.target.matches("input, textarea");
   const ctrl = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
@@ -1602,6 +1672,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (chosen) { choose(null); return; } if (textSel || hits.length) { textSel = null; hits = []; lastFind = ""; drawMarks(); } else setTool("select"); return; }
   if (!ctrl && k === "t") { setTool("text"); return; }
   if (ctrl && e.altKey && k === "m") { e.preventDefault(); commentHere(); return; }
+  if (ctrl && e.shiftKey && !e.altKey && (k === "l" || k === "r")) { e.preventDefault(); rotatePages(k === "l" ? -90 : 90); return; }
+  if (ctrl && e.shiftKey && !e.altKey && ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+    e.preventDefault();
+    if (e.key === "ArrowUp") movePagesBy(-1); else if (e.key === "ArrowDown") movePagesBy(1); else if (e.key === "Home") movePagesTo(0); else movePagesTo(doc.pages.length);
+    return;
+  }
   if (ctrl && k === "z") { e.preventDefault(); undo(e.shiftKey); return; }
   if (ctrl && k === "y") { e.preventDefault(); undo(true); return; }
   if ((e.key === "Delete" || e.key === "Backspace") && chosen) { e.preventDefault(); deleteChosen(); return; }
@@ -1665,3 +1741,330 @@ function stepUi(d) {
   setUiSize(vals[Math.max(0, Math.min(vals.length - 1, k + d))]);
 }
 applyUiSize();
+
+
+// ---- moving pages: in the Pages panel (drag with the mouse; on a tablet, press and hold, feel it, then drag),
+// the Pages menu, or Ctrl+Shift+Up / Down / Home / End. The moved pages stay chosen and in view.
+const thumbSel = new Set();             // pages chosen in the Pages panel
+function chosenPagesList() { const l = [...thumbSel].filter((k) => k < doc.pages.length).sort((a, b) => a - b); return l.length ? l : [current]; }
+function haptic() {
+  try { if (window.RPBridge && RPBridge.haptic) { RPBridge.haptic(); return; } } catch (e) { /* (the browser's way, then) */ }
+  try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) { /* none */ }
+}
+function showThumbSel() { document.querySelectorAll("#thumbs .th").forEach((d) => d.classList.toggle("sel", thumbSel.has(+d.dataset.page))); }
+// the chosen pages put before page `before` (0: the start; the page count: the end), kept together
+function orderBefore(list, before) {
+  const n = doc.pages.length, rest = [];
+  for (let i = 0; i < n; i++) if (!list.includes(i)) rest.push(i);
+  let at = 0;
+  while (at < rest.length && rest[at] < before) at++;
+  return { order: [...rest.slice(0, at), ...list, ...rest.slice(at)], moved: list.map((_, k) => at + k) };
+}
+async function applyOrder(order, moved) {
+  if (order.every((v, i) => v === i)) { status("Nothing moved."); return; }
+  let r;
+  try { r = await call("movePages", { order }); } catch (e) { await ask({ title: "Pages", text: e.message, cancel: null }); return; }
+  const t = $("thumbs"), keep = t.scrollTop;
+  const olds = [...t.querySelectorAll(".th")];
+  doc.pages = r.pages;
+  annots.clear(); pictures.clear(); rendered.clear();
+  chosen = null; textSel = null; hits = []; hitAt = -1;
+  document.querySelectorAll(".page canvas").forEach((c) => c.remove());
+  doc.modified = true;
+  // the panel's pictures go with their pages (not drawn again), numbered anew
+  t.innerHTML = "";
+  order.forEach((old, i) => { const d = olds[old]; if (!d) return; d.dataset.page = i; d.querySelector("span").textContent = String(i + 1); t.append(d); });
+  thumbSel.clear(); moved.forEach((k) => thumbSel.add(k));
+  showThumbSel();
+  t.scrollTop = keep;
+  relayout(false);
+  goToPage(moved[0]);
+  const first = t.querySelector(`.th[data-page="${moved[0]}"]`);
+  if (first) first.scrollIntoView({ block: "nearest" });
+  updateUndo();
+  const n = order.length;
+  status((moved.length === 1 ? `Page moved to place ${moved[0] + 1} of ${n}.` : `${moved.length} pages moved to places ${moved[0] + 1}\u2013${moved[moved.length - 1] + 1} of ${n}.`) + " (Ctrl+Z undoes it.)");
+}
+function movePagesBy(by) {
+  if (!doc.open) return;
+  const l = chosenPagesList(), n = doc.pages.length;
+  if ((by < 0 && l[0] === 0) || (by > 0 && l[l.length - 1] >= n - 1)) { status(by < 0 ? "Already at the start." : "Already at the end."); return; }
+  const rest = [];
+  for (let i = 0; i < n; i++) if (!l.includes(i)) rest.push(i);
+  let at = 0;
+  while (at < rest.length && rest[at] < l[0]) at++;
+  at = Math.max(0, Math.min(rest.length, at + by));
+  applyOrder([...rest.slice(0, at), ...l, ...rest.slice(at)], l.map((_, k) => at + k));
+}
+function movePagesTo(before) { if (!doc.open) return; const { order, moved } = orderBefore(chosenPagesList(), before); applyOrder(order, moved); }
+async function movePagesAsk() {
+  if (!doc.open) return;
+  const l = chosenPagesList(), n = doc.pages.length;
+  const which = l.length === 1 ? `Page ${l[0] + 1}` : `These ${l.length} pages`;
+  const a = await ask({ title: "Move To", text: `${which} to go before page (${n + 1} for the end):`, input: "number", value: String(l[0] + 1), ok: "Move" });
+  if (a == null || a === false) return;
+  const to = parseInt(a, 10);
+  if (!(to >= 1 && to <= n + 1)) { await ask({ title: "Move To", text: `A page from 1 to ${n + 1}, please.`, cancel: null }); return; }
+  movePagesTo(to - 1);
+}
+function pageMenuItems(k, before) {
+  const items = [
+    { label: "Rotate Left", key: "Ctrl+Shift+L", run: () => rotatePages(-90) },
+    { label: "Rotate Right", key: "Ctrl+Shift+R", run: () => rotatePages(90) },
+    { label: "Rotate 180\u00b0", run: () => rotatePages(180) },
+    "-",
+    { label: "Move Up", key: "Ctrl+Shift+\u2191", run: () => movePagesBy(-1) },
+    { label: "Move Down", key: "Ctrl+Shift+\u2193", run: () => movePagesBy(1) },
+    { label: "Move to the Start", key: "Ctrl+Shift+Home", run: () => movePagesTo(0) },
+    { label: "Move to the End", key: "Ctrl+Shift+End", run: () => movePagesTo(doc.pages.length) },
+    { label: "Move To\u2026", run: () => movePagesAsk() },
+  ];
+  if (k != null) items.push("-", thumbSel.has(k) && thumbSel.size > 1
+    ? { label: "Unchoose This Page", run: () => { thumbSel.delete(k); showThumbSel(); } }
+    : { label: "Choose This Page Too", run: () => { (before && before.size ? before : new Set([current])).forEach((i) => thumbSel.add(i)); thumbSel.add(k); showThumbSel(); status(`${thumbSel.size} pages chosen: move or turn them together.`); } });
+  return items;
+}
+// the panel: press, drag, let go
+{
+  const t = $("thumbs");
+  let press = null, drag = null, line = null, ghost = null, scrollTimer = null;
+  const thAt = (e) => e.target.closest && e.target.closest("#thumbs .th");
+  // (a finger held still to drag: the panel mustn't scroll under it)
+  t.addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false });
+  t.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (press && press.type === "touch") return;          // (a press and hold: our own, below)
+    const d = thAt(e); if (!d || !doc.open) return;
+    const k = +d.dataset.page;
+    if (!thumbSel.has(k)) { thumbSel.clear(); thumbSel.add(k); showThumbSel(); }
+    popMenu(pageMenuItems(k), e.clientX, e.clientY);
+  });
+  t.addEventListener("pointerdown", (e) => {
+    const d = thAt(e);
+    if (!d || !doc.open || (e.pointerType === "mouse" && e.button !== 0)) return;
+    press = { d, k: +d.dataset.page, x: e.clientX, y: e.clientY, type: e.pointerType, id: e.pointerId, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
+    if (e.pointerType === "mouse") e.preventDefault();
+    if (e.pointerType !== "mouse") press.timer = setTimeout(() => { if (press && !press.moved) { haptic(); startDrag(e.clientX, e.clientY); } }, 380);
+  });
+  function startDrag(x, y) {
+    const k = press.k;
+    press.before = new Set(thumbSel);
+    if (!thumbSel.has(k)) { thumbSel.clear(); thumbSel.add(k); }
+    showThumbSel();
+    const list = chosenPagesList();
+    drag = { list, x, y, still: true };
+    try { t.setPointerCapture(press.id); } catch (e) { /* (gone) */ }
+    document.querySelectorAll("#thumbs .th").forEach((d) => d.classList.toggle("dragging", list.includes(+d.dataset.page)));
+    line = el("div", "dropline"); t.append(line);
+    ghost = el("div", "thghost");
+    const c = press.d.querySelector("canvas");
+    if (c) { const g = document.createElement("canvas"); g.width = c.width; g.height = c.height; g.getContext("2d").drawImage(c, 0, 0); g.style.width = "70px"; ghost.append(g); }
+    if (list.length > 1) ghost.append(el("b", null, String(list.length)));
+    document.body.append(ghost);
+    dragMove(x, y);
+    scrollTimer = setInterval(() => {              // near the panel's top or bottom: it scrolls on
+      if (!drag) return;
+      const r = t.getBoundingClientRect();
+      if (drag.y < r.top + 44) t.scrollTop -= 14;
+      else if (drag.y > r.bottom - 44) t.scrollTop += 14;
+      else return;
+      dragMove(drag.x, drag.y);
+    }, 30);
+  }
+  function dragMove(x, y) {
+    drag.x = x; drag.y = y;
+    if (Math.hypot(x - press.x, y - press.y) > 8) drag.still = false;
+    ghost.style.left = x + 12 + "px"; ghost.style.top = y - 20 + "px";
+    const ths = [...t.querySelectorAll(".th")];
+    let before = ths.length, top = null;
+    for (const d of ths) { const r = d.getBoundingClientRect(); if (y < r.top + r.height / 2) { before = +d.dataset.page; top = d.offsetTop - 7; break; } }
+    if (top == null) { const last = ths[ths.length - 1]; top = last ? last.offsetTop + last.offsetHeight + 2 : 0; }
+    drag.before = before;
+    line.style.top = top + "px";
+  }
+  t.addEventListener("pointermove", (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    if (drag) { e.preventDefault(); dragMove(e.clientX, e.clientY); return; }
+    const far = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    if (press.type === "mouse") { if (far > 6) startDrag(e.clientX, e.clientY); }
+    else if (far > 10) { press.moved = true; clearTimeout(press.timer); }        // (a finger scrolling the panel)
+  });
+  function endDrag() {
+    clearInterval(scrollTimer);
+    if (line) line.remove(); if (ghost) ghost.remove();
+    line = ghost = null;
+    document.querySelectorAll("#thumbs .th.dragging").forEach((d) => d.classList.remove("dragging"));
+  }
+  const up = (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    clearTimeout(press.timer);
+    const p0 = press, d0 = drag;
+    press = null; drag = null;
+    if (d0) {
+      endDrag();
+      if (d0.still && p0.type !== "mouse") {      // held and let go without moving: the page's menu
+        // (its menu acts on the held page, or on all the chosen ones if it's among them; "Choose This Page Too" adds it to those)
+        const before = p0.before || new Set();
+        thumbSel.clear(); (before.has(p0.k) ? before : new Set([p0.k])).forEach((i) => thumbSel.add(i));
+        showThumbSel();
+        popMenu(pageMenuItems(p0.k, before), p0.x, p0.y);
+        return;
+      }
+      const { order, moved } = orderBefore(d0.list, d0.before);
+      applyOrder(order, moved);
+      return;
+    }
+    if (e.type === "pointercancel" || p0.moved) return;
+    // a click or a tap: the page chosen (Ctrl: one more or one less; Shift: all from the last), and shown
+    if (p0.ctrl) { thumbSel.has(p0.k) ? thumbSel.delete(p0.k) : thumbSel.add(p0.k); }
+    else if (p0.shift && thumbSel.size) { const a = Math.min(...thumbSel), b = p0.k; thumbSel.clear(); for (let i = Math.min(a, b); i <= Math.max(a, b); i++) thumbSel.add(i); }
+    else { thumbSel.clear(); thumbSel.add(p0.k); }
+    showThumbSel();
+    goToPage(p0.k);
+  };
+  t.addEventListener("pointerup", up);
+  t.addEventListener("pointercancel", up);
+}
+
+
+// ---- chosen words, by finger: two big handles to drag each end (a magnifier shows just where it is), and a bar of
+// what to do with the words: Copy, Highlight, Underline, Strike Out, Comment, and the rest (⋯)
+let lastPointer = "mouse";
+window.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType || "mouse"; }, true);
+const sh = { a: null, b: null, bar: null, loupe: null, drag: null, busy: false, next: null };
+function selEnds() {
+  const b = textSel.boxes, f = b[0], l = b[b.length - 1];
+  return { a: { x: f[0], y: f[3], top: f[1] }, b: { x: l[2], y: l[3], top: l[1] } };
+}
+function selUi() {
+  const on = textSel && textSel.boxes && textSel.boxes.length && lastPointer === "touch" && doc.open;
+  if (!on) { for (const k of ["a", "b", "bar"]) if (sh[k] && !sh.drag) sh[k].hidden = true; return; }
+  if (!sh.a) {
+    for (const k of ["a", "b"]) {
+      const h = el("div", "selhandle " + k);
+      h.append(el("i"));
+      h.addEventListener("pointerdown", (e) => grabHandle(e, k));
+      sh[k] = h;
+    }
+    sh.bar = el("div", "selbar");
+    const btn = (label, fn) => { const b = el("button", null, label); b.addEventListener("pointerdown", (e) => e.stopPropagation()); b.addEventListener("click", (e) => { e.stopPropagation(); fn(e); }); sh.bar.append(b); };
+    btn("Copy", () => { copyText(); });
+    btn("Highlight", () => markText("Highlight"));
+    btn("Underline", () => markText("Underline"));
+    btn("Strike", () => markText("StrikeOut"));
+    btn("Comment", () => commentHere());
+    btn("\u22ef", (e) => {                  // the full menu, as a right-click gives it
+      const r = sh.bar.getBoundingClientRect();
+      const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.bottom + 8 });
+      ev.__more = true;
+      const pg = $("pages").children[textSel.page];
+      (pg.querySelector(".marks") || pg).dispatchEvent(ev);
+    });
+    sh.loupe = el("div", "loupe");
+    sh.loupe.append(document.createElement("canvas"), el("i"));
+    sh.loupe.hidden = true;
+    document.body.append(sh.loupe);
+  }
+  const pg = $("pages").children[textSel.page];
+  if (!pg) return;
+  const P = doc.pages[textSel.page], sc = cssScale();
+  const ends = selEnds();
+  for (const k of ["a", "b"]) {
+    const h = sh[k];
+    if (h.parentNode !== pg && !(sh.drag && sh.drag.k === k)) pg.append(h);
+    h.hidden = false;
+    h.style.left = (ends[k].x - P.x) * sc + "px";
+    h.style.top = (ends[k].y - P.y) * sc + "px";
+  }
+  if (sh.bar.parentNode !== pg) pg.append(sh.bar);
+  sh.bar.hidden = !!sh.drag;
+  const topY = (Math.min(ends.a.top, ends.b.top) - P.y) * sc;
+  const midX = ((ends.a.x + ends.b.x) / 2 - P.x) * sc;
+  sh.bar.style.left = Math.max(4, Math.min(pg.clientWidth - sh.bar.offsetWidth - 4, midX - sh.bar.offsetWidth / 2)) + "px";
+  sh.bar.style.top = (topY - sh.bar.offsetHeight - 10 < 4 ? (Math.max(ends.a.y, ends.b.y) - P.y) * sc + 44 : topY - sh.bar.offsetHeight - 10) + "px";
+}
+function grabHandle(e, k) {
+  e.preventDefault(); e.stopPropagation();
+  const h = sh[k];
+  try { h.setPointerCapture(e.pointerId); } catch (er) { /* (gone) */ }
+  const r = h.getBoundingClientRect();
+  // the end of the words is at the handle's top: the finger, lower down, moves it from there (so it isn't under the finger)
+  sh.drag = { k, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - r.top, other: k === "a" ? selEnds().b : selEnds().a, page: textSel.page };
+  sh.bar.hidden = true;
+  haptic();
+  const move = (ev) => {
+    if (!sh.drag) return;
+    ev.preventDefault();
+    const px = ev.clientX - sh.drag.dx, py = ev.clientY - sh.drag.dy - 4;   // the point on the text line just above the handle
+    const p = pagePointAt(px, py, sh.drag.page);
+    showLoupe(px, py, ev.clientY);
+    moveEnd(p);
+  };
+  const done = () => {
+    h.removeEventListener("pointermove", move);
+    h.removeEventListener("pointerup", done);
+    h.removeEventListener("pointercancel", done);
+    sh.drag = null;
+    sh.loupe.hidden = true;
+    selUi();
+    if (textSel && textSel.text) status("Chosen: \u201c" + textSel.text.trim().slice(0, 80) + "\u201d.");
+  };
+  h.addEventListener("pointermove", move);
+  h.addEventListener("pointerup", done);
+  h.addEventListener("pointercancel", done);
+}
+// (one call at a time: the latest point waits its turn)
+async function moveEnd(p) {
+  if (sh.busy) { sh.next = p; return; }
+  sh.busy = true;
+  try {
+    const o = sh.drag ? sh.drag.other : null;
+    if (o) {
+      // (the end held still: just inside its letter, so it stays where it was)
+      const a = sh.drag.k === "a" ? [p.x, p.y - 1] : [o.x + 0.5, o.top + (o.y - o.top) / 2];
+      const b = sh.drag.k === "a" ? [o.x - 0.5, o.top + (o.y - o.top) / 2] : [p.x, p.y - 1];
+      const r = await call("choose", { n: p.page, a, b });
+      if (r && r.boxes && r.boxes.length && sh.drag) { textSel = { page: p.page, a, b, boxes: r.boxes, text: r.text }; drawMarks(); }
+    }
+  } finally {
+    sh.busy = false;
+    if (sh.next) { const q = sh.next; sh.next = null; moveEnd(q); }
+  }
+}
+// the magnifier: the page's own picture, twice the size, just above the finger, a line where the end will be
+function showLoupe(px, py, fingerY) {
+  const pg = $("pages").children[sh.drag.page];
+  const src = pg && pg.querySelector("canvas");
+  if (!src) return;
+  const L = sh.loupe, c = L.querySelector("canvas");
+  const W = 168, H = 68, z = 2;
+  const pr = pg.getBoundingClientRect(), k = src.width / pr.width;
+  if (c.width !== W * 2) { c.width = W * 2; c.height = H * 2; c.style.width = W + "px"; c.style.height = H + "px"; }
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  const sx = (px - pr.left - W / (2 * z)) * k, sy = (py - pr.top - H / (2 * z)) * k;
+  g.drawImage(src, sx, sy, (W / z) * k, (H / z) * k, 0, 0, c.width, c.height);
+  L.hidden = false;
+  L.style.left = Math.max(4, Math.min(window.innerWidth - W - 4, px - W / 2)) + "px";
+  L.style.top = Math.max(4, Math.min(fingerY, py) - H - 64) + "px";
+}
+
+
+// ---- turning pages: the chosen ones (in the Pages panel, or the one in view), a quarter either way or half round
+async function rotatePages(by) {
+  if (!doc.open) return;
+  const l = chosenPagesList();
+  let r;
+  try { r = await call("rotatePages", { list: l, by }); } catch (e) { await ask({ title: "Rotate", text: e.message, cancel: null }); return; }
+  doc.pages = r.pages;
+  annots.clear(); pictures.clear(); rendered.clear();
+  chosen = null; textSel = null; hits = []; hitAt = -1;
+  document.querySelectorAll(".page canvas").forEach((c) => c.remove());
+  doc.modified = true;
+  relayout(false);
+  buildThumbs();
+  showThumbSel();
+  updateUndo();
+  const what = l.length === 1 ? `Page ${l[0] + 1}` : `${l.length} pages`;
+  status(`${what} turned ${by === 180 ? "half round" : by > 0 ? "to the right" : "to the left"}. (Ctrl+Z undoes it.)`);
+}
