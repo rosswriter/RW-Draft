@@ -4,7 +4,7 @@
 import * as Store from "./store.js";
 import { ICONS } from "./icons.js";
 
-const VERSION = "0.1.3";
+const VERSION = "0.2.0";
 const PX = 96 / 72;                  // screen pixels per point at 100%
 const GAP = 14;                      // between pages
 
@@ -157,6 +157,7 @@ window.__rpChunk = (id, b64) => { const f = incoming.get(id); if (f) f.parts.pus
 let androidSaving = null;
 window.__rpSaved = (uri, name) => {
   if (!uri) { status("Not saved."); androidSaving = null; return; }
+  if (androidSaving === "other") { androidSaving = null; status("Saved: \u201c" + (name || "") + "\u201d."); return; }
   if (androidSaving === "doc") { doc.androidUri = uri; if (name) doc.name = name; doc.modified = false; call("saved"); }
   androidSaving = null;
   status("Saved: \u201c" + (name || "") + "\u201d.");
@@ -168,6 +169,7 @@ window.__rpEnd = (id) => {
   const bin = atob(f.parts.join(""));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (pickWanted) { const w = pickWanted; pickWanted = null; w({ bytes: bytes.buffer, name: f.name }); return true; }
   openBytes(bytes.buffer, f.name, { uri: f.uri, id: "android|" + f.uri });
   return true;
 };
@@ -367,6 +369,7 @@ function relayout(top) {
   if (!doc.open) return;
   const v = $("view");
   // the place being read kept where it is
+  if (current >= doc.pages.length) current = Math.max(0, doc.pages.length - 1);
   const anchor = layout[current] && !top ? { page: current, frac: (v.scrollTop - layout[current].y) / layout[current].h } : null;
   if (fit) zoom = fitZoom(fit);
   const sc = cssScale();
@@ -396,7 +399,7 @@ function relayout(top) {
     const r = layout[k];
     Object.assign(d.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
   });
-  if (anchor) v.scrollTop = layout[anchor.page].y + anchor.frac * layout[anchor.page].h;
+  if (anchor && layout[anchor.page]) v.scrollTop = layout[anchor.page].y + anchor.frac * layout[anchor.page].h;
   else if (top) v.scrollTop = 0;
   showZoom();
   drawMarks();
@@ -520,6 +523,7 @@ function buildThumbs() {
     en.target.dataset.done = 1;
     const k = +en.target.dataset.page;
     const p = doc.pages[k];
+    if (!p) return;                         // (a page there no more: the panel's being made again)
     const sc = (W / p.w) * Math.min(window.devicePixelRatio || 1, 2);
     try {
       const r = await call("render", { n: k, scale: sc });
@@ -800,6 +804,7 @@ async function undo(redo) {
   buildThumbs();
   for (let k = 0; k < doc.pages.length; k++) annotsOn(k);
   updateUndo();
+  if (ORG.open) { ORG.sel = new Set(orgChosen()); orgBuild(); }
   status(redo ? "Redone." : "Undone.");
 }
 async function updateUndo() {
@@ -1502,6 +1507,13 @@ const ACTIONS = {
   ellipse: { label: "Ellipse", key: "E", run: () => setTool("ellipse"), needs: true },
   pen: { label: "Pen", key: "P", run: () => setTool("pen"), needs: true },
   comment: { label: "Comment\u2026", key: "Ctrl+Alt+M", run: () => commentHere(), needs: true },
+  organise: { label: "Organise Pages\u2026", key: "Ctrl+Shift+O", run: () => (ORG.open ? orgClose() : orgOpen()), needs: true },
+  delPages: { label: "Delete Pages", run: () => deletePages(), needs: true },
+  dupPages: { label: "Duplicate Pages", run: () => duplicatePages(), needs: true },
+  blankPage: { label: "Insert a Blank Page", run: () => insertBlankPage(), needs: true },
+  insertPages: { label: "Insert Pages from a File\u2026", run: () => insertPagesFrom(), needs: true },
+  extractPages: { label: "Extract Pages\u2026", run: () => extractPages(), needs: true },
+  print: { label: "Print\u2026", key: "Ctrl+P", run: () => printPages(), needs: true },
   pagesUp: { label: "Move Up", key: "Ctrl+Shift+\u2191", run: () => movePagesBy(-1), needs: true },
   pagesDown: { label: "Move Down", key: "Ctrl+Shift+\u2193", run: () => movePagesBy(1), needs: true },
   pagesStart: { label: "Move to the Start", key: "Ctrl+Shift+Home", run: () => movePagesTo(0), needs: true },
@@ -1532,9 +1544,9 @@ const ACTIONS = {
   about: { label: "About Ross PDF", run: () => ask({ title: "Ross PDF " + VERSION, text: "A PDF editor, the web version of Ross PDF for Debian and Ubuntu.\nMuPDF (AGPL) draws its pages.\n\n\u00a9 Jacob Ross", cancel: null }) },
 };
 const MENUS = [
-  ["File", ["open", "home", "-", "save", "saveCopy", "-", "saveAllPictures", "-", "close"]],
+  ["File", ["open", "home", "-", "save", "saveCopy", "-", "saveAllPictures", "-", "print", "-", "close"]],
   ["Edit", ["undo", "redo", "-", "copy", "del", "-", "find", "-", "select", "text"]],
-  ["Pages", ["rotLeft", "rotRight", "rot180", "-", "pagesUp", "pagesDown", "pagesStart", "pagesEnd", "pagesTo"]],
+  ["Pages", ["organise", "-", "rotLeft", "rotRight", "rot180", "-", "blankPage", "insertPages", "dupPages", "delPages", "-", "pagesUp", "pagesDown", "pagesStart", "pagesEnd", "pagesTo", "extractPages"]],
   ["Comment", ["comment", "-", "highlight", "underline", "strike", "-", "note", "textbox", "line", "arrow", "rect", "ellipse", "pen", "-", "exportComments", "yourName"]],
   ["View", ["zoomIn", "zoomOut", "actual", "fitWidth", "fitPage", "-", "first", "last", "-", "side", "words", "dark", "-", ...UI_SIZES.map(([, v]) => "ui" + v), "uiBigger", "uiSmaller"]],
   ["Help", ["about"]],
@@ -1609,6 +1621,7 @@ tsep();
   p.onchange = () => { const n = parseInt(p.value, 10); if (n >= 1 && n <= doc.pages.length) goToPage(n - 1); $("view").focus(); };
   $("toolbar").append(p);
 }
+tbButton("organise", "organise", "Organise");
 tsep();
 tbButton("undo", "undo", "Undo", { act: "undo" });
 tbButton("redo", "redo", "Redo", { act: "redo" });
@@ -1666,6 +1679,8 @@ document.addEventListener("keydown", (e) => {
   if ($("app").hidden) return;
   if (ctrl && k === "s") { e.preventDefault(); e.shiftKey ? saveCopy() : save(); return; }
   if (ctrl && k === "w") { e.preventDefault(); closeDoc(); return; }
+  if (ctrl && !e.shiftKey && k === "p") { e.preventDefault(); printPages(); return; }
+  if (ctrl && e.shiftKey && k === "o") { e.preventDefault(); ORG.open ? orgClose() : orgOpen(); return; }
   if (ctrl && k === "f") { e.preventDefault(); ACTIONS.find.run(); return; }
   if (ctrl && (k === "=" || k === "+")) { e.preventDefault(); setZoom(zoom * 1.2); return; }
   if (ctrl && k === "-") { e.preventDefault(); setZoom(zoom / 1.2); return; }
@@ -1727,7 +1742,7 @@ if (window.launchQueue) window.launchQueue.setConsumer(async (p) => {
 });
 ready.then((r) => { status("Ready. (MuPDF " + (r.version || "") + ")"); });
 showStart();
-window.RossPDF = { openBytes, doc, call, setTool, find, setZoom, setFit, goToPage, VERSION, get chosen() { return chosen; }, get textSel() { return textSel; }, annotsOn, plainOf, exportComments, docx, commentHere, undo, get tool() { return tool; } };   // (for the tests)
+window.RossPDF = { openBytes, doc, call, orgOpen: () => orgOpen(), orgClose: () => orgClose(), get org() { return ORG; }, setTool, find, setZoom, setFit, goToPage, VERSION, get chosen() { return chosen; }, get textSel() { return textSel; }, annotsOn, plainOf, exportComments, docx, commentHere, undo, get tool() { return tool; } };   // (for the tests)
 if ("serviceWorker" in navigator && !android() && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // a mark tool with words already chosen: they're marked at once; otherwise the tool, to drag across words
@@ -1753,7 +1768,7 @@ applyUiSize();
 // ---- moving pages: in the Pages panel (drag with the mouse; on a tablet, press and hold, feel it, then drag),
 // the Pages menu, or Ctrl+Shift+Up / Down / Home / End. The moved pages stay chosen and in view.
 const thumbSel = new Set();             // pages chosen in the Pages panel
-function chosenPagesList() { const l = [...thumbSel].filter((k) => k < doc.pages.length).sort((a, b) => a - b); return l.length ? l : [current]; }
+function chosenPagesList() { if (ORG.open) return orgChosen(); const l = [...thumbSel].filter((k) => k < doc.pages.length).sort((a, b) => a - b); return l.length ? l : [current]; }
 function haptic() {
   try { if (window.RPBridge && RPBridge.haptic) { RPBridge.haptic(); return; } } catch (e) { /* (the browser's way, then) */ }
   try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) { /* none */ }
@@ -1789,6 +1804,7 @@ async function applyOrder(order, moved) {
   const first = t.querySelector(`.th[data-page="${moved[0]}"]`);
   if (first) first.scrollIntoView({ block: "nearest" });
   updateUndo();
+  if (ORG.open) { ORG.sel = new Set(moved); orgBuild(); const m = document.querySelector(`#oggrid .og[data-page="${moved[0]}"]`); if (m) m.scrollIntoView({ block: "nearest" }); }
   const n = order.length;
   status((moved.length === 1 ? `Page moved to place ${moved[0] + 1} of ${n}.` : `${moved.length} pages moved to places ${moved[0] + 1}\u2013${moved[moved.length - 1] + 1} of ${n}.`) + " (Ctrl+Z undoes it.)");
 }
@@ -1807,6 +1823,7 @@ function movePagesTo(before) { if (!doc.open) return; const { order, moved } = o
 async function movePagesAsk() {
   if (!doc.open) return;
   const l = chosenPagesList(), n = doc.pages.length;
+  if (!l.length) { status("Tick the pages to move first."); return; }
   const which = l.length === 1 ? `Page ${l[0] + 1}` : `These ${l.length} pages`;
   const a = await ask({ title: "Move To", text: `${which} to go before page (${n + 1} for the end):`, input: "number", value: String(l[0] + 1), ok: "Move" });
   if (a == null || a === false) return;
@@ -2065,6 +2082,7 @@ function showLoupe(px, py, fingerY) {
 async function rotatePages(by) {
   if (!doc.open) return;
   const l = chosenPagesList();
+  if (!l.length) { status("Tick the pages to turn first."); return; }
   let r;
   try { r = await call("rotatePages", { list: l, by }); } catch (e) { await ask({ title: "Rotate", text: e.message, cancel: null }); return; }
   doc.pages = r.pages;
@@ -2076,6 +2094,379 @@ async function rotatePages(by) {
   buildThumbs();
   showThumbSel();
   updateUndo();
+  if (ORG.open) orgBuild();
   const what = l.length === 1 ? `Page ${l[0] + 1}` : `${l.length} pages`;
   status(`${what} turned ${by === 180 ? "half round" : by > 0 ? "to the right" : "to the left"}. (Ctrl+Z undoes it.)`);
 }
+
+// ------------------------------------------------------------------ (0.2.0) pages taken out, put in, copied, saved apart, printed
+// After any change to the pages: the view, the Pages panel and (when open) Organise Pages made again.
+function pagesChanged(pages, chooseNow) {
+  doc.pages = pages;
+  annots.clear(); pictures.clear(); rendered.clear();
+  chosen = null; textSel = null; hits = []; hitAt = -1;
+  document.querySelectorAll(".page canvas").forEach((c) => c.remove());
+  doc.modified = true;
+  if (current >= pages.length) current = pages.length - 1;
+  relayout(false);
+  thumbSel.clear();
+  if (chooseNow) chooseNow.forEach((k) => thumbSel.add(k));
+  buildThumbs();
+  showThumbSel();
+  updateUndo();
+  if (ORG.open) { ORG.sel = new Set(chooseNow || []); orgBuild(); }
+}
+const pagesWord = (l) => (l.length === 1 ? `page ${l[0] + 1}` : `${l.length} pages`);
+async function deletePages() {
+  if (!doc.open) return;
+  const l = chosenPagesList();
+  if (!l.length) { status("Tick the pages to delete first."); return; }
+  if (l.length >= doc.pages.length) { await ask({ title: "Delete pages", text: "A PDF needs at least one page: leave one of them out.", cancel: null }); return; }
+  const ok = await ask({ title: "Delete pages", text: `Delete ${pagesWord(l)}?`, ok: "Delete" });
+  if (!ok) return;
+  let r;
+  try { r = await call("deletePages", { list: l }); } catch (e) { await ask({ title: "Delete pages", text: e.message, cancel: null }); return; }
+  pagesChanged(r.pages, []);
+  goToPage(Math.min(l[0], doc.pages.length - 1));
+  status(`Deleted ${pagesWord(l)}. (Ctrl+Z brings ${l.length === 1 ? "it" : "them"} back.)`);
+}
+async function duplicatePages() {
+  if (!doc.open) return;
+  const l = chosenPagesList();
+  if (!l.length) { status("Tick the pages to copy first."); return; }
+  let r;
+  try { r = await call("duplicate", { list: l }); } catch (e) { await ask({ title: "Duplicate", text: e.message, cancel: null }); return; }
+  const copies = l.map((_, k) => r.at + k);
+  pagesChanged(r.pages, copies);
+  goToPage(r.at);
+  status((l.length === 1 ? `A copy of page ${l[0] + 1} put in as page ${r.at + 1}.` : `Copies of the ${l.length} pages put in as pages ${r.at + 1}\u2013${r.at + l.length}.`) + " (Ctrl+Z undoes it.)");
+}
+function whereToPut() { const l = chosenPagesList(); return l.length ? l[l.length - 1] + 1 : doc.pages.length; }
+async function insertBlankPage() {
+  if (!doc.open) return;
+  const at = whereToPut(), near = doc.pages[Math.min(at, doc.pages.length - 1)] || { w: 595, h: 842 };
+  let r;
+  try { r = await call("insertBlank", { at, w: near.w, h: near.h }); } catch (e) { await ask({ title: "Blank page", text: e.message, cancel: null }); return; }
+  pagesChanged(r.pages, [at]);
+  goToPage(at);
+  status(`A blank page put in as page ${at + 1}. (Ctrl+Z undoes it.)`);
+}
+// a PDF chosen for its pages only (not opened): its bytes
+let pickWanted = null;
+function pickPdfBytes() {
+  return new Promise(async (resolve) => {
+    if (android()) { pickWanted = resolve; window.RPBridge.openFile(); return; }
+    if (window.showOpenFilePicker) {
+      try { const [h] = await window.showOpenFilePicker({ types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] }); const f = await h.getFile(); resolve({ bytes: await f.arrayBuffer(), name: f.name }); }
+      catch (e) { resolve(null); }
+      return;
+    }
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,.pdf";
+    inp.onchange = async () => { const f = inp.files[0]; resolve(f ? { bytes: await f.arrayBuffer(), name: f.name } : null); };
+    inp.click();
+  });
+}
+async function insertPagesFrom() {
+  if (!doc.open) return;
+  const at = whereToPut();
+  const got = await pickPdfBytes();
+  if (!got) return;
+  let r;
+  try { r = await call("insertFrom", { bytes: got.bytes, at }); } catch (e) { await ask({ title: "Insert pages", text: "\u201c" + got.name + "\u201d's pages couldn't be put in: " + e.message, cancel: null }); return; }
+  const added = Array.from({ length: r.count }, (_, k) => at + k);
+  pagesChanged(r.pages, added);
+  goToPage(at);
+  status(`${r.count} page${r.count === 1 ? "" : "s"} from \u201c${got.name}\u201d put in from page ${at + 1}. (Ctrl+Z undoes it.)`);
+}
+// bytes saved as a file of their own (not this document): where the person says
+async function saveOther(bytes, name) {
+  if (android()) {
+    const r = toAndroid(bytes, "", name);
+    if (r === "picker") { androidSaving = "other"; status("Choose where to save it\u2026"); }
+    else status(r === "ok" ? "Saved." : "Couldn't save: " + r);
+    return;
+  }
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
+      const w = await h.createWritable(); await w.write(bytes); await w.close();
+      status("Saved as \u201c" + h.name + "\u201d.");
+    } catch (e) { if (e.name !== "AbortError") status("Couldn't save: " + e.message); }
+    return;
+  }
+  download(bytes, name);
+  status("Saved to Downloads as \u201c" + name + "\u201d.");
+}
+const stemOf = () => (doc.name || "Pages").replace(/\.pdf$/i, "");
+async function extractPages() {
+  if (!doc.open) return;
+  const l = chosenPagesList();
+  if (!l.length) { status("Tick the pages to extract first."); return; }
+  const r = await call("extract", { list: l });
+  const name = `${stemOf()} - ${l.length === 1 ? "page " + (l[0] + 1) : "pages " + (l[0] + 1) + "-" + (l[l.length - 1] + 1)}.pdf`;
+  await saveOther(new Uint8Array(r.bytes), name);
+}
+// printing: the chosen pages (ticked in Organise Pages, or several in the Pages panel), else the whole document
+async function printPages() {
+  if (!doc.open) return;
+  const l = ORG.open ? orgChosen() : thumbSel.size > 1 ? chosenPagesList() : [];
+  const bytes = l.length ? new Uint8Array((await call("extract", { list: l })).bytes) : await saveBytes();
+  const name = l.length ? `${stemOf()} (${pagesWord(l)})` : stemOf();
+  if (android() && window.RPBridge.printBegin) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const b64 = btoa(bin);
+    const id = window.RPBridge.printBegin(name);
+    for (let i = 0; i < b64.length; i += 512 * 1024) window.RPBridge.printChunk(id, b64.slice(i, i + 512 * 1024));
+    const r = window.RPBridge.printCommit(id);
+    status(r === "ok" ? `Printing ${l.length ? pagesWord(l) : "the document"}: choose the printer\u2026` : "Couldn't print: " + r);
+    return;
+  }
+  // (a browser: the PDF in a frame of its own, printed from there; if the browser won't, opened to print)
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+  f.src = url;
+  document.body.append(f);
+  let done = false;
+  setTimeout(() => { if (!done) { done = true; f.remove(); window.open(url, "_blank"); status("The PDF is open in a tab of its own: print it from there."); } }, 5000);
+  f.onload = () => {
+    if (done) return;
+    done = true;
+    try { f.contentWindow.focus(); f.contentWindow.print(); status(`Printing ${l.length ? pagesWord(l) : "the document"}\u2026`); }
+    catch (e) { window.open(url, "_blank"); status("The PDF is open in a tab of its own: print it from there."); }
+    setTimeout(() => { f.remove(); URL.revokeObjectURL(url); }, 120000);
+  };
+}
+
+// ------------------------------------------------------------------ (0.2.0) Organise Pages: the whole document as a grid
+const ORG = { open: false, sel: new Set(), anchor: -1, obs: null };
+function orgChosen() { return [...ORG.sel].filter((k) => k < doc.pages.length).sort((a, b) => a - b); }
+function orgW() { return Math.max(80, Math.min(360, +prefs.get("orgW", 150) || 150)); }
+function orgOpen() {
+  if (!doc.open || ORG.open) return;
+  closeMenu();
+  ORG.open = true;
+  ORG.sel = new Set(thumbSel.size > 1 ? thumbSel : []);
+  ORG.anchor = -1;
+  const o = $("organise");
+  o.style.setProperty("--statush", $("status").offsetHeight + "px");
+  o.hidden = false;
+  orgBars();
+  orgBuild();
+  const on = document.querySelector(`#oggrid .og[data-page="${current}"]`);
+  if (on) on.scrollIntoView({ block: "center" });
+  status("Organise Pages: tap pages to tick them (Shift+click for a run), then use the bar below. Hold a page, then drag it, to move it. Done or Esc: back to the page.");
+}
+function orgClose() {
+  if (!ORG.open) return;
+  ORG.open = false;
+  $("organise").hidden = true;
+  const l = orgChosen();
+  thumbSel.clear(); l.forEach((k) => thumbSel.add(k));
+  showThumbSel();
+  if (l.length) goToPage(l[0]);
+  status("");
+}
+function orgCount() {
+  const n = ORG.sel.size, all = doc.pages.length;
+  $("ogcount").textContent = n ? `${n} of ${all} chosen` : `${all} page${all === 1 ? "" : "s"}`;
+  document.querySelectorAll("#ogbar button[data-needs]").forEach((b) => { b.disabled = !n; });
+}
+function orgShowSel() { document.querySelectorAll("#oggrid .og").forEach((d) => d.classList.toggle("sel", ORG.sel.has(+d.dataset.page))); orgCount(); }
+function orgChooseWhere(f) { ORG.sel = new Set(); doc.pages.forEach((_, k) => { if (f(k)) ORG.sel.add(k); }); orgShowSel(); }
+function orgBars() {
+  const pills = $("ogpills");
+  if (!pills.children.length) {
+    const pill = (t, tip, fn) => { const b = el("button", null, t); b.title = tip; b.onclick = fn; pills.append(b); };
+    pill("All", "Tick every page", () => orgChooseWhere(() => true));
+    pill("None", "Untick every page", () => orgChooseWhere(() => false));
+    pill("Odd", "Tick pages 1, 3, 5\u2026", () => orgChooseWhere((k) => k % 2 === 0));
+    pill("Even", "Tick pages 2, 4, 6\u2026", () => orgChooseWhere((k) => k % 2 === 1));
+    pill("To the End", "From the first ticked page (or page 1) to the last", () => { const l = orgChosen(), from = l.length ? l[0] : 0; orgChooseWhere((k) => k >= from); });
+    pill("Range\u2026", "Tick pages by number: 3-10, 15", async () => {
+      const a = await ask({ title: "Choose pages", text: `Pages to tick (for example 3-10, 15; of ${doc.pages.length}):`, input: "text", value: "", ok: "Tick" });
+      if (!a || a === true) return;
+      const want = new Set();
+      for (const part of String(a).split(/[,;\s]+/).filter(Boolean)) {
+        const m = /^(\d+)\s*[-\u2013]\s*(\d+)$/.exec(part);
+        if (m) { let x = +m[1], y = +m[2]; if (x > y) [x, y] = [y, x]; for (let k = x; k <= y; k++) want.add(k - 1); }
+        else if (+part > 0) want.add(+part - 1);
+      }
+      orgChooseWhere((k) => want.has(k));
+    });
+    document.querySelector("#organise [data-og=undo]").innerHTML = ICONS.undo;
+    document.querySelector("#organise [data-og=redo]").innerHTML = ICONS.redo;
+    document.querySelector("#organise [data-og=undo]").onclick = () => undo(false);
+    document.querySelector("#organise [data-og=redo]").onclick = () => undo(true);
+    document.querySelector("#organise [data-og=done]").onclick = orgClose;
+    const bar = $("ogbar");
+    const btn = (icon, t, tip, fn, needs) => { const b = el("button"); b.innerHTML = ICONS[icon] + `<span>${t}</span>`; b.title = tip; b.dataset.og = icon; if (needs) b.dataset.needs = 1; b.onclick = fn; bar.append(b); };
+    btn("rotl", "Rotate Left", "Turn the ticked pages to the left", () => rotatePages(-90), true);
+    btn("rotr", "Rotate Right", "Turn the ticked pages to the right", () => rotatePages(90), true);
+    btn("rot180", "Turn 180\u00b0", "Turn the ticked pages upside down", () => rotatePages(180), true);
+    btn("trash", "Delete", "Delete the ticked pages", deletePages, true);
+    btn("duplicate", "Duplicate", "Copies of the ticked pages, after the last of them", duplicatePages, true);
+    btn("blankpage", "Blank Page", "A blank page after the last ticked page (or at the end)", insertBlankPage, false);
+    btn("insertfile", "Insert Pages", "Pages from another PDF, after the last ticked page (or at the end)", insertPagesFrom, false);
+    btn("moveto", "Move To\u2026", "The ticked pages to go before a page you say", movePagesAsk, true);
+    btn("extract", "Extract\u2026", "The ticked pages saved as a PDF of their own", extractPages, true);
+    btn("print", "Print\u2026", "Print the ticked pages (or all, when none are ticked)", printPages, false);
+    const sz = el("label", "ogsize");
+    sz.append(document.createTextNode("Size"));
+    const r = el("input"); r.type = "range"; r.min = 80; r.max = 360; r.step = 10; r.value = orgW(); r.id = "ogsize";
+    r.oninput = () => { prefs.set("orgW", +r.value); orgBuild(); };
+    sz.append(r); bar.append(sz);
+  }
+  $("ogsize").value = orgW();
+}
+function orgBuild() {
+  const g = $("oggrid"), keep = g.scrollTop, W = orgW();
+  g.style.setProperty("--ogw", W + "px");
+  g.innerHTML = "";
+  if (ORG.obs) ORG.obs.disconnect();
+  ORG.obs = new IntersectionObserver((ents) => ents.forEach(async (en) => {
+    if (!en.isIntersecting || en.target.dataset.done) return;
+    en.target.dataset.done = 1;
+    const k = +en.target.dataset.page, p = doc.pages[k];
+    if (!p) return;
+    const fitW = Math.min(W, W * 1.32 * p.w / p.h);
+    const sc = (fitW / p.w) * Math.min(window.devicePixelRatio || 1, 2);
+    try {
+      const r = await call("render", { n: k, scale: sc });
+      const c = document.createElement("canvas");
+      c.width = r.w; c.height = r.h;
+      c.style.width = fitW + "px"; c.style.height = (fitW * p.h / p.w) + "px";
+      c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.data), r.w, r.h), 0, 0);
+      const ph = en.target.querySelector(".ph");
+      if (ph) ph.replaceWith(c);
+    } catch (e) { /* (closed meanwhile) */ }
+  }), { root: g, rootMargin: "400px" });
+  doc.pages.forEach((p, k) => {
+    const d = el("div", "og" + (ORG.sel.has(k) ? " sel" : ""));
+    d.dataset.page = k;
+    const card = el("div", "card"), ph = el("div", "ph");
+    const fitW = Math.min(W, W * 1.32 * p.w / p.h);
+    ph.style.width = fitW + "px"; ph.style.height = (fitW * p.h / p.w) + "px";
+    card.append(ph);
+    d.append(card, el("span", "tick"), el("span", "num", String(k + 1)));
+    g.append(d);
+    ORG.obs.observe(d);
+  });
+  g.scrollTop = keep;
+  orgCount();
+}
+// a tap (or click) ticks or unticks; Shift+click ticks a run; a finger held still picks the page up (a buzz), the
+// mouse after a small move: dragged, the ticked pages (or this one) go where it's let go; a quick stroke scrolls
+(() => {
+  const g = $("oggrid");
+  let st = null, flick = 0;
+  function dropAt(x, y) {
+    const items = [...g.querySelectorAll(".og")];
+    for (let k = 0; k < items.length; k++) {
+      const r = items[k].getBoundingClientRect();
+      if (y < r.top - 7) return k;                                  // (a row above this one)
+      if (y <= r.bottom + 7 && x < r.left + r.width / 2) return k;
+    }
+    return items.length;
+  }
+  function showDrop(i) {
+    const items = [...g.querySelectorAll(".og")];
+    let line = document.querySelector(".ogdrop"); if (!line) { line = el("div", "ogdrop"); document.body.append(line); }
+    const ref = items[Math.min(i, items.length - 1)];
+    if (!ref) return;
+    const r = ref.getBoundingClientRect(), x = i >= items.length ? r.right + 5 : r.left - 9;
+    Object.assign(line.style, { left: x + "px", top: r.top + "px", height: r.height + "px" });
+  }
+  function begin(p) {
+    st.drag = true;
+    const k = st.k;
+    st.list = ORG.sel.has(k) ? orgChosen() : [k];
+    st.list.forEach((j) => { const d = g.querySelector(`.og[data-page="${j}"]`); if (d) d.classList.add("dragging"); });
+    const gh = el("div", "ogghost"), c = g.querySelector(`.og[data-page="${k}"] canvas`);
+    if (c) { const cc = document.createElement("canvas"); cc.width = c.width; cc.height = c.height; cc.getContext("2d").drawImage(c, 0, 0); gh.append(cc); }
+    if (st.list.length > 1) gh.append(el("div", "num", st.list.length + " pages"));
+    document.body.append(gh); st.ghost = gh;
+    move(p);
+  }
+  function move(p) {
+    st.px = p.clientX; st.py = p.clientY;
+    st.ghost.style.left = p.clientX - 55 + "px"; st.ghost.style.top = p.clientY - 40 + "px";
+    st.to = dropAt(p.clientX, p.clientY); showDrop(st.to);
+    if (st.hx == null) { st.hx = p.clientX; st.hy = p.clientY; }
+    if (!st.moved && Math.hypot(p.clientX - st.hx, p.clientY - st.hy) > 8) st.moved = true;
+    const r = g.getBoundingClientRect(), zone = Math.min(50, r.height * 0.12);
+    st.scroll = !st.moved ? 0 : p.clientY < r.top + zone ? -12 : p.clientY > r.bottom - zone ? 12 : 0;
+    if (st.scroll && !st.timer) st.timer = setInterval(() => { if (!st) return; g.scrollTop += st.scroll; st.to = dropAt(st.px, st.py); showDrop(st.to); }, 16);
+    if (!st.scroll && st.timer) { clearInterval(st.timer); st.timer = null; }
+  }
+  function end(drop) {
+    if (!st) return null;
+    const s = st; st = null;
+    clearTimeout(s.hold); if (s.timer) clearInterval(s.timer);
+    if (s.ghost) s.ghost.remove();
+    const line = document.querySelector(".ogdrop"); if (line) line.remove();
+    if (s.drag) {
+      g.querySelectorAll(".og.dragging").forEach((d) => d.classList.remove("dragging"));
+      if (drop && s.px != null) {
+        const before = dropAt(s.px, s.py);
+        const { order, moved } = orderBefore(s.list, before);
+        if (!order.every((v, i) => v === i)) { ORG.sel = new Set(s.list); applyOrder(order, moved); }
+      }
+    }
+    return s;
+  }
+  g.addEventListener("contextmenu", (e) => { if (e.target.closest(".og")) e.preventDefault(); }, true);
+  g.addEventListener("pointerdown", (e) => {
+    const d = e.target.closest(".og"); if (!d || e.button > 0) return;
+    cancelAnimationFrame(flick);
+    st = { k: +d.dataset.page, x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse", id: e.pointerId, ly: e.clientY, lt: performance.now(), v: 0, shift: e.shiftKey };
+    if (st.touch) {
+      try { g.setPointerCapture(e.pointerId); } catch (er) { /* none */ }
+      st.hold = setTimeout(() => { if (!st || st.scrolling) return; st.held = true; haptic(); begin({ clientX: st.x, clientY: st.y }); }, 380);
+    }
+  });
+  g.addEventListener("pointermove", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const far = Math.hypot(e.clientX - st.x, e.clientY - st.y);
+    if (!st.drag) {
+      if (st.touch) {
+        if (!st.scrolling && far > 10) { st.scrolling = true; clearTimeout(st.hold); }
+        if (st.scrolling) { const now = performance.now(), dy = e.clientY - st.ly; g.scrollTop -= dy; st.v = 0.8 * (dy / Math.max(1, now - st.lt)) + 0.2 * st.v; st.ly = e.clientY; st.lt = now; }
+        return;
+      }
+      if (far > 6) { try { g.setPointerCapture(e.pointerId); } catch (er) { /* none */ } begin(e); }
+      return;
+    }
+    e.preventDefault(); move(e);
+  });
+  g.addEventListener("pointerup", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const s = end(true);
+    if (s.scrolling) {
+      let v = s.v * 16, last = performance.now();
+      const go = (now) => { const dt = Math.min(40, now - last) / 16; last = now; g.scrollTop -= v * dt; v *= Math.pow(0.94, dt); if (Math.abs(v) > 0.4) flick = requestAnimationFrame(go); };
+      if (Math.abs(v) > 1) flick = requestAnimationFrame(go);
+      return;
+    }
+    if (s.drag && s.moved) return;
+    // a tap: tick or untick (Shift+click: the run from the last ticked)
+    const k = s.k;
+    if (s.shift && ORG.anchor >= 0) { const a = Math.min(ORG.anchor, k), b = Math.max(ORG.anchor, k); for (let j = a; j <= b; j++) ORG.sel.add(j); }
+    else if (ORG.sel.has(k)) ORG.sel.delete(k);
+    else { ORG.sel.add(k); ORG.anchor = k; }
+    orgShowSel();
+  });
+  g.addEventListener("pointercancel", () => end(false));
+  document.addEventListener("touchmove", (e) => { if (st && (st.drag || st.scrolling)) e.preventDefault(); }, { passive: false });
+  g.addEventListener("wheel", (e) => { if (!e.ctrlKey) return; e.preventDefault(); prefs.set("orgW", Math.max(80, Math.min(360, orgW() + (e.deltaY < 0 ? 20 : -20)))); $("ogsize").value = orgW(); orgBuild(); }, { passive: false });
+  // keys while organising: Esc (back), Delete, Ctrl+A, Ctrl + / −
+  document.addEventListener("keydown", (e) => {
+    if (!ORG.open || document.querySelector(".dialog, .ask") && document.querySelector(".dialog, .ask").offsetParent) return;
+    const c = e.ctrlKey || e.metaKey;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!closeMenu()) orgClose(); return; }
+    if (e.key === "Delete" && !c) { e.preventDefault(); e.stopPropagation(); if (ORG.sel.size) deletePages(); return; }
+    if (c && (e.key === "a" || e.key === "A")) { e.preventDefault(); e.stopPropagation(); orgChooseWhere(() => true); return; }
+    if (c && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "\u2212")) { e.preventDefault(); e.stopPropagation(); prefs.set("orgW", Math.max(80, Math.min(360, orgW() + (e.key === "-" || e.key === "\u2212" ? -24 : 24)))); $("ogsize").value = orgW(); orgBuild(); }
+  }, true);
+})();

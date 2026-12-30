@@ -3,6 +3,17 @@
 const Y = "#facc15", R = "#dc2626", B = "#257ddc";
 const s = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 export const ICONS = {
+  rotl: s(`<path d="M15 8h3.5L21 10.5V21H11V8z" transform="translate(-2 0)"/><path d="M4 12C4 5 10 2 15 4" stroke="${B}"/><path d="M1.8 9.2 4 12.4l2.8-2.6" stroke="${B}"/>`),
+  rotr: s(`<g transform="translate(24 0) scale(-1 1)"><path d="M15 8h3.5L21 10.5V21H11V8z" transform="translate(-2 0)"/><path d="M4 12C4 5 10 2 15 4" stroke="${B}"/><path d="M1.8 9.2 4 12.4l2.8-2.6" stroke="${B}"/></g>`),
+  rot180: s(`<rect x="7" y="6" width="10" height="13" rx="1"/><path d="M4 9C4 1 20 1 20 9M20 15c0 8-16 8-16 0" stroke="${B}"/><path d="m17.5 7 2.5 2.5L22.5 7M1.5 17 4 14.5 6.5 17" stroke="${B}"/>`),
+  trash: s(`<path d="M4 6.5h16M9 6.5l.5-3h5l.5 3M6 6.5 7 21h10l1-14.5"/><path d="M10 10l.4 7.5M14 10l-.4 7.5" stroke="${R}" stroke-width="1.5"/>`),
+  duplicate: s(`<rect x="3" y="3" width="11" height="14" rx="1"/><rect x="9" y="7" width="11" height="14" rx="1" fill="var(--bar, #fff)"/><path d="M14.5 11v6M11.5 14h6" stroke="${B}"/>`),
+  blankpage: s(`<path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><path d="M12 10v7M8.5 13.5h7" stroke="#16a34a" stroke-width="1.8"/>`),
+  insertfile: s(`<path d="M9 3h8l4 4v13H9z"/><path d="M2 12h8M7 9l3.5 3L7 15" stroke="${B}" stroke-width="1.8"/>`),
+  moveto: s(`<rect x="3" y="3" width="10" height="13" rx="1"/><path d="M8 18c0 3 5 3 11 3M16.5 18.5l3 2.5-3 2.5" stroke="${B}" stroke-width="1.8"/><rect x="15" y="6" width="6" height="8"/>`),
+  extract: s(`<path d="M3 3h8l4 4v13H3z"/><path d="M11 12h10M18 9l3.5 3-3.5 3" stroke="#16a34a" stroke-width="1.8"/>`),
+  print: s(`<rect x="7" y="3" width="10" height="6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><rect x="7" y="14" width="10" height="7" fill="var(--bar, #fff)"/><path d="M17.5 12h.01" stroke="#16a34a" stroke-width="2"/>`),
+  organise: s(`<rect x="2.5" y="3" width="5" height="7.5"/><rect x="9.5" y="3" width="5" height="7.5"/><rect x="16.5" y="3" width="5" height="7.5"/><rect x="2.5" y="13" width="5" height="7.5"/><rect x="9.5" y="13" width="5" height="7.5" stroke="${B}"/><rect x="16.5" y="13" width="5" height="7.5"/>`),
   home: s(`<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>`),
   open: s(`<path d="M3 19V6h6l2 2h7v3"/><path d="M3 19l3.5-8H21l-3.5 8z"/>`),
   save: s(`<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="4" width="8" height="5"/><rect x="7" y="13" width="10" height="7" rx="1"/><path d="M13.5 5.5v2" stroke="${B}"/>`),

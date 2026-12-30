@@ -110,6 +110,7 @@ function reopen(bytes) {
   try { doc.destroy(); } catch (e) { /* gone */ }
   doc = mupdf.Document.openDocument(bytes, "application/pdf");
 }
+function pdfOnly(what) { if (!doc.isPDF || !doc.isPDF()) throw new Error("Only a PDF's pages can be " + what); }
 function annotsOf(n) { return page(n).getAnnotations ? page(n).getAnnotations() : []; }
 function annotOf(n, i) { const a = annotsOf(n)[i]; if (!a) throw new Error("It isn't there any more"); return a; }
 const TEXT_MARKUP = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
@@ -210,6 +211,61 @@ const cmds = {
     doc.rearrangePages(order);
     forget();
     return { pages: sizes() };
+  },
+  // (0.2.0, Organise Pages) pages taken out, put in, copied and saved apart; each Undo-able
+  deletePages({ list }) {
+    pdfOnly("deleted");
+    const all = doc.countPages();
+    const l = [...new Set(list)].filter((n) => n >= 0 && n < all).sort((a, b) => b - a);
+    if (!l.length) throw new Error("No pages chosen");
+    if (l.length >= all) throw new Error("A PDF needs at least one page");
+    checkpoint(); forget();
+    for (const n of l) doc.deletePage(n);
+    forget();
+    return { pages: sizes() };
+  },
+  insertBlank({ at, w, h }) {
+    pdfOnly("added to");
+    checkpoint(); forget();
+    const obj = doc.addPage([0, 0, w || 595, h || 842], 0, doc.newDictionary(), "");
+    doc.insertPage(at >= doc.countPages() ? -1 : at, obj);
+    forget();
+    return { pages: sizes() };
+  },
+  insertFrom({ bytes, at }) {
+    pdfOnly("added to");
+    const src = new mupdf.PDFDocument(new Uint8Array(bytes));
+    const n = src.countPages();
+    checkpoint(); forget();
+    try { for (let i = 0; i < n; i++) doc.graftPage(at + i >= doc.countPages() ? -1 : at + i, src, i); }
+    finally { try { src.destroy(); } catch (e) { /* gone */ } }
+    forget();
+    return { pages: sizes(), count: n };
+  },
+  // copies of the chosen pages (their own, from a copy of the document) after the last of them
+  duplicate({ list }) {
+    pdfOnly("copied");
+    const l = [...new Set(list)].sort((a, b) => a - b);
+    if (!l.length) throw new Error("No pages chosen");
+    const buf = doc.saveToBuffer("incremental=no");
+    const copy = new mupdf.PDFDocument(buf.asUint8Array().slice());
+    buf.destroy();
+    const at = l[l.length - 1] + 1;
+    checkpoint(); forget();
+    try { l.forEach((n, k) => doc.graftPage(at + k >= doc.countPages() ? -1 : at + k, copy, n)); }
+    finally { try { copy.destroy(); } catch (e) { /* gone */ } }
+    forget();
+    return { pages: sizes(), at };
+  },
+  // the chosen pages as a PDF of their own (for saving apart, or printing)
+  extract({ list }) {
+    pdfOnly("saved apart");
+    const out = new mupdf.PDFDocument();
+    for (const n of list) out.graftPage(-1, doc, n);
+    const buf = out.saveToBuffer("garbage=3,compress");
+    const bytes = buf.asUint8Array().slice();
+    buf.destroy(); out.destroy();
+    return { bytes: bytes.buffer, transfer: [bytes.buffer] };
   },
   // a page drawn at a scale (pixels per point): its pixels, handed over
   render({ n, scale }) {
