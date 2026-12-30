@@ -1,16 +1,16 @@
 // Ross Note for the tablet: the RossNotes folder (kept in step with the laptop
 // by a sync app such as Drivesync), read and written in place.
-import * as md from "./md.js?v=1.9.22-d1.29.13";
-import * as ed from "./editor.js?v=1.9.22-d1.29.13";
-import { Store, PICTURES } from "./store.js?v=1.9.22-d1.29.13";
-import * as spell from "./spell.js?v=1.9.22-d1.29.13";
-import * as TY from "./typing.js?v=1.9.22-d1.29.13";
-import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.29.13";
+import * as md from "./md.js?v=1.9.22-d1.29.14";
+import * as ed from "./editor.js?v=1.9.22-d1.29.14";
+import { Store, PICTURES } from "./store.js?v=1.9.22-d1.29.14";
+import * as spell from "./spell.js?v=1.9.22-d1.29.14";
+import * as TY from "./typing.js?v=1.9.22-d1.29.14";
+import { ProjectStore, DocxStore, MdFileStore, RtfStore, findProjectFiles, findProjects, FLAG_COLOURS, alsoScrivener } from "./project.js?v=1.9.22-d1.29.14";
 
 if (ED.project) alsoScrivener();
 md.setTables(!!ED.project);       // RossDraft 1.8.0: tables shown and edited as Ross Writer's
 export const VERSION = "1.10.0";      // (1.10.0: e-books to read and mark up, Save As, as RossDraft and RW-Draft)
-import { ED } from "./edition.js?v=1.9.22-d1.29.13";
+import { ED } from "./edition.js?v=1.9.22-d1.29.14";
 // The version shown: RossDraft has its own number (built on V9 VERSION).
 const SHOWN = ED.version ? ED.version + " · V9 " + VERSION : VERSION;
 export const EDITION = ED.short;   // V9 or RossDraft (js/edition.js); V9 was V7-full until 1.9.2
@@ -717,7 +717,7 @@ function renderDraftHead() {
 // Its settings are the project's (the .rwproj's "compile", shared with Ross Writer); the book is saved into
 // the project's folder as "<title> (compiled).<ext>" (PDF: the print view's "Save as PDF").
 let CM = null;
-async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.29.13")); }
+async function compileModule() { return CM || (CM = await import("./compile.js?v=1.9.22-d1.29.14")); }
 function projectTitle() { return draftOn() ? (S.store.data.title || String(S.store.fileName || "Book").replace(/\.rwproj$/i, "")) : ""; }
 const WORD_FONT = { literata: "Literata", classic: "Cambria", garamond: "EB Garamond", lora: "Lora", sourceserif: "Source Serif 4",
   inter: "Inter", courier: "Courier Prime" };
@@ -844,18 +844,18 @@ async function compileBook(kind, chosen, o) {
       for (const e of chosen) { const sc = S.store.scenes && S.store.scenes.get(e.raw.id); if (sc && sc.files && !sc.readOnly) { tpl = sc; break; } }
       if (!tpl) tpl = await S.store.findTemplate();
       if (tpl && tpl.files) {
-        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.29.13");
+        const { patchDocx } = await import("./wordpatch.js?v=1.9.22-d1.29.14");
         return patchDocx(tpl.files, tpl.lines, tpl.sigs, lines, bytes, notes, true);
       }
       return W.writeDocx(lines, bytes, title, "Cambria", { notes, footer: "page", titlePage: !!o.title_page });
     }, { after: 0 });
     if (o.comments && entries.some((e) => e.comments.length)) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.13");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.14");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         entries.map((e) => ({ title: e.title, comments: e.comments }))), { after: 0 });
     }
   } else if (kind === "rtf") {
-    const R = await import("./rtf.js?v=1.9.22-d1.29.13");
+    const R = await import("./rtf.js?v=1.9.22-d1.29.14");
     ext = "rtf";
     const out = await busy("Making the RTF document…", () => {
       if (o.layout === "manuscript") return R.writeRtf(lines, { notes, title, pictureBytes: bytes, indent: 720, headingsPlain: true,
@@ -1686,7 +1686,7 @@ async function openProject(handle, file, made = null, fileHandle = null) {
   else if (/\.scrivx$/i.test(file)) {
     // RossDraft 1.3: a Scrivener project, opened and saved in place (scriv.js)
     if (!ED.project) { dialog("Open a Project", "Scrivener projects open in RossDraft."); return; }
-    const SV = await import("./scriv.js?v=1.9.22-d1.29.13");
+    const SV = await import("./scriv.js?v=1.9.22-d1.29.14");
     st = new SV.ScrivStore(handle, file);
     const locks = await st.findLocks();
     if (locks.length) {
@@ -1867,7 +1867,7 @@ async function openDocFile(fh, ask = false) {
       if (m !== "granted" && fh.requestPermission) m = await fh.requestPermission({ mode: "readwrite" });
       canWrite = m === "granted";
     } catch (e) { canWrite = false; }
-    const EP = await import("./epub.js?v=1.9.22-d1.29.13");
+    const EP = await import("./epub.js?v=1.9.22-d1.29.14");
     const st = new EP.EpubStore(fh);
     st.canWrite = canWrite;
     // the book as it was before RW-Draft first saved into it (File ▸ Save the Original E-book…)
@@ -1894,7 +1894,7 @@ async function openDocFile(fh, ask = false) {
 async function openRtfFile(fh, ro) {
   let got = null;
   try {
-    const R = await import("./rtf.js?v=1.9.22-d1.29.13");
+    const R = await import("./rtf.js?v=1.9.22-d1.29.14");
     got = R.readRtf(new Uint8Array(await (await fh.getFile()).arrayBuffer()));
   } catch (e) { got = null; }
   if (!got || !got.comments || !got.comments.length) return openMdFile(fh, ro, "rtf");
@@ -1935,7 +1935,7 @@ async function rtfToWord(got, base, dir) {
   let blob = await W.writeDocx(lines, async () => null, base, (got.look && got.look.font) || "Cambria", {});
   const first = lines.find((ln) => ln.runs.some((r) => (r.t || "").trim()));
   const title = first ? first.runs.map((r) => r.t || "").join("") : "";
-  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.13");
+  const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.14");
   blob = await exportComments(await blob.arrayBuffer(), [{ title, comments: got.comments }]);
   const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   let h = null;
@@ -2995,7 +2995,7 @@ async function showPdfIn(pane) {
   pane.pdfbox.hidden = false;
   pane.page.hidden = true;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.13"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.14"), { after: 400 });
     const v = await R.showPdf(pane.pdfbox, f, { hlColour: hlChosen(), onHlColour: (c) => { S.settings.hl = c; saveSettings(); }, share: sharePdf, save: saveFile, ask, toast, author: pdfAuthor, wordDoc: pdfWordDoc,
       saveBack: S.store.writePdf ? async (bytes) => { await S.store.writePdf(n, bytes); return n.title(); } : null });
     if (pane.note !== n) { v.destroy(); return; }
@@ -3036,7 +3036,7 @@ async function openSlides(file) {
   let bytes;
   try {
     bytes = await busy(`Reading the slides of “${file.name}”…`, async (say) => {
-      const P = await import("./pptx.js?v=1.9.22-d1.29.13");
+      const P = await import("./pptx.js?v=1.9.22-d1.29.14");
       return P.pptxToPdf(await file.arrayBuffer(), { onProgress: (k, n) => say(`Reading the slides of “${file.name}”… ${k} of ${n}`) });
     }, { after: 0 });
   } catch (e) {
@@ -3072,7 +3072,7 @@ async function openMarkup(file, handle = null) {
     if (!S.store && !reader && $("start").hidden) showStart("again", null, null);       // (nothing else open: the start page)
   };
   try {
-    const M = await busy("Opening it to mark up…", () => import("./markup.js?v=1.9.22-d1.29.13"), { after: 300 });
+    const M = await busy("Opening it to mark up…", () => import("./markup.js?v=1.9.22-d1.29.14"), { after: 300 });
     const ctx = { save: saveFile, toast, kvGet, kvSet, onClose: closed };
     // (1.29.5) a PowerPoint file: its slides read first (they become the pages to mark up and present)
     const api = SLIDES_RE.test(file.name)
@@ -3121,7 +3121,7 @@ async function openPdfReader(file, handle = null) {
   document.body.classList.add("reading");
   $("reader").hidden = false;
   try {
-    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.13"), { after: 400 });
+    const R = await busy("Opening the PDF…", () => import("./research.js?v=1.9.22-d1.29.14"), { after: 400 });
     reader = await R.showPdf(box, file, { hlColour: hlChosen(), onHlColour: (c) => { S.settings.hl = c; saveSettings(); }, share: sharePdf, save: saveFile, ask, toast, close: closeReader,
       author: pdfAuthor, saveBack: handle ? (bytes) => writeBack(handle, bytes) : null, wordDoc: pdfWordDoc, markup: (f) => openMarkup((reader && reader.slidesFile) || f, (reader && reader.recentHandle) || handle) });
     reader.file = file;
@@ -3235,7 +3235,7 @@ async function exportProject() {
   if (!draftOn() && !bookOn()) { toast("Export Project is for a Ross Writer or Scrivener project, or an e-book: open one first."); return; }
   if (!window.showDirectoryPicker) { dialog("Export Project", "This browser can't make folders on this device."); return; }
   await flushSave();
-  const X = await import("./export.js?v=1.9.22-d1.29.13");
+  const X = await import("./export.js?v=1.9.22-d1.29.14");
   const scr = !!(S.store.isScriv || S.store.isEpub);
   const box = document.createElement("div");
   box.className = "choose";
@@ -3263,7 +3263,7 @@ async function exportProject() {
   return exportProjectTo(kind, where);
 }
 async function exportProjectTo(kind, where) {
-  const X = await import("./export.js?v=1.9.22-d1.29.13");
+  const X = await import("./export.js?v=1.9.22-d1.29.14");
   let got;
   try {
     got = await busy("Exporting…", (say) => queue(async () => {
@@ -4730,6 +4730,84 @@ for (const p of P) {
   p.page.addEventListener("focus", () => setActive(p));
   p.el.addEventListener("pointerdown", () => setActive(p));
 }
+
+// (1.29.14) the left margin selects, as in Word: a click (or a tap) beside a line selects that line, a double
+// click (or double tap) the paragraph; dragged down (or up) the margin, line after line.
+const MARGIN = (() => {
+  let last = { t: 0, x: 0, y: 0 }, drag = null;
+  const lineAt = (p, y) => {      // the line (as the page lays it out) at height y: [start, end] as ranges
+    const r = p.page.getBoundingClientRect(), cs = getComputedStyle(p.page);
+    const x = r.left + parseFloat(cs.paddingLeft) + 2;
+    const yy = Math.max(r.top + 1, Math.min(r.bottom - 1, y));
+    const c = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, yy)
+      : (() => { const q = document.caretPositionFromPoint && document.caretPositionFromPoint(x, yy); if (!q) return null; const g = document.createRange(); g.setStart(q.offsetNode, q.offset); return g; })();
+    if (!c || !p.page.contains(c.startContainer)) return null;
+    const s = getSelection();
+    s.removeAllRanges(); s.addRange(c);
+    s.modify("move", "backward", "lineboundary");
+    const a = s.getRangeAt(0).cloneRange();
+    s.modify("extend", "forward", "lineboundary");
+    const b = s.getRangeAt(0).cloneRange();
+    return { start: a, end: b };
+  };
+  const choose = (from, to) => {       // the selection from one boundary to another
+    const s = getSelection(), g = document.createRange();
+    g.setStart(from.startContainer, from.startOffset); g.setEnd(to.endContainer, to.endOffset);
+    s.removeAllRanges(); s.addRange(g);
+  };
+  const inMargin = (p, e) => {
+    if (!p.page.isContentEditable) return false;
+    const r = p.page.getBoundingClientRect(), cs = getComputedStyle(p.page);
+    const textLeft = r.left + parseFloat(cs.paddingLeft);
+    if (e.clientX >= textLeft - 2 || e.clientY < r.top || e.clientY > r.bottom) return false;
+    if (e.target !== p.page && !(e.target.closest && e.target.closest(".scroller") && !p.page.contains(e.target))) return false;
+    return true;
+  };
+  function paragraph(p, y) {
+    const l = lineAt(p, y); if (!l) return;
+    let n = l.start.startContainer; n = n.nodeType === 1 ? n : n.parentNode;
+    const block = n.closest ? (n.closest(".ln, li, td, th") || n) : n;
+    if (!p.page.contains(block) || block === p.page) return;
+    const g = document.createRange(); g.selectNodeContents(block);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(g);
+  }
+  for (const p of P) {
+    const sc = p.page.closest(".scroller") || p.page.parentNode;
+    sc.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || e.ctrlKey || e.altKey || e.metaKey || !inMargin(p, e)) return;
+      e.preventDefault(); e.stopPropagation();
+      setActive(p);
+      try { p.page.focus({ preventScroll: true }); } catch (er) { /* none */ }
+      const now = performance.now(), twice = now - last.t < 450 && Math.abs(e.clientX - last.x) < 24 && Math.abs(e.clientY - last.y) < 24;
+      last = { t: twice ? 0 : now, x: e.clientX, y: e.clientY };
+      if (twice) { paragraph(p, e.clientY); drag = null; return; }
+      const l = lineAt(p, e.clientY); if (!l) return;
+      if (e.shiftKey) {                  // (with Shift: from where the selection was to this line)
+        const s = getSelection();
+        if (s.rangeCount && savedMarginAnchor) { const a = savedMarginAnchor; const before = l.start.compareBoundaryPoints(Range.START_TO_START, a.start) < 0; return choose(before ? l.start : a.start, before ? a.end : l.end); }
+      }
+      choose(l.start, l.end);
+      savedMarginAnchor = l;
+      drag = { p, anchor: l, id: e.pointerId, y: e.clientY };
+    }, true);
+    // (the browser's own double click there would pick a word; a finger's long press, its own menu)
+    sc.addEventListener("dblclick", (e) => { if (inMargin(p, e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    sc.addEventListener("mousedown", (e) => { if (e.button === 0 && inMargin(p, e)) e.preventDefault(); }, true);
+  }
+  // the drag followed on the whole window (capturing the pointer would make Chrome drop the selection)
+  addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id || Math.abs(e.clientY - drag.y) < 3) return;
+    e.preventDefault();
+    const l = lineAt(drag.p, e.clientY); if (!l) return;
+    const a = drag.anchor, before = l.start.compareBoundaryPoints(Range.START_TO_START, a.start) < 0;
+    choose(before ? l.start : a.start, before ? a.end : l.end);
+  }, true);
+  const done = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+  addEventListener("pointerup", done, true);
+  addEventListener("pointercancel", done, true);
+  return { lineAt };
+})();
+var savedMarginAnchor = null;
 
 let savedCaret = null;
 function rememberCaret() { savedCaret = { pane: A, c: ed.caret(page) }; }
@@ -6534,7 +6612,7 @@ function hideToast() { $("toast").hidden = true; }
 
 // ------------------------------------------------------------------ Word in; Word, PDF and Markdown out
 let wordio = null;
-async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.29.13")); }
+async function wordModule() { return wordio || (wordio = await import("./wordio.js?v=1.9.22-d1.29.14")); }
 
 $("file-docx").addEventListener("change", async (e) => {
   if (S.newProjectWord && e.target.files[0] && S.store && S.store.isProject) {
@@ -6684,7 +6762,7 @@ async function importNoble(dir = null) {
 }
 
 async function importNobleNow(dir, say) {
-  const NB = await import("./notebooks.js?v=1.9.22-d1.29.13");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.29.14");
   let got;
   try { got = await NB.readNobleFolder(dir, (k) => say(`Reading “${dir.name}”: ${k} notes…`)); } catch (e) {
     dialog("Import a NobleNote Folder", "Couldn't read that folder: " + (e.message || e));
@@ -6757,7 +6835,7 @@ async function importNotebook(file) {
 
 async function importNotebookNow(file, say) {
   await flushSave();
-  const NB = await import("./notebooks.js?v=1.9.22-d1.29.13");
+  const NB = await import("./notebooks.js?v=1.9.22-d1.29.14");
   const W = await wordModule();
   say("Reading " + file.name + "…");
   await breathe();
@@ -6961,7 +7039,7 @@ async function newProject(opts = null) {
 }
 
 async function newScrivener(where, title, start, opts) {
-  const SV = await import("./scriv.js?v=1.9.22-d1.29.13");
+  const SV = await import("./scriv.js?v=1.9.22-d1.29.14");
   let made;
   try { made = await busy(`Making “${title}”…`, () => SV.makeScrivener(where, title), { after: 0 }); } catch (e) {
     dialog("New Scrivener Project", `Couldn't make the project in “${where.name}”.\n\n${(e && e.message) || e}`);
@@ -6998,7 +7076,7 @@ async function newScrivener(where, title, start, opts) {
 
 // RossDraft keeps a zip of a Scrivener project before its first save each visit (the last 10): one saved out
 async function scrivBackups() {
-  const SV = await import("./scriv.js?v=1.9.22-d1.29.13");
+  const SV = await import("./scriv.js?v=1.9.22-d1.29.14");
   const list = await SV.listBackups();
   if (!list.length) { dialog("Scrivener Backups", "None yet. Before RossDraft first saves into a Scrivener project each time you open it, it keeps a zip of the whole project here (the last 10)."); return; }
   const box = document.createElement("div");
@@ -7038,7 +7116,7 @@ async function importProject(dir = null, opts = null) {
   await flushSave();
   dir = dir || await chooseProjectFolder();
   if (!dir) return null;
-  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.29.13"), { after: 0 });
+  const RW = await busy("Looking in “" + dir.name + "”…", () => import("./rwimport.js?v=1.9.22-d1.29.14"), { after: 0 });
   let names;
   try { names = await busy("Looking in “" + dir.name + "”…", () => RW.projectFiles(dir), { after: 0 }); } catch (e) {
     dialog("Import a Ross Writer Project", "Couldn't look in that folder: " + (e.message || e));
@@ -7385,7 +7463,7 @@ async function wordBlob(notes, pages, name, parts = null) {
 // old ones included. An RTF document that's open keeps its own font, size and page.
 async function rtfBlob(notes, pages, name, parts = null) {
   parts = parts || await joinedParts(notes, []);
-  const R = await import("./rtf.js?v=1.9.22-d1.29.13");
+  const R = await import("./rtf.js?v=1.9.22-d1.29.14");
   const { lines, notes: fnotes } = await exportLines(notes, pages, parts);
   const bytes = async (img) => {
     try { return new Uint8Array(await (await S.store.pictureFile(img.target)).arrayBuffer()); } catch (e) {
@@ -7478,7 +7556,7 @@ async function exportNotes(kind) {
     return saved;
   }
   if (kind === "epub") {
-    const { makeEpub } = await import("./epubout.js?v=1.9.22-d1.29.13");
+    const { makeEpub } = await import("./epubout.js?v=1.9.22-d1.29.14");
     const book = S.store && S.store.isProject && !S.store.isDoc ? md.safeName(S.store.label || name) : name;
     const blob = await busy("Making the e-book…", () => makeEpub({ title: book, author: S.settings.commentAuthor || "",
       lang: (typeof docLangTag === "function" && docLangTag()) || "en-GB",
@@ -7498,7 +7576,7 @@ async function exportNotes(kind) {
     let blob = await busy("Making the Word document…", () => wordBlob(notes, pages, name, parts), { after: 0 });
     if (withComments) {
       // the comments into it, each on its words in its note's part (wordpatch.exportComments)
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.13");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.14");
       blob = await busy("Putting the comments in…", async () => exportComments(await blob.arrayBuffer(),
         notes.map((x) => ({ title: x.title(), comments: x.comments || [] }))), { after: 0 });
     }
@@ -10214,7 +10292,7 @@ async function saveAsBlob(st, n, name, ext) {
     }
     let blob = await wordBlob([n], false, name, parts);
     if (n.comments && n.comments.length) {
-      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.13");
+      const { exportComments } = await import("./wordpatch.js?v=1.9.22-d1.29.14");
       blob = await exportComments(await blob.arrayBuffer(), [{ title: n.title(), comments: n.comments }]);
     }
     return blob;
@@ -10780,7 +10858,7 @@ let casingMod = null;
 async function changeCase(mode) {
   const p = A, pg = p.page;
   if (!p.note || pg.contentEditable === "false") return;
-  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.29.13"));
+  const C = casingMod || (casingMod = await import("./casing.js?v=1.9.22-d1.29.14"));
   const sel = getSelection();
   if (!sel.rangeCount || !pg.contains(sel.anchorNode)) return;
   let r = sel.getRangeAt(0).cloneRange();
@@ -13926,7 +14004,7 @@ const WC_GROUPS = [["slip", ["doubled", "a-an", "spaces", "space-before", "space
 const WC = { mod: null, issues: new Map(), done: new Map(), cur: null, timers: new Map(), busy: new Set() };
 async function wcModules() {
   if (!WC.mod) {
-    const [C, R] = await Promise.all([import("./closeread.js?v=1.9.22-d1.29.13"), import("./checkrules.js?v=1.9.22-d1.29.13")]);
+    const [C, R] = await Promise.all([import("./closeread.js?v=1.9.22-d1.29.14"), import("./checkrules.js?v=1.9.22-d1.29.14")]);
     await R.loadRules();
     WC.mod = { C, R };
   }
@@ -14217,7 +14295,7 @@ const CR_SENSE = { sight: "#d9a92c", sound: "#3b8ea8", smell: "#8a6d3b", touch: 
 const CR = { mod: null, scope: "here", tab: "summary", pane: null, part: null, m: null, chapters: [], scenes: [], habitParts: [], habitList: [],
   cycle: new Map(), soft: [], act: [], wide: false, voiceMode: 0, voiceFilter: "", edgeEnd: false, otMode: 0, otA: null, otB: null,
   timer: 0, chTitle: null, busy: false, msg: "", took: 0, lines: [], profiles: [], pairs: [], charNames: {}, charKeys: [], presence: [], units: [], edgeUnits: [], texRows: [], foot: "" };
-async function crModule() { if (!CR.mod) { CR.mod = await import("./closeread.js?v=1.9.22-d1.29.13"); await CR.mod.loadData(); } return CR.mod; }
+async function crModule() { if (!CR.mod) { CR.mod = await import("./closeread.js?v=1.9.22-d1.29.14"); await CR.mod.loadData(); } return CR.mod; }
 const crOn = () => !!S.settings.showComments && S.settings.ptab === "reading" && !!S.settings.crShow;
 const crKey = () => (S.store ? placeId(S.store) : "");
 const crVoice = () => new Set((S.settings.crVoice || []).map((x) => String(x).toLowerCase()));
@@ -15384,7 +15462,9 @@ const MINI = (() => {
     const top0 = $("menubar").getBoundingClientRect().bottom + 2;
     let top = line.top - h - 8;
     if (top < top0) top = line.bottom + 10;
-    const x = (at ? at.x : line.left) - 24;
+    // (1.29.14) never left of the chosen words: a line chosen from the left margin keeps the margin clear for the next
+    // click there (the bar once sat over it, and took that click)
+    const x = Math.max((at ? at.x : line.left) - 24, line.left);
     putAt(bar, Math.max(4, Math.min(window.innerWidth - w - 4, x)), Math.max(top0, Math.min(window.innerHeight - h - 4, top)));
   };
   const show = () => {
