@@ -2242,7 +2242,12 @@ async function printPages() {
 // ------------------------------------------------------------------ (0.2.0) Organise Pages: the whole document as a grid
 const ORG = { open: false, sel: new Set(), anchor: -1, obs: null };
 function orgChosen() { return [...ORG.sel].filter((k) => k < doc.pages.length).sort((a, b) => a - b); }
-function orgW() { return Math.max(80, Math.min(360, +prefs.get("orgW", 150) || 150)); }
+// the pages' size in the grid: the one chosen, else 150 (two across on a narrow screen)
+function orgW() {
+  const set = +prefs.get("orgW", 0);
+  const dflt = innerWidth < 760 ? Math.max(80, Math.min(150, Math.floor((innerWidth - 20 - 10) / 2) - 24)) : 150;
+  return Math.max(80, Math.min(360, set || dflt));
+}
 function orgOpen() {
   if (!doc.open || ORG.open) return;
   closeMenu();

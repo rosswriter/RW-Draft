@@ -233,3 +233,16 @@ button { font: inherit; color: inherit; }
 .ogbar .ogsize { display: flex; align-items: center; gap: .4em; margin-left: .8em; }
 .ogbar .ogsize input { width: 9em; }
 .dark .og .card { background: rgba(255,255,255,.06); }
+
+/* (0.2.0) Organise Pages on a narrow screen (a tablet upright, a phone): each bar one row, scrolled sideways */
+@media (max-width: 760px) {
+  .ogtop { flex-wrap: wrap; gap: .35rem; padding: .4rem .5rem; }
+  .ogcount { min-width: 0; flex: 1; font-size: 1.05em; }
+  .ogsp { display: none; }
+  .ogpills { order: 5; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ogpills button { flex: none; padding: .35em .85em; min-height: 2.3em; }
+  .ogbar { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .ogbar button { flex: none; min-width: 4.6em; font-size: .85em; }
+  .ogbar .ogsize { flex: none; }
+  .oggrid { gap: 10px; padding: 10px; }
+}
