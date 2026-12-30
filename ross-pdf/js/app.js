@@ -1343,7 +1343,13 @@ $("view").addEventListener("pointerdown", async (e) => {
         status("Picked up: move it with your finger. (Choose and Move now: a tap on the paper puts it down.)");
         return;
       }
-      chooseWord(d.p);
+      chooseWord(d.p).then((got) => {
+        if (got || dragging) return;
+        const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: d.x, clientY: d.y });   // (its menu: a picture's Save and Copy, or Comment Here)
+        ev.__more = true;
+        const tgt = document.elementFromPoint(d.x, d.y);
+        (tgt || $("view")).dispatchEvent(ev);
+      });
     }, 450);
     return;
   }
@@ -1428,10 +1434,11 @@ $("view").addEventListener("dblclick", (e) => {
 });
 async function chooseWord(p) {
   const r = await call("word", { n: p.page, p: [p.x, p.y] });
-  if (!r || !(r.text || "").trim()) return;             // (no word there: a picture, empty paper)
+  if (!r || !(r.text || "").trim()) return false;       // (no word there: a picture, empty paper)
   textSel = { page: p.page, a: r.a, b: r.b, boxes: r.boxes, text: r.text };
   drawMarks();
   status("Chosen: \u201c" + r.text.trim() + "\u201d. Ctrl+C copies it.");
+  return true;
 }
 async function copyText() {
   if (!textSel || !textSel.text) return;
@@ -1989,14 +1996,18 @@ function grabHandle(e, k) {
   try { h.setPointerCapture(e.pointerId); } catch (er) { /* (gone) */ }
   const r = h.getBoundingClientRect();
   // the end of the words is at the handle's top: the finger, lower down, moves it from there (so it isn't under the finger)
-  sh.drag = { k, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - r.top, other: k === "a" ? selEnds().b : selEnds().a, page: textSel.page };
+  const ends = selEnds(), mine = k === "a" ? ends.a : ends.b;
+  sh.drag = { k, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - r.top, other: k === "a" ? ends.b : ends.a, page: textSel.page, lineH: Math.max(1, mine.y - mine.top) };
   sh.bar.hidden = true;
   haptic();
   const move = (ev) => {
     if (!sh.drag) return;
     ev.preventDefault();
-    const px = ev.clientX - sh.drag.dx, py = ev.clientY - sh.drag.dy - 4;   // the point on the text line just above the handle
-    const p = pagePointAt(px, py, sh.drag.page);
+    // the handle's top is the line's foot: the end goes in the middle of the line above it (at any zoom)
+    const px = ev.clientX - sh.drag.dx, footY = ev.clientY - sh.drag.dy;
+    const p = pagePointAt(px, footY, sh.drag.page);
+    p.y -= sh.drag.lineH / 2;
+    const py = footY - (sh.drag.lineH / 2) * cssScale();
     showLoupe(px, py, ev.clientY);
     moveEnd(p);
   };
@@ -2021,8 +2032,8 @@ async function moveEnd(p) {
     const o = sh.drag ? sh.drag.other : null;
     if (o) {
       // (the end held still: just inside its letter, so it stays where it was)
-      const a = sh.drag.k === "a" ? [p.x, p.y - 1] : [o.x + 0.5, o.top + (o.y - o.top) / 2];
-      const b = sh.drag.k === "a" ? [o.x - 0.5, o.top + (o.y - o.top) / 2] : [p.x, p.y - 1];
+      const a = sh.drag.k === "a" ? [p.x, p.y] : [o.x + 0.5, o.top + (o.y - o.top) / 2];
+      const b = sh.drag.k === "a" ? [o.x - 0.5, o.top + (o.y - o.top) / 2] : [p.x, p.y];
       const r = await call("choose", { n: p.page, a, b });
       if (r && r.boxes && r.boxes.length && sh.drag) { textSel = { page: p.page, a, b, boxes: r.boxes, text: r.text }; drawMarks(); }
     }
