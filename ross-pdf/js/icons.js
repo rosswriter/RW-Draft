@@ -3,6 +3,7 @@
 const Y = "#facc15", R = "#dc2626", B = "#257ddc";
 const s = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 export const ICONS = {
+  picture: s(`<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.8" stroke="${Y}"/><path d="m4 18 5-5 3.5 3.5L16 13l4 4.5" stroke="${B}"/>`),
   rotl: s(`<path d="M15 8h3.5L21 10.5V21H11V8z" transform="translate(-2 0)"/><path d="M4 12C4 5 10 2 15 4" stroke="${B}"/><path d="M1.8 9.2 4 12.4l2.8-2.6" stroke="${B}"/>`),
   rotr: s(`<g transform="translate(24 0) scale(-1 1)"><path d="M15 8h3.5L21 10.5V21H11V8z" transform="translate(-2 0)"/><path d="M4 12C4 5 10 2 15 4" stroke="${B}"/><path d="M1.8 9.2 4 12.4l2.8-2.6" stroke="${B}"/></g>`),
   rot180: s(`<rect x="7" y="6" width="10" height="13" rx="1"/><path d="M4 9C4 1 20 1 20 9M20 15c0 8-16 8-16 0" stroke="${B}"/><path d="m17.5 7 2.5 2.5L22.5 7M1.5 17 4 14.5 6.5 17" stroke="${B}"/>`),

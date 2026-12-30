@@ -4,7 +4,7 @@
 import * as Store from "./store.js";
 import { ICONS } from "./icons.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 const PX = 96 / 72;                  // screen pixels per point at 100%
 const GAP = 14;                      // between pages
 
@@ -1523,6 +1523,7 @@ const ACTIONS = {
   rotRight: { label: "Rotate Right", key: "Ctrl+Shift+R", run: () => rotatePages(90), needs: true },
   rot180: { label: "Rotate 180\u00b0", run: () => rotatePages(180), needs: true },
   saveAllPictures: { label: "Save All Pictures\u2026", run: () => saveAllPictures(), needs: true },
+  pagesAsPictures: { label: "Save Pages as Pictures\u2026", run: () => savePagesAsPictures(), needs: true },
   exportComments: { label: "Export Comments\u2026", run: () => exportComments(), needs: true },
   yourName: { label: "Your Name on Comments\u2026", run: async () => { const n = await ask({ title: "Your name", text: "The name put on your comments:", input: "text", value: prefs.get("author", ""), ok: "Keep" }); if (n && n.trim()) prefs.set("author", n.trim()); } },
   find: { label: "Find\u2026", key: "Ctrl+F", run: () => { const f = document.querySelector(".findbox"); f.focus(); f.select(); }, needs: true },
@@ -1544,7 +1545,7 @@ const ACTIONS = {
   about: { label: "About Ross PDF", run: () => ask({ title: "Ross PDF " + VERSION, text: "A PDF editor, the web version of Ross PDF for Debian and Ubuntu.\nMuPDF (AGPL) draws its pages.\n\n\u00a9 Jacob Ross", cancel: null }) },
 };
 const MENUS = [
-  ["File", ["open", "home", "-", "save", "saveCopy", "-", "saveAllPictures", "-", "print", "-", "close"]],
+  ["File", ["open", "home", "-", "save", "saveCopy", "-", "pagesAsPictures", "saveAllPictures", "-", "print", "-", "close"]],
   ["Edit", ["undo", "redo", "-", "copy", "del", "-", "find", "-", "select", "text"]],
   ["Pages", ["organise", "-", "rotLeft", "rotRight", "rot180", "-", "blankPage", "insertPages", "dupPages", "delPages", "-", "pagesUp", "pagesDown", "pagesStart", "pagesEnd", "pagesTo", "extractPages"]],
   ["Comment", ["comment", "-", "highlight", "underline", "strike", "-", "note", "textbox", "line", "arrow", "rect", "ellipse", "pen", "-", "exportComments", "yourName"]],
@@ -2316,6 +2317,7 @@ function orgBars() {
     btn("insertfile", "Insert Pages", "Pages from another PDF, after the last ticked page (or at the end)", insertPagesFrom, false);
     btn("moveto", "Move To\u2026", "The ticked pages to go before a page you say", movePagesAsk, true);
     btn("extract", "Extract\u2026", "The ticked pages saved as a PDF of their own", extractPages, true);
+    btn("picture", "As Pictures\u2026", "Save the ticked pages (or the page in view) as pictures, PNG or JPEG", savePagesAsPictures, false);
     btn("print", "Print\u2026", "Print the ticked pages (or all, when none are ticked)", printPages, false);
     const sz = el("label", "ogsize");
     sz.append(document.createTextNode("Size"));
@@ -2475,3 +2477,86 @@ function orgBuild() {
     if (c && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "\u2212")) { e.preventDefault(); e.stopPropagation(); prefs.set("orgW", Math.max(80, Math.min(360, orgW() + (e.key === "-" || e.key === "\u2212" ? -24 : 24)))); $("ogsize").value = orgW(); orgBuild(); }
   }, true);
 })();
+
+// ------------------------------------------------------------------ (0.2.1) pages saved as pictures, as the Debian version's File ▸ Save Pages as Pictures
+// which pages, PNG or JPEG, how sharp (dpi); one page: one picture file; several: one zip of them (Android's save
+// picker saves one file at a time)
+function choicesDialog(title, rows, ok) {
+  return new Promise((done) => {
+    const a = $("ask");
+    a.innerHTML = "";
+    const box = el("div", "askbox");
+    box.append(el("h3", null, title));
+    const got = {};
+    for (const r of rows) {
+      const line = el("label", "askrow");
+      line.append(el("span", null, r.label));
+      const s = el("select");
+      r.options.forEach(([v, t]) => { const o = el("option", null, t); o.value = v; s.append(o); });
+      s.value = String(r.value);
+      s.dataset.key = r.key;
+      line.append(s);
+      box.append(line);
+      got[r.key] = s;
+    }
+    const btns = el("div", "askbtns");
+    const finish = (v) => { a.hidden = true; a.innerHTML = ""; document.removeEventListener("keydown", key, true); done(v); };
+    const c = el("button", null, "Cancel"); c.onclick = () => finish(null); btns.append(c);
+    const go = el("button", "go", ok);
+    go.onclick = () => finish(Object.fromEntries(Object.entries(got).map(([k, s]) => [k, s.value])));
+    btns.append(go);
+    box.append(btns);
+    a.append(box);
+    a.hidden = false;
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); }
+      else if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); e.stopPropagation(); go.click(); }
+    };
+    document.addEventListener("keydown", key, true);
+    go.focus();
+  });
+}
+async function pagePicture(k, dpi, type) {
+  const r = await call("render", { n: k, scale: dpi / 72 });
+  const c = document.createElement("canvas");
+  c.width = r.w; c.height = r.h;
+  const g = c.getContext("2d");
+  if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }
+  const im = new ImageData(new Uint8ClampedArray(r.data), r.w, r.h);
+  if (type === "image/jpeg") { const t = document.createElement("canvas"); t.width = r.w; t.height = r.h; t.getContext("2d").putImageData(im, 0, 0); g.drawImage(t, 0, 0); }
+  else g.putImageData(im, 0, 0);
+  const blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("The picture was too big to make: try a lower sharpness."))), type, 0.92));
+  c.width = c.height = 0;
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: r.w, h: r.h };
+}
+async function savePagesAsPictures() {
+  if (!doc.open) return;
+  const ticked = ORG.open ? orgChosen() : thumbSel.size ? [...thumbSel].filter((k) => k < doc.pages.length).sort((a, b) => a - b) : [];
+  const whichOpts = [["all", `Every page (${doc.pages.length})`]];
+  if (ticked.length) whichOpts.push(["chosen", ORG.open ? `The ticked pages (${ticked.length})` : `The pages chosen in the Pages panel (${ticked.length})`]);
+  whichOpts.push(["view", `The page in view (page ${current + 1})`]);
+  const v = await choicesDialog("Save Pages as Pictures", [
+    { key: "which", label: "Pages", value: ticked.length ? "chosen" : "view", options: whichOpts },
+    { key: "fmt", label: "As", value: prefs.get("picFmt", "png"), options: [["png", "PNG (sharpest; for text)"], ["jpeg", "JPEG (smaller; for photos)"]] },
+    { key: "dpi", label: "Sharpness", value: prefs.get("picDpi", 150), options: [[72, "72 dpi (screen)"], [100, "100 dpi"], [150, "150 dpi"], [200, "200 dpi"], [300, "300 dpi (print)"], [600, "600 dpi"]] },
+  ], "Save");
+  if (!v) return;
+  prefs.set("picFmt", v.fmt); prefs.set("picDpi", +v.dpi);
+  const list = v.which === "all" ? doc.pages.map((_, k) => k) : v.which === "chosen" ? ticked : [current];
+  const type = v.fmt === "jpeg" ? "image/jpeg" : "image/png", ext = v.fmt === "jpeg" ? "jpg" : "png", dpi = +v.dpi;
+  const files = [];
+  try {
+    for (const k of list) {
+      status(`Making the picture of page ${k + 1}${list.length > 1 ? ` (${files.length + 1} of ${list.length})` : ""}\u2026`);
+      const p = await pagePicture(k, dpi, type);
+      files.push([`${baseName()} - page ${k + 1}.${ext}`, p.bytes, p]);
+    }
+  } catch (e) { await ask({ title: "Save Pages as Pictures", text: e.message, cancel: null }); status(""); return; }
+  if (files.length === 1) {
+    await saveOut(files[0][1], files[0][0], type);
+    if (!android()) status(`Page ${list[0] + 1} saved as a picture: ${files[0][2].w} \u00d7 ${files[0][2].h} pixels (${dpi} dpi).`);
+    return;
+  }
+  await saveOut(zip(files.map(([n, b]) => [n, b])), `${baseName()} - pages as pictures.zip`, "application/zip");
+  if (!android()) status(`${files.length} pages saved as pictures (${dpi} dpi), together in \u201c${baseName()} - pages as pictures.zip\u201d.`);
+}

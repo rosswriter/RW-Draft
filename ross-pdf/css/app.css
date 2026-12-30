@@ -246,3 +246,6 @@ button { font: inherit; color: inherit; }
   .ogbar .ogsize { flex: none; }
   .oggrid { gap: 10px; padding: 10px; }
 }
+.askrow { display: flex; align-items: center; gap: .7em; margin: .55em 0; }
+.askrow span { min-width: 6.5em; color: var(--dim); }
+.askrow select { flex: 1; font: inherit; padding: .45em .5em; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); min-height: 2.4em; }
