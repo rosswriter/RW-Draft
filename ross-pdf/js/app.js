@@ -1344,7 +1344,7 @@ $("view").addEventListener("pointerdown", async (e) => {
         return;
       }
       chooseWord(d.p).then((got) => {
-        if (got || dragging) return;
+        if (got || (dragging && dragging !== d)) return;      // (still held is fine: this hold is what asks)
         const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: d.x, clientY: d.y });   // (its menu: a picture's Save and Copy, or Comment Here)
         ev.__more = true;
         const tgt = document.elementFromPoint(d.x, d.y);
