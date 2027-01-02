@@ -35,7 +35,7 @@ export let SHELF = {};
 export const CREOLE = new Set();
 let loading = null;
 const DATA = "vendor/closeread/";
-export const QV = "?v=1.9.22-d1.29.14";   // (the data kept offline with this version)
+export const QV = "?v=1.9.22-d1.29.15";   // (the data kept offline with this version)
 async function gunzipText(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + ": " + r.status);
